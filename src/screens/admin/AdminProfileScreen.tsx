@@ -164,6 +164,33 @@ const fieldStyles = StyleSheet.create({
 
 // ─── Screen ─────────────────────────────────────────────────────────────────
 
+// First-name / last-name rule: required, and no spaces.
+const validateNameField = (value: string | undefined, emptyMessage: string): string | null => {
+  if (!value) return emptyMessage;
+  return hasNoSpacesAndNotEmpty(value) ? null : 'Space is not allowed';
+};
+
+// Optional field: only checked when something was typed.
+const invalidWhenFilled = (value: string, isValid: (v: string) => boolean, message: string): string | null =>
+  value.trim() && !isValid(value) ? message : null;
+
+const DEFAULT_AVATAR = require('../../../assets/images/image.png');
+
+const getAvatarSource = (pickedBase64: string | null | undefined, photo: string | null | undefined, loadFailed: boolean) => {
+  if (pickedBase64) return { uri: `data:image/jpeg;base64,${pickedBase64}` };
+  if (photo && !loadFailed) return { uri: encodeImageUrl(photo) };
+  return DEFAULT_AVATAR;
+};
+
+const hasCompanyLogo = (pickedBase64: string | null | undefined, logo: string | null | undefined, removed: boolean, loadFailed: boolean) =>
+  !!(pickedBase64 || (logo && !removed && !loadFailed));
+
+const getCompanyLogoUri = (pickedBase64: string | null | undefined, logo: string | null | undefined) =>
+  pickedBase64 ? `data:image/jpeg;base64,${pickedBase64}` : encodeImageUrl(logo ?? undefined);
+
+const formatDob = (dob?: string | null) =>
+  dob ? new Date(dob).toLocaleDateString('en-GB').replace(/\//g, '-') : null;
+
 export default function AdminProfileScreen() {
   const {t} = useTranslation();
   const navigation = useNavigation<any>();
@@ -380,28 +407,25 @@ export default function AdminProfileScreen() {
   };
 
   // Source: Users/IsMobileNoExistForUpdateProfile & Users/IsTechEmailIdExistForUpdateProfile
+  // Why the typed number / email cannot be used for the OTP, or null when it can.
+  const getOtpTargetError = (from: string, newValue: string): string | null => {
+    if (from === 'MOBILE') {
+      if (!isValidPhone(newValue)) return t('rn_please_enter_a_valid_10_digit_number');
+      return newValue === profile?.ContactNo ? t('rn_this_is_a_duplicate_mobile_number') : null;
+    }
+    if (!isValidEmailFormat(newValue)) return t('please_enter_valid_emailid');
+    const isDuplicate = newValue.toLowerCase() === (profile?.Email ?? '').toLowerCase();
+    return isDuplicate ? t('rn_this_is_a_duplicate_email_id') : null;
+  };
+
   const handleSendOtp = async () => {
     const { from, newValue } = otpModal;
     if (!from || !userId) return;
 
-    if (from === 'MOBILE') {
-      if (!isValidPhone(newValue)) {
-        showFailureMsg(t('rn_please_enter_a_valid_10_digit_number'));
-        return;
-      }
-      if (newValue === profile?.ContactNo) {
-        showFailureMsg(t('rn_this_is_a_duplicate_mobile_number'));
-        return;
-      }
-    } else {
-      if (!isValidEmailFormat(newValue)) {
-        showFailureMsg(t('please_enter_valid_emailid'));
-        return;
-      }
-      if (newValue.toLowerCase() === (profile?.Email ?? '').toLowerCase()) {
-        showFailureMsg(t('rn_this_is_a_duplicate_email_id'));
-        return;
-      }
+    const targetError = getOtpTargetError(from, newValue);
+    if (targetError) {
+      showFailureMsg(targetError);
+      return;
     }
 
     try {
@@ -440,37 +464,22 @@ export default function AdminProfileScreen() {
   // ─── Update ───────────────────────────────────────────────────────────────
   // Mirrors mButtonSave's validation chain (Owner branch) in ProfileFragmentNew.
   const validate = (): string | null => {
-    if (!profile?.FirstName || !hasNoSpacesAndNotEmpty(profile.FirstName)) {
-      return !profile?.FirstName ? 'Please enter first name' : 'Space is not allowed';
-    }
-    if (!profile?.LastName || !hasNoSpacesAndNotEmpty(profile.LastName)) {
-      return !profile?.LastName ? 'Please enter last name' : 'Space is not allowed';
-    }
-    if (!profile?.ContactNo) {
-      return 'Please enter contact number';
-    }
-    if (!isValidPhone(profile.ContactNo)) {
-      return 'Please enter a valid 10-digit contact number';
-    }
-    if (profile?.Email && !isValidEmailFormat(profile.Email)) {
-      return 'Please enter a valid email id';
-    }
-    if (!companyName.trim()) {
-      return 'Company name is required';
-    }
-    if (gstOrPan.trim() && !isValidGstOrPan(gstOrPan)) {
-      return 'Please enter a valid GST / PAN number';
-    }
-    if (companyContactNo.trim() && !isValidPhone(companyContactNo)) {
-      return 'Please enter a valid company contact number';
-    }
-    if (companyWebsite.trim() && !isValidWebsite(companyWebsite)) {
-      return 'Please enter a valid website';
-    }
-    if (noOfEmployees.trim() && !isValidEmployeeCount(noOfEmployees)) {
-      return 'No. of employees should be between 1 and 100';
-    }
-    return null;
+    const nameError =
+      validateNameField(profile?.FirstName, 'Please enter first name') ??
+      validateNameField(profile?.LastName, 'Please enter last name');
+    if (nameError) return nameError;
+
+    if (!profile?.ContactNo) return 'Please enter contact number';
+    if (!isValidPhone(profile.ContactNo)) return 'Please enter a valid 10-digit contact number';
+    if (profile.Email && !isValidEmailFormat(profile.Email)) return 'Please enter a valid email id';
+    if (!companyName.trim()) return 'Company name is required';
+
+    return (
+      invalidWhenFilled(gstOrPan, isValidGstOrPan, 'Please enter a valid GST / PAN number') ??
+      invalidWhenFilled(companyContactNo, isValidPhone, 'Please enter a valid company contact number') ??
+      invalidWhenFilled(companyWebsite, isValidWebsite, 'Please enter a valid website') ??
+      invalidWhenFilled(noOfEmployees, isValidEmployeeCount, 'No. of employees should be between 1 and 100')
+    );
   };
 
   const handleUpdate = async () => {
@@ -578,7 +587,11 @@ export default function AdminProfileScreen() {
   }
 
   const AVATAR = ms(120);
-  const hasLogo = !!(companyLogoBase64 || (profile?.CompanyLogo && !companyLogoRemoved && !logoLoadFailed));
+  const dobText = formatDob(profile?.DOB);
+  const dobDate = profile?.DOB ? new Date(profile.DOB) : new Date();
+  const isMobileOtp = otpModal.from === 'MOBILE';
+  const otpKeyboard = isMobileOtp ? 'phone-pad' : 'email-address';
+  const hasLogo = hasCompanyLogo(companyLogoBase64, profile?.CompanyLogo, companyLogoRemoved, logoLoadFailed);
 
   const addLeadEmail = () => {
     const email = leadEmailInput.trim();
@@ -621,13 +634,7 @@ export default function AdminProfileScreen() {
         {/* Avatar */}
         <View style={styles.avatarWrapper}>
           <Image
-            source={
-              profileImageBase64
-                ? { uri: `data:image/jpeg;base64,${profileImageBase64}` }
-                : profile?.Photo && !photoLoadFailed
-                  ? { uri: encodeImageUrl(profile.Photo) }
-                  : require('../../../assets/images/image.png')
-            }
+            source={getAvatarSource(profileImageBase64, profile?.Photo, photoLoadFailed)}
             onError={() => setPhotoLoadFailed(true)}
             style={{ width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2 }}
           />
@@ -671,8 +678,8 @@ export default function AdminProfileScreen() {
         <View style={fieldStyles.wrapper}>
           <Text style={fieldStyles.floatingLabel}>{t('date_of_birth')}</Text>
           <Pressable style={fieldStyles.inputBox} onPress={() => setShowDobPicker(true)}>
-            <Text style={{ fontSize: sp(16), color: profile?.DOB ? COLORS.textBlack : COLORS.lightGray }}>
-              {profile?.DOB ? new Date(profile.DOB).toLocaleDateString('en-GB').replace(/\//g, '-') : tr('Select...')}
+            <Text style={{ fontSize: sp(16), color: dobText ? COLORS.textBlack : COLORS.lightGray }}>
+              {dobText ?? tr('Select...')}
             </Text>
           </Pressable>
         </View>
@@ -680,7 +687,7 @@ export default function AdminProfileScreen() {
         <AppDateTimePicker
           visible={showDobPicker}
           mode="date"
-          value={profile?.DOB ? new Date(profile.DOB) : new Date()}
+          value={dobDate}
           maximumDate={new Date()}
           onConfirm={handleDobChange}
           onCancel={() => setShowDobPicker(false)}
@@ -712,11 +719,7 @@ export default function AdminProfileScreen() {
           {hasLogo ? (
             <>
               <Image
-                source={{
-                  uri: companyLogoBase64
-                    ? `data:image/jpeg;base64,${companyLogoBase64}`
-                    : encodeImageUrl(profile!.CompanyLogo),
-                }}
+                source={{ uri: getCompanyLogoUri(companyLogoBase64, profile?.CompanyLogo) }}
                 style={styles.logoImage}
                 onError={() => setLogoLoadFailed(true)}
                 resizeMode="contain"
@@ -840,7 +843,7 @@ export default function AdminProfileScreen() {
             <View style={styles.otpSheet}>
               <View style={styles.otpHeaderRow}>
                 <Text style={styles.otpTitle}>
-                  {otpModal.from === 'MOBILE' ? tr('Update Mobile Number') : tr('Update Email ID')}
+                  {isMobileOtp ? tr('Update Mobile Number') : tr('Update Email ID')}
                 </Text>
                 <Pressable onPress={closeOtpFlow}>
                   <Ionicons name="close" size={scale(20)} color="#444" />
@@ -851,9 +854,9 @@ export default function AdminProfileScreen() {
                 <>
                   <TextInput
                     style={styles.otpInput}
-                    placeholder={otpModal.from === 'MOBILE' ? tr('Enter new mobile number') : tr('Enter new email id')}
-                    keyboardType={otpModal.from === 'MOBILE' ? 'phone-pad' : 'email-address'}
-                    inputAccessoryViewID={numpadAccessoryId(otpModal.from === 'MOBILE' ? 'phone-pad' : 'email-address')}
+                    placeholder={isMobileOtp ? tr('Enter new mobile number') : tr('Enter new email id')}
+                    keyboardType={otpKeyboard}
+                    inputAccessoryViewID={numpadAccessoryId(otpKeyboard)}
                     value={otpModal.newValue}
                     onChangeText={(v) => setOtpModal(prev => ({ ...prev, newValue: v }))}
                   />

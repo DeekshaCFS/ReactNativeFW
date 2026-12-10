@@ -101,6 +101,17 @@ const formatRequestedAt = (iso?: string) => {
   return `${day}-${m}-${y}  ${pad2(h12)}:${minStr} ${suffix}`;
 };
 
+// Value shown in a form box, or its greyed-out placeholder while empty.
+const FieldText = ({ value, placeholder }: { value?: string | null; placeholder: string }) => (
+  <Text style={{ fontSize: sp(15), color: value ? COLORS.ink : COLORS.lightGray }}>{value || placeholder}</Text>
+);
+
+const STATUS_FILTER_IDS: Partial<Record<LeaveStatusOption, number>> = {
+  Approved: LeaveStatusId.APPROVED,
+  Declined: LeaveStatusId.DECLINED,
+  Pending: LeaveStatusId.PENDING,
+};
+
 // onSwitchTab: set when hosted inside the admin shell (sub-admin Attendance), where the
 // Attendance pill switches the host's tab instead of navigating the technician tab navigator.
 export default function LeaveScreen({ onSwitchTab }: { onSwitchTab?: () => void } = {}) {
@@ -131,12 +142,7 @@ export default function LeaveScreen({ onSwitchTab }: { onSwitchTab?: () => void 
   const [monthPicked, setMonthPicked] = useState(false);
 
   const monthYearParam = monthPicked ? `${filterYear}-${pad2(filterMonth + 1)}` : '';
-  const statusIdParam = useMemo(() => {
-    if (statusFilter === 'Approved') return LeaveStatusId.APPROVED;
-    if (statusFilter === 'Declined') return LeaveStatusId.DECLINED;
-    if (statusFilter === 'Pending') return LeaveStatusId.PENDING;
-    return 0;
-  }, [statusFilter]);
+  const statusIdParam = STATUS_FILTER_IDS[statusFilter] ?? 0;
 
   // ── Reference data ──
   const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([]);
@@ -560,9 +566,7 @@ export default function LeaveScreen({ onSwitchTab }: { onSwitchTab?: () => void 
 
             {/* Leave Type */}
             <Pressable style={[styles.inputBox, styles.fieldSpacingTop]} onPress={() => setShowLeaveTypeDropdown(prev => !prev)}>
-              <Text style={{ fontSize: sp(15), color: form.leaveTypeName ? COLORS.ink : COLORS.lightGray }}>
-                {form.leaveTypeName || 'Leave Type'}
-              </Text>
+              <FieldText value={form.leaveTypeName} placeholder="Leave Type" />
               <Ionicons name="chevron-down" size={scale(18)} color={COLORS.ink} />
             </Pressable>
 
@@ -572,9 +576,7 @@ export default function LeaveScreen({ onSwitchTab }: { onSwitchTab?: () => void 
                 style={[styles.inputBox, styles.fieldSpacingTop]}
                 onPress={() => setActiveDateField('leaveDate')}
               >
-                <Text style={{ fontSize: sp(15), color: form.leaveDate ? COLORS.ink : COLORS.lightGray }}>
-                  {form.leaveDate || 'Date'}
-                </Text>
+                <FieldText value={form.leaveDate} placeholder="Date" />
               </Pressable>
             ) : (
               <View style={[styles.rangeRow, styles.fieldSpacingTop]}>
@@ -582,18 +584,14 @@ export default function LeaveScreen({ onSwitchTab }: { onSwitchTab?: () => void 
                   style={[styles.inputBox, { flex: 1 }]}
                   onPress={() => setActiveDateField('fromDate')}
                 >
-                  <Text style={{ fontSize: sp(15), color: form.fromDate ? COLORS.ink : COLORS.lightGray }}>
-                    {form.fromDate || 'From'}
-                  </Text>
+                  <FieldText value={form.fromDate} placeholder="From" />
                 </Pressable>
                 <View style={{ width: scale(12) }} />
                 <Pressable
                   style={[styles.inputBox, { flex: 1 }]}
                   onPress={() => { if (form.fromDate) setActiveDateField('toDate'); }}
                 >
-                  <Text style={{ fontSize: sp(15), color: form.toDate ? COLORS.ink : COLORS.lightGray }}>
-                    {form.toDate || 'To'}
-                  </Text>
+                  <FieldText value={form.toDate} placeholder="To" />
                 </Pressable>
               </View>
             )}

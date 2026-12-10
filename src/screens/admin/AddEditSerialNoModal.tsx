@@ -5,19 +5,7 @@
 // forms -- Android's serial form is just the number, no image/description.
 
 import React, {useEffect, useState} from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import BrandDialogSheet, {DescriptionInput, FieldLabel, ImageUploadBox, PillInput} from '../../components/BrandDialogSheet';
-import {COLORS} from '../../theme/theme';
-import {ms, scale, sp, vs} from '../../utils/responsive';
+import BrandDialogSheet, { FieldLabel, PillInput} from '../../components/BrandDialogSheet';
 import {ensureSuccess} from '../../utils/apiResponse';
 import {addSerialNo, updateSerialNo} from '../../api/brandModel/brandModelService';
 import type {SerialNoItem} from '../../api/brandModel/brandModelService';
@@ -68,7 +56,7 @@ const AddEditSerialNoModal: React.FC<Props> = ({visible, ownerId, brandId, model
         CreatedBy: ownerId,
         UpdatedBy: ownerId,
       };
-      await ensureSuccess(isEditing ? await updateSerialNo(payload) : await addSerialNo(payload));
+      ensureSuccess(isEditing ? await updateSerialNo(payload) : await addSerialNo(payload));
       onSaved();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');

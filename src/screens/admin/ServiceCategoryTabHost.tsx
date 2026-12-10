@@ -247,7 +247,7 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
   const handleDeleteCategory = (category: ServiceCategoryListDTOResultData) => {
     askDelete(tr('Do you want to delete this Category ?'), async () => {
           try {
-            await ensureSuccess(
+            ensureSuccess(
               await deleteServiceCategoryList(
                 [{UserId: ownerId, Id: category.ServiceTypeCategoryId}] as unknown as Parameters<
                   typeof deleteServiceCategoryList
@@ -268,7 +268,7 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
   ) => {
     askDelete(tr('Do you want to delete this Sub-Category ?'), async () => {
             try {
-              await ensureSuccess(
+              ensureSuccess(
                 await deleteServiceSubCategoryList(
                   [{UserId: ownerId, Id: subcategory.ServiceTypeSubCategoryId}] as unknown as Parameters<
                     typeof deleteServiceSubCategoryList
@@ -286,7 +286,7 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
   const handleDeleteService = (service: ServiceCategoryListDTOLstServiceType) => {
     askDelete(tr('Do you want to delete the Service ?'), async () => {
           try {
-            const res = await ensureSuccess(await getDeleteService({OwnerId: ownerId, SId: service.Id}));
+            const res = ensureSuccess(await getDeleteService({OwnerId: ownerId, SId: service.Id}));
             showSuccessMsg(String((res as {Message?: unknown})?.Message ?? '').trim() || 'Service Deleted successfully');
             refresh();
           } catch (e) {

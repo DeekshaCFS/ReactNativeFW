@@ -109,6 +109,111 @@ function StarsReadOnly({ value }: { value: number }) {
   );
 }
 
+type ClosurePayload = TaskClosurePayload;
+type ReissueItems = UpdateReIssuedItemsMultipleItemAssigned[];
+
+const apiErrorMessage = (err: any, fallback: string): string =>
+  err?.response?.data?.Message || err?.message || fallback;
+
+// Work stored earlier for this task must reach the server BEFORE the closure. Otherwise the Sync
+// screen replays "Ongoing" after the task is already Completed and flips it back.
+const flushEarlierWork = async (taskId: number): Promise<{ online: boolean; closurePosted: boolean }> => {
+  const pending = await getPendingTask(taskId);
+  if (!pending) return { online: true, closurePosted: false };
+
+  const flushed = await syncPendingTask(taskId);
+  // Could not send the earlier work: keep the order by storing the closure behind it.
+  if (!flushed.ok) return { online: false, closurePosted: false };
+  // A closure stored earlier was just sent by the flush; do not post it again.
+  return { online: true, closurePosted: !!pending.closure };
+};
+
+// Java (SummaryDetailsFragment.updateReissuedItems): items added during the closure are first
+// registered on the task via Task/UpdateReIssuedItems. The server answers with the ItemIssuedId of
+// each, which replaces the one in the closure payload (matched by ItemId); closing with the
+// picker's stock-record id fails with "id does not exist". False once a failure has been shown.
+const registerReissuedItems = async (
+  task: Task,
+  uid: number,
+  payload: ClosurePayload,
+  addMoreItems: ReissueItems,
+): Promise<boolean> => {
+  try {
+    const reissueRes = await updateReissuedItems({
+      TaskId: task.Id as number,
+      FieldWorkerUserId: uid,
+      CreatedBy: uid,
+      MultipleItemAssigned: addMoreItems,
+    });
+    if (reissueRes.Code !== '200') {
+      showFailureMsg(reissueRes.Message || 'Unable to update items');
+      return false;
+    }
+    const issued = reissueRes.ResultData?.MultipleItemAssigned ?? [];
+    (payload.UsedItemDetailsDto ?? []).forEach(used => {
+      const match = issued.find(i => i.ItemId === used.ItemId);
+      if (match?.ItemIssuedId) used.ItemIssuedId = match.ItemIssuedId;
+    });
+    return true;
+  } catch (err: any) {
+    showFailureMsg(apiErrorMessage(err, 'Unable to update items'));
+    return false;
+  }
+};
+
+// Android: updateTask() -> updateTaskClosure API. False once a failure has been shown.
+const postClosureDetails = async (payload: ClosurePayload): Promise<boolean> => {
+  try {
+    const closureRes = await addTaskClosure(payload);
+    if (closureRes.Code !== '200') {
+      showFailureMsg(closureRes.Message || 'Unknown error');
+      return false;
+    }
+    return true;
+  } catch (err: any) {
+    showFailureMsg(apiErrorMessage(err, 'Closure Error'));
+    return false;
+  }
+};
+
+// Java (getHNGVerification): a failed lookup means "not HNG", same as Java.
+const isHngClientUser = async (uid: string): Promise<boolean> => {
+  try {
+    const { data: hng } = await cachedFetch(`hng:${uid}`, () => getIsHNGClient({ UserId: Number(uid) }));
+    return hng?.Code === '200';
+  } catch {
+    return false;
+  }
+};
+
+// Java (SummaryDetailsFragment.button_submit_closure): on a Poor link the whole closure is stored on
+// the device and posted later from the Sync screen; the flow then carries on as after an online
+// closure. ok is false once a failure has been shown.
+const storeOrPostClosure = async (
+  task: Task,
+  uid: string,
+  payload: ClosurePayload,
+  addMoreItems: ReissueItems,
+): Promise<{ ok: boolean; online: boolean }> => {
+  let online = isPostable(await getNetworkQuality());
+  let closurePosted = false;
+  if (online) ({ online, closurePosted } = await flushEarlierWork(task.Id as number));
+
+  if (!online) {
+    await savePendingTask(
+      { taskId: task.Id as number, newTaskId: task.NewTaskId ?? String(task.Id), userId: Number(uid) },
+      { closure: payload },
+    );
+    return { ok: true, online };
+  }
+  if (closurePosted) return { ok: true, online };
+
+  if (addMoreItems.length > 0 && !(await registerReissuedItems(task, Number(uid), payload, addMoreItems))) {
+    return { ok: false, online };
+  }
+  return { ok: await postClosureDetails(payload), online };
+};
+
 export default function TaskSummaryScreen({ navigation, route }: any) {
   const {t} = useTranslation();
   const { task, elapsedSeconds = 0, payload, preview, returnTo, addMoreItems = [] } = route.params as {
@@ -192,86 +297,17 @@ export default function TaskSummaryScreen({ navigation, route }: any) {
       // Java (SummaryDetailsFragment.button_submit_closure): on a Poor link the whole closure
       // (tech notes, devices, after photos, items, ...) is stored on the device and posted later
       // from the Sync screen; the flow then carries on exactly as after an online closure.
-      let online = isPostable(await getNetworkQuality());
-      let closurePosted = false;
-
-      // Work stored earlier for this task (accept, start/end statuses, before photos,
-      // checkpoints) must reach the server BEFORE the closure. Otherwise the Sync screen replays
-      // "Ongoing" after the task is already Completed and flips it back.
-      if (online) {
-        const pending = await getPendingTask(task.Id as number);
-        if (pending) {
-          const flushed = await syncPendingTask(task.Id as number);
-          if (!flushed.ok) {
-            // Could not send the earlier work: keep the order by storing the closure behind it.
-            online = false;
-          } else if (pending.closure) {
-            // A closure stored earlier was just sent by the flush; do not post it again.
-            closurePosted = true;
-          }
-        }
-      }
-
-      if (!online) {
-        await savePendingTask(
-          { taskId: task.Id as number, newTaskId: task.NewTaskId ?? String(task.Id), userId: Number(freshUid) },
-          { closure: payload },
-        );
-      } else if (!closurePosted) {
-        // Java (SummaryDetailsFragment.updateReissuedItems): items added during the closure are
-        // first registered on the task via Task/UpdateReIssuedItems. The server answers with the
-        // ItemIssuedId of each, which replaces the one in the closure payload (matched by ItemId);
-        // closing with the picker's stock-record id fails with "id does not exist".
-        if (addMoreItems.length > 0) {
-          try {
-            const reissueRes = await updateReissuedItems({
-              TaskId: task.Id as number,
-              FieldWorkerUserId: Number(freshUid),
-              CreatedBy: Number(freshUid),
-              MultipleItemAssigned: addMoreItems,
-            });
-            if (reissueRes.Code !== '200') {
-              showFailureMsg(reissueRes.Message || 'Unable to update items');
-              return;
-            }
-            const issued = reissueRes.ResultData?.MultipleItemAssigned ?? [];
-            (payload.UsedItemDetailsDto ?? []).forEach(used => {
-              const match = issued.find(i => i.ItemId === used.ItemId);
-              if (match?.ItemIssuedId) used.ItemIssuedId = match.ItemIssuedId;
-            });
-          } catch (err: any) {
-            showFailureMsg(err?.response?.data?.Message || err?.message || 'Unable to update items');
-            return;
-          }
-        }
-
-        // Step 1: Add closure details (Android: updateTask() → updateTaskClosure API)
-        try {
-          const closureRes = await addTaskClosure(payload);
-          if (closureRes.Code !== '200') {
-            showFailureMsg(closureRes.Message || 'Unknown error');
-            return;
-          }
-        } catch (err: any) {
-          showFailureMsg(err?.response?.data?.Message || err?.message || 'Closure Error');
-          return;
-        }
-      }
+      const result = await storeOrPostClosure(task, freshUid, payload, addMoreItems);
+      if (!result.ok) return;
+      const { online } = result;
 
       const isRateMode =
         task.TaskState === 2 &&
         (task.PaymentMode ?? '').toLowerCase() === 'rate' && task.PaymentModeId === 2;
 
-      // Java (getHNGVerification): users under an HNG client always go to the payment
-      // screen after closure, whatever the task's payment mode. A failed lookup means
-      // "not HNG", same as Java.
-      let isHngClient = false;
-      try {
-        const { data: hng } = await cachedFetch(`hng:${freshUid}`, () => getIsHNGClient({ UserId: Number(freshUid) }));
-        isHngClient = hng?.Code === '200';
-      } catch {
-        isHngClient = false;
-      }
+      // Java: users under an HNG client always go to the payment screen after closure, whatever
+      // the task's payment mode.
+      const isHngClient = await isHngClientUser(freshUid);
 
       if (!online) showSuccessMsg(t('rn_task_saved_offline_sync_it_from_the_task_t'));
 

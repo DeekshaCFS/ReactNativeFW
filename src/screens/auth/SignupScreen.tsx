@@ -142,6 +142,29 @@ export default function SignupScreen() {
     await signup(undefined, undefined, true);
   };
 
+  // Asks the server for the signup OTP. Returns its result, or null once the failure has been shown.
+  const requestSignupOtp = async (contact: string, sendEmail: boolean, countryDetailsId: number) => {
+    // legacy sends RAW mobile number + CountryDetailsId separately — no dial-code concatenation
+    const response = await getOtpRegister({
+      EmailId: sendEmail ? contact : '',
+      ContactNo: sendEmail ? '' : contact,
+      CountryDetailsId: countryDetailsId,
+    });
+    if (response.Code === '404') {
+      showFailureMsg(response.Message || 'Something went wrong. Please try again.');
+      if (response.Message?.toLowerCase().includes('already exist')) {
+        navigation.navigate('Login');
+      }
+      return null;
+    }
+    const result = response?.ResultData;
+    if (response.Code !== '200' || !result?.OTP) {
+      showFailureMsg(t('rn_failed_to_get_otp_please_try_again'));
+      return null;
+    }
+    return { OTP: result.OTP, TouchlessSignupId: result.TouchlessSignupId ?? 0 };
+  };
+
   const signup = async (googleEmail?: string, googleName?: string, skipOtp = false) => {
     if (loading) return; // guard against double-fire from keyboard submit + button tap
     const fromGoogle = typeof googleEmail === 'string';
@@ -154,34 +177,20 @@ export default function SignupScreen() {
       showFailureMsg(t('rn_please_select_your_country'));
       return;
     }
-    const contact = fromGoogle ? googleEmail : useEmail ? email.trim() : mobile;
     const sendEmail = fromGoogle || useEmail;
+    let contact = mobile;
+    if (fromGoogle) contact = googleEmail;
+    else if (useEmail) contact = email.trim();
     try {
       setLoading(true);
-      // legacy sends RAW mobile number + CountryDetailsId separately — no dial-code concatenation
-      const response = await getOtpRegister({
-        EmailId: sendEmail ? contact : '',
-        ContactNo: sendEmail ? '' : contact,
-        CountryDetailsId: selectedCountry.CountryDetailsId ?? 0,
-      });
-      if (response.Code === '404') {
-        showFailureMsg(response.Message || 'Something went wrong. Please try again.');
-        if (response.Message?.toLowerCase().includes('already exist')) {
-          navigation.navigate('Login');
-        }
-        return;
-      }
-      const result = response?.ResultData;
-      if (response.Code !== '200' || !result?.OTP) {
-        showFailureMsg(t('rn_failed_to_get_otp_please_try_again'));
-        return;
-      }
+      const result = await requestSignupOtp(contact, sendEmail, selectedCountry.CountryDetailsId ?? 0);
+      if (!result) return;
 
       if (fromGoogle || skipOtp) {
         // Java navigateToWelcome(): Google / biometric sign-ups skip OTP verification.
         navigation.navigate('CompanyDetails', {
           emailOrContactNo: contact,
-          touchlessSignupId: result.TouchlessSignupId ?? 0,
+          touchlessSignupId: result.TouchlessSignupId,
           countryDetailsId: selectedCountry.CountryDetailsId ?? 0,
           displayName: googleName,
         });
@@ -192,7 +201,7 @@ export default function SignupScreen() {
         mobile: contact,
         countryCode: selectedCountry.CountryCode ?? '',
         countryDetailsId: selectedCountry.CountryDetailsId,
-        touchlessSignupId: result.TouchlessSignupId ?? 0,
+        touchlessSignupId: result.TouchlessSignupId,
         serverOtp: result.OTP,
         token: '', userId: 0, role: '',
         flow: 'signup',

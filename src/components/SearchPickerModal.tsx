@@ -50,6 +50,32 @@ type Props = {
 
 let pickerCount = 0;
 
+// Java filters these lists with ArrayAdapter's default filter: the value, or any word in
+// it, must START with the typed text (not merely contain it).
+const filterByPrefix = (options: PickerOption[], query: string): PickerOption[] => {
+  const q = query.trim().toLowerCase();
+  if (!q) return options;
+  return options.filter(o => {
+    const v = o.label.toLowerCase();
+    return v.startsWith(q) || v.split(' ').some(w => w.startsWith(q));
+  });
+};
+
+type BoxStyleArgs = { wrapContent: boolean; minChars: number; hideSearch: boolean; fitsContent: boolean };
+
+const getBoxStyle = ({ wrapContent, minChars, hideSearch, fitsContent }: BoxStyleArgs) => {
+  if (wrapContent) return [styles.box, styles.boxInWindow, { height: undefined }];
+  if (minChars > 0) {
+    return [styles.box, styles.boxInWindow, fitsContent ? { height: undefined } : { height: '100%' as const }];
+  }
+  return [styles.box, hideSearch && styles.boxCompact];
+};
+
+const getListStyle = (wrapContent: boolean, hideSearch: boolean) => {
+  if (wrapContent) return [styles.listCompact, { marginTop: 0 }];
+  return hideSearch ? styles.listCompact : styles.list;
+};
+
 const SearchPickerModal: React.FC<Props> = ({
   visible,
   title,
@@ -85,20 +111,10 @@ const SearchPickerModal: React.FC<Props> = ({
     [],
   );
 
-  const shown = useMemo(() => {
-    if (onSearch) {
-      return options;
-    }
-    // Java filters these lists with ArrayAdapter's default filter: the value, or any word in
-    // it, must START with the typed text (not merely contain it).
-    const q = query.trim().toLowerCase();
-    return q
-      ? options.filter(o => {
-          const v = o.label.toLowerCase();
-          return v.startsWith(q) || v.split(' ').some(w => w.startsWith(q));
-        })
-      : options;
-  }, [onSearch, options, query]);
+  const shown = useMemo(
+    () => (onSearch ? options : filterByPrefix(options, query)),
+    [onSearch, options, query],
+  );
 
   const dismiss = () => {
     const typed = query.trim();
@@ -131,13 +147,7 @@ const SearchPickerModal: React.FC<Props> = ({
       <Pressable style={styles.overlay} onPress={dismiss}>
         <View style={minChars > 0 || wrapContent ? styles.window : styles.windowAuto}>
         <Pressable
-          style={
-            wrapContent
-              ? [styles.box, styles.boxInWindow, { height: undefined }]
-              : minChars > 0
-              ? [styles.box, styles.boxInWindow, !loading && shown.length === 0 ? { height: undefined } : { height: '100%' }]
-              : [styles.box, hideSearch && styles.boxCompact]
-          }
+          style={getBoxStyle({ wrapContent, minChars, hideSearch, fitsContent: !loading && shown.length === 0 })}
           onPress={() => {}}
         >
           <View style={styles.titleRow}>
@@ -164,7 +174,7 @@ const SearchPickerModal: React.FC<Props> = ({
             <ActivityIndicator color={COLORS.primary} style={styles.loader} />
           ) : (
             <ScrollView
-              style={wrapContent ? [styles.listCompact, {marginTop: 0}] : hideSearch ? styles.listCompact : styles.list}
+              style={getListStyle(wrapContent, hideSearch)}
               keyboardShouldPersistTaps="handled"
             >
               {shown.map(option => (

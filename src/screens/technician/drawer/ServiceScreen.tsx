@@ -33,6 +33,16 @@ import { tr } from '../../../i18n/tr';
 type FilterType = 'Asset' | 'Customer No.';
 const FILTER_OPTIONS: FilterType[] = ['Asset', 'Customer No.'];
 
+// Asset IDs are upper-case letters + digits; customer numbers are digits only (Java android:digits).
+const sanitizeLookupInput = (filter: FilterType, text: string) =>
+  filter === 'Asset' ? text.toUpperCase().replace(/[^A-Z0-9]/g, '') : text.replace(/[^0-9]/g, '');
+
+const fetchOwnerCustomers = async (): Promise<CustomerListResultData[]> => {
+  const ownerId = Number(await AsyncStorage.getItem('owner_id')) || 0;
+  const res = await getCustomerList({ UserId: ownerId, CustomerTagId: 0 });
+  return (res?.ResultData ?? []).filter(c => !!c.MobileNumber && !!c.CustomerName);
+};
+
 export default function ServiceScreen({ navigation }: any) {
   const { t } = useTranslation();
   const [filter, setFilter] = useState<FilterType>('Asset');
@@ -58,9 +68,7 @@ export default function ServiceScreen({ navigation }: any) {
       setCustomersLoading(true);
       setCustomersFailed(false);
       try {
-        const ownerId = Number(await AsyncStorage.getItem('owner_id')) || 0;
-        const res = await getCustomerList({ UserId: ownerId, CustomerTagId: 0 });
-        const rows = (res?.ResultData ?? []).filter(c => !!c.MobileNumber && !!c.CustomerName);
+        const rows = await fetchOwnerCustomers();
         setCustomers(rows);
         setCustomersFailed(rows.length === 0);
       } catch {
@@ -76,7 +84,14 @@ export default function ServiceScreen({ navigation }: any) {
     () => customers.map((c, i) => ({ id: i, label: `${c.MobileNumber} - ${c.CustomerName}` })),
     [customers],
   );
-  const useCustomerDropdown = filter === 'Customer No.' && !customersFailed;
+  const isAsset = filter === 'Asset';
+  const useCustomerDropdown = !isAsset && !customersFailed;
+  const hasSelection = !!(useCustomerDropdown ? pickedCustomer : inputValue.trim());
+  const submitDisabled = !hasSelection || submitting;
+  const inputKeyboard = isAsset ? 'default' : 'number-pad';
+  const pickedCustomerLabel = pickedCustomer
+    ? `${pickedCustomer.MobileNumber} - ${pickedCustomer.CustomerName}`
+    : tr('Select Customer Mobile Number');
 
   // Opening a task the technician picked in the accept sheet (same routing as tapping it in
   // the task list).
@@ -100,10 +115,9 @@ export default function ServiceScreen({ navigation }: any) {
 
       // Java (RoutineServiceFragment.getRoutineAssetList/getRoutineCustomerList) passes
       // the technician's own SharedPrefManager userId here, not the employer/owner id.
-      const params =
-        filter === 'Asset'
-          ? {userId: Number(storedUid), assetId: value}
-          : {userId: Number(storedUid), customerNum: value};
+      const params = isAsset
+        ? {userId: Number(storedUid), assetId: value}
+        : {userId: Number(storedUid), customerNum: value};
 
       const response = await getRoutineCustomerList(params);
       const result = response?.ResultData;
@@ -159,9 +173,7 @@ export default function ServiceScreen({ navigation }: any) {
                 style={[styles.dropdownValue, !pickedCustomer && { color: '#9ca3af', fontSize: sp(15) }]}
                 numberOfLines={1}
               >
-                {pickedCustomer
-                  ? `${pickedCustomer.MobileNumber} - ${pickedCustomer.CustomerName}`
-                  : tr('Select Customer Mobile Number')}
+                {pickedCustomerLabel}
               </Text>
             )}
             <Ionicons name="chevron-down" size={scale(20)} color="#000" />
@@ -171,23 +183,19 @@ export default function ServiceScreen({ navigation }: any) {
         {/* Text input -- Java: routineAssetId is textCapCharacters restricted to
             A-Z0-9 (android:digits), routineCutomerNo is numeric. Both maxLength 10. */}
         <TextInput
-          placeholder={filter === 'Asset' ? tr('Enter Asset ID/Model No.') : tr('Enter Customer Mobile Number')}
+          placeholder={isAsset ? tr('Enter Asset ID/Model No.') : tr('Enter Customer Mobile Number')}
           placeholderTextColor="#9ca3af"
           style={styles.input}
           cursorColor={COLORS.primary}
           value={inputValue}
           onChangeText={text => {
-            const next =
-              filter === 'Asset'
-                ? text.toUpperCase().replace(/[^A-Z0-9]/g, '')
-                : text.replace(/[^0-9]/g, '');
-            setInputValue(next);
+            setInputValue(sanitizeLookupInput(filter, text));
             if (errorText) setErrorText('');
           }}
           maxLength={10}
-          autoCapitalize={filter === 'Asset' ? 'characters' : 'none'}
-          keyboardType={filter === 'Customer No.' ? 'number-pad' : 'default'}
-          inputAccessoryViewID={numpadAccessoryId(filter === 'Customer No.' ? 'number-pad' : 'default')}
+          autoCapitalize={isAsset ? 'characters' : 'none'}
+          keyboardType={inputKeyboard}
+          inputAccessoryViewID={numpadAccessoryId(inputKeyboard)}
           returnKeyType="done"
         />
 
@@ -198,9 +206,9 @@ export default function ServiceScreen({ navigation }: any) {
 
         {/* Submit */}
         <Pressable
-          style={[styles.submitBtn, (!(useCustomerDropdown ? pickedCustomer : inputValue.trim()) || submitting) && styles.submitBtnDisabled]}
+          style={[styles.submitBtn, submitDisabled && styles.submitBtnDisabled]}
           onPress={handleSubmit}
-          disabled={!(useCustomerDropdown ? pickedCustomer : inputValue.trim()) || submitting}>
+          disabled={submitDisabled}>
           {submitting ? (
             <ActivityIndicator color="#fff" />
           ) : (

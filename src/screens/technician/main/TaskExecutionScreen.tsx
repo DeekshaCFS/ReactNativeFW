@@ -64,6 +64,46 @@ const PHOTO_BOX_SIZE =
     scale(130),
   );
 
+type ImageList = GetBeforeAfterOnHoldTaskImgDTOFileLists[];
+
+const fetchTaskImageList = async (
+  uid: string,
+  taskId: Task['Id'],
+  kind: 'beforeImages' | 'afterImages' | 'onHoldImages',
+): Promise<ImageList> => {
+  const res = await getBeforeAfterOnHoldTaskImages({
+    userId: Number(uid),
+    taskId,
+    beforeImages: kind === 'beforeImages',
+    afterImages: kind === 'afterImages',
+    onHoldImages: kind === 'onHoldImages',
+  });
+  return res?.ResultData?.FileLists || [];
+};
+
+// Before photos + note stored on the device (task started offline); null when there are none.
+const readOfflineBeforeInfo = async (taskId: number) => {
+  const before = (await getPendingTask(taskId))?.beforePhotos;
+  if (!before) return null;
+  const toUri = (b64?: string) => (b64 ? { uri: `data:image/jpeg;base64,${b64}`, base64: b64 } : null);
+  const photos = [before.DeviceInfoImagePath, before.DeviceInfoImagePath1, before.DeviceInfoImagePath2]
+    .map(toUri)
+    .filter((x): x is { uri: string; base64: string } => !!x);
+  return { photos, note: before.DeviceInfoNotes };
+};
+
+// Java: the task was already started (or is on hold after having been started), so offer CONTINUE.
+const canContinueTask = (task: Task): boolean =>
+  !!task.StartDate && (task.TaskState === 1 || (task.TaskState === 0 && task.TaskStatus === 'OnHold'));
+
+const getMainButtonLabel = (isRunning: boolean, showContinue: boolean): string => {
+  if (isRunning) return tr('END TASK');
+  return showContinue ? 'CONTINUE' : 'START';
+};
+
+const hasInstructionText = (description?: string | null): boolean =>
+  !!description && description !== 'undefined' && description.trim() !== '';
+
 export default function TaskExecutionScreen({ navigation, route }: any) {
   const {t} = useTranslation();
   const { task: routeTask } = route.params as { task: Task };
@@ -158,11 +198,7 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
       setSeconds(0);
       setIsRunning(false);
 
-      if (
-        routeTask.StartDate &&
-        (routeTask.TaskState === 1 ||
-          (routeTask.TaskState === 0 && routeTask.TaskStatus === 'OnHold'))
-      ) {
+      if (canContinueTask(routeTask)) {
         setShowContinue(true);
       }
     }
@@ -187,37 +223,13 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
     const fetchTaskImages = async () => {
       if (!uid) return;
       try {
-        const beforeRes = await getBeforeAfterOnHoldTaskImages({
-          userId: Number(uid),
-          taskId: routeTask.Id,
-          beforeImages: true,
-          afterImages: false,
-          onHoldImages: false,
-        });
-
-        const files = beforeRes?.ResultData?.FileLists || [];
+        const files = await fetchTaskImageList(uid, routeTask.Id, 'beforeImages');
         setBeforeImages(files);
         if (files.length > 0) {
           setPhotos(files.map(f => ({ uri: f.FilePath || '' })));
         }
-
-        const afterRes = await getBeforeAfterOnHoldTaskImages({
-          userId: Number(uid),
-          taskId: routeTask.Id,
-          beforeImages: false,
-          afterImages: true,
-          onHoldImages: false,
-        });
-        setAfterImages(afterRes?.ResultData?.FileLists || []);
-
-        const holdRes = await getBeforeAfterOnHoldTaskImages({
-          userId: Number(uid),
-          taskId: routeTask.Id,
-          beforeImages: false,
-          afterImages: false,
-          onHoldImages: true,
-        });
-        setHoldImages(holdRes?.ResultData?.FileLists || []);
+        setAfterImages(await fetchTaskImageList(uid, routeTask.Id, 'afterImages'));
+        setHoldImages(await fetchTaskImageList(uid, routeTask.Id, 'onHoldImages'));
       } catch (err: any) {
         // silent
       }
@@ -225,15 +237,10 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
 
     // Before photos + note stored on the device (started offline) are shown from there.
     const loadOfflineBeforePhotos = async () => {
-      const pending = await getPendingTask(routeTask.Id as number);
-      const before = pending?.beforePhotos;
-      if (!before) return;
-      const toUri = (b64?: string) => (b64 ? { uri: `data:image/jpeg;base64,${b64}`, base64: b64 } : null);
-      const stored = [before.DeviceInfoImagePath, before.DeviceInfoImagePath1, before.DeviceInfoImagePath2]
-        .map(toUri)
-        .filter((x): x is { uri: string; base64: string } => !!x);
-      if (stored.length > 0) setPhotos(stored);
-      if (before.DeviceInfoNotes) setNote(before.DeviceInfoNotes);
+      const offline = await readOfflineBeforeInfo(routeTask.Id as number);
+      if (!offline) return;
+      if (offline.photos.length > 0) setPhotos(offline.photos);
+      if (offline.note) setNote(offline.note);
     };
 
     // Warm what the Closure screen needs while the network is still there (FSR checkpoints).
@@ -252,6 +259,10 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
       if (timerRef.current) clearInterval(timerRef.current);
     };
   }, [routeTask?.Id, uid]);
+
+  const showBeforePhotos = isRunning || showContinue || photos.some(p => p?.uri);
+  const displayNote =
+    trackingDetail?.PreDeviceInfoDto?.DeviceInfoNotes || routeTask?.PreDeviceInfoDto?.DeviceInfoNotes || note;
 
   const formatTime = () => {
     const hrs  = Math.floor(seconds / 3600);
@@ -639,9 +650,7 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
         <View style={styles.infoSection}>
           <Text style={styles.sectionTitle}>{t('instructions')}</Text>
           <Text style={styles.description}>
-            {taskDetail?.Description && taskDetail.Description !== 'undefined' && taskDetail.Description.trim() !== ''
-              ? taskDetail.Description
-              : tr('NA')}
+            {hasInstructionText(taskDetail?.Description) ? taskDetail?.Description : tr('NA')}
           </Text>
 
           {/* Java shows the call button only when the TeleCMI module is on. */}
@@ -673,7 +682,7 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
             <Text style={styles.sectionValue}>{t('na')}</Text>
           )}
 
-          {(isRunning || showContinue || photos.some(p => p?.uri)) && (
+          {showBeforePhotos && (
             <>
               <Text style={[styles.sectionTitle, { marginTop: ms(10) }]}>
                 {t('before_task')}
@@ -682,15 +691,11 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
             </>
           )}
 
-          {(trackingDetail?.PreDeviceInfoDto?.DeviceInfoNotes ||
-            routeTask?.PreDeviceInfoDto?.DeviceInfoNotes ||
-            note) ? (
+          {displayNote ? (
             <>
               <Text style={[styles.sectionTitle, { marginTop: ms(15) }]}>{t('note')}</Text>
               <Text style={styles.sectionValue}>
-                {trackingDetail?.PreDeviceInfoDto?.DeviceInfoNotes ||
-                  routeTask?.PreDeviceInfoDto?.DeviceInfoNotes ||
-                  note}
+                {displayNote}
               </Text>
             </>
           ) : null}
@@ -727,7 +732,7 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
             onPress={isRunning ? handleEndTask : handleStart}
           >
             <Text style={styles.btnText}>
-              {isRunning ? tr('END TASK') : showContinue ? 'CONTINUE' : 'START'}
+              {getMainButtonLabel(isRunning, showContinue)}
             </Text>
           </Pressable>
         </View>

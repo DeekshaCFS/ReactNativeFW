@@ -210,7 +210,7 @@ const AddEditServiceModal: React.FC<Props> = ({
     try {
       let response: {Message?: unknown} | undefined;
       if (isEditing) {
-        response = await ensureSuccess(
+        response = ensureSuccess(
           await updateServiceTypeList({
             Id: editing!.Id,
             ServiceTypeSubCategoryId: subCategoryId,
@@ -225,7 +225,7 @@ const AddEditServiceModal: React.FC<Props> = ({
           }),
         );
       } else {
-        response = await ensureSuccess(
+        response = ensureSuccess(
           await postServiceTypeList({
             ServiceTypeSubCategoryId: subCategoryId,
             ServiceName: name.trim(),

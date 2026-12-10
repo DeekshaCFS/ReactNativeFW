@@ -87,141 +87,188 @@ const taskIsOngoing = async (task: Task, userId: number): Promise<boolean> => {
   }
 };
 
+type Validation = { ok: true } | { ok: false; unavailable: boolean; message: string };
+
+// ValidateTaskDetails: is the task still on the server? 201 "No Data Found." means the admin deleted it.
+// `thrownFallback` is the message used when the request itself throws.
+const validateTask = async (task: Task, userId: number, thrownFallback = 'Failed to validate task'): Promise<Validation> => {
+  try {
+    const validation = await getTaskListValidate({
+      Userid: userId,
+      TaskId: task.Id,
+      NewTaskId: task.NewTaskId ?? '',
+    });
+    if (validation?.Code === '200') return { ok: true };
+
+    const unavailable = validation?.Code === '201' && validation?.Message?.toLowerCase() === 'no data found.';
+    return {
+      ok: false,
+      unavailable,
+      message: unavailable ? 'This task is no longer available.' : validation?.Message ?? 'Task could not be validated',
+    };
+  } catch (err: any) {
+    return { ok: false, unavailable: false, message: err?.message ?? thrownFallback };
+  }
+};
+
+const ongoingTask = (task: Task, taskState: number): Task => ({
+  ...task,
+  TaskStatus: 'Ongoing',
+  TaskStatusId: TASK_STATUS_ID.Ongoing,
+  TaskState: taskState,
+});
+
+// A task with a response code needs the technician to type that same code.
+const isResponseCodeInvalid = (task: Task, responseCode?: string): boolean => {
+  if (!task.ResponseCode || Number(task.ResponseCode) === 0) return false;
+  return !responseCode || Number(responseCode) !== Number(task.ResponseCode);
+};
+
+// Java (TaskDialogNew): on a Poor link the accept is stored on the device and the task carries on
+// locally; it is posted later from the Sync screen.
+const storeAcceptOffline = async (task: Task, userId: number, taskState: number, totalDistance: number) => {
+  await savePendingTask(
+    { taskId: task.Id as number, newTaskId: task.NewTaskId ?? String(task.Id), userId, taskName: task.Name },
+    {
+      accept: {
+        TaskId: task.Id as number,
+        UserId: userId,
+        TaskStatus: TASK_STATUS_ID.Ongoing,
+        TaskState: taskState,
+        TotalDistance: totalDistance,
+        RejectedTaskNotes: '',
+        Time: nowAsJavaTime(),
+      },
+    },
+  );
+};
+
+// Java only proceeds on Code "200"; anything else is returned as the error message, not swallowed.
+const postAccept = async (task: Task, userId: number, taskState: number, totalDistance: number): Promise<string | null> => {
+  const res = await updateTaskStatusApi({
+    TaskId: task.Id,
+    UserId: userId,
+    TaskStatus: TASK_STATUS_ID.Ongoing,
+    TaskState: taskState, // STARTED_NOT_ENDED vs NOT_STARTED
+    TotalDistance: totalDistance,
+    RejectedTaskNotes: '',
+    Time: nowAsJavaTime(),
+  });
+  return res?.Code !== '200' ? res?.Message ?? 'Failed to accept task' : null;
+};
+
+const postReject = async (
+  task: Task,
+  userId: number,
+  reason: string,
+  photos?: { uri: string; base64?: string }[],
+  note?: string,
+): Promise<string | null> => {
+  const Task_Rejected_Image_Dtls = (photos ?? [])
+    .filter(p => !!p?.base64)
+    .map(p => ({
+      ImagePath: p.base64,
+      TaskId: task.Id,
+      RejectedBy: userId,
+    }));
+
+  const res = await updateTaskStatusApi({
+    TaskId: task.Id,
+    UserId: userId,
+    TaskStatus: TASK_STATUS_ID.Rejected,
+    TaskState: 0,
+    TotalDistance: 0,
+    RejectedTaskNotes: note ? `${reason} – ${note}` : reason,
+    Time: nowAsJavaTime(),
+    ...(Task_Rejected_Image_Dtls.length ? { Task_Rejected_Image_Dtls } : {}),
+  });
+  return res?.Code !== '200' ? res?.Message ?? 'Failed to reject task' : null;
+};
+
 export function useTaskStatus(): UseTaskStatusReturn {
   const [actionState, setActionState] = useState<ActionState>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const taskUnavailableRef = useRef(false);
   const wasTaskUnavailable = useCallback(() => taskUnavailableRef.current, []);
 
+  const begin = useCallback(() => {
+    setActionState('loading');
+    setErrorMessage(null);
+    taskUnavailableRef.current = false;
+  }, []);
+
+  const fail = useCallback((message: string) => {
+    setActionState('error');
+    setErrorMessage(message);
+  }, []);
+
+  const failValidation = useCallback(
+    (validation: Extract<Validation, { ok: false }>) => {
+      taskUnavailableRef.current = validation.unavailable;
+      fail(validation.message);
+    },
+    [fail],
+  );
+
   const acceptTask = useCallback(
     async (task: Task, userId: number, responseCode?: string, isResume = false): Promise<Task | null> => {
-      setActionState('loading');
-      setErrorMessage(null);
-      taskUnavailableRef.current = false;
-
-      // Java (TaskDialogNew): on a Poor link the accept is stored on the device and the task
-      // carries on locally; it is posted later from the Sync screen.
+      begin();
+      const taskState = isResume ? 1 : 0;
       const online = isPostable(await getNetworkQuality());
 
       if (online) {
-        let validation;
-        try {
-          validation = await getTaskListValidate({
-            Userid: userId,
-            TaskId: task.Id,
-            NewTaskId: task.NewTaskId ?? '',
-          });
-        } catch (err: any) {
-          setActionState('error');
-          setErrorMessage(err?.message ?? 'Failed to validate task');
-          return null;
-        }
-
-        if (validation?.Code !== '200') {
-          taskUnavailableRef.current =
-            validation?.Code === '201' && validation?.Message?.toLowerCase() === 'no data found.';
-          setActionState('error');
-          setErrorMessage(
-            taskUnavailableRef.current
-              ? 'This task is no longer available.'
-              : validation?.Message ?? 'Task could not be validated',
-          );
+        const validation = await validateTask(task, userId);
+        if (!validation.ok) {
+          failValidation(validation);
           return null;
         }
       }
 
-      if (task.ResponseCode && Number(task.ResponseCode) !== 0) {
-        if (!responseCode || Number(responseCode) !== Number(task.ResponseCode)) {
-          setActionState('error');
-          setErrorMessage('Please enter a valid response code');
-          return null;
-        }
+      if (isResponseCodeInvalid(task, responseCode)) {
+        fail('Please enter a valid response code');
+        return null;
       }
 
       try {
         const totalDistance = await distanceToTaskKm(task);
-
-        if (!online) {
-          await savePendingTask(
-            { taskId: task.Id as number, newTaskId: task.NewTaskId ?? String(task.Id), userId, taskName: task.Name },
-            {
-              accept: {
-                TaskId: task.Id as number,
-                UserId: userId,
-                TaskStatus: TASK_STATUS_ID.Ongoing,
-                TaskState: isResume ? 1 : 0,
-                TotalDistance: totalDistance,
-                RejectedTaskNotes: '',
-                Time: nowAsJavaTime(),
-              },
-            },
-          );
-          setActionState('idle');
-          return { ...task, TaskStatus: 'Ongoing', TaskStatusId: TASK_STATUS_ID.Ongoing, TaskState: isResume ? 1 : 0 };
-        }
-
-        const res = await updateTaskStatusApi({
-          TaskId: task.Id,
-          UserId: userId,
-          TaskStatus: TASK_STATUS_ID.Ongoing,
-          TaskState: isResume ? 1 : 0,   // STARTED_NOT_ENDED vs NOT_STARTED
-          TotalDistance: totalDistance,
-          RejectedTaskNotes: '',
-          Time: nowAsJavaTime(),
-        });
-
-        // Java only proceeds on Code "200"; anything else is surfaced, not swallowed.
-        if (res?.Code !== '200') {
-          setActionState('error');
-          setErrorMessage(res?.Message ?? 'Failed to accept task');
-          return null;
+        if (online) {
+          const failure = await postAccept(task, userId, taskState, totalDistance);
+          if (failure) {
+            fail(failure);
+            return null;
+          }
+        } else {
+          await storeAcceptOffline(task, userId, taskState, totalDistance);
         }
       } catch (err: any) {
         const status = err?.status ?? err?.response?.status;
 
         // A 500 can come back even though the write went through. Don't assume:
         // ask the server for the task's real status before deciding.
-        if (status === 500 && (await taskIsOngoing(task, userId))) {
-          setActionState('idle');
-          return { ...task, TaskStatus: 'Ongoing', TaskStatusId: TASK_STATUS_ID.Ongoing, TaskState: isResume ? 1 : 0 };
+        const wentThrough = status === 500 && (await taskIsOngoing(task, userId));
+        if (!wentThrough) {
+          fail(err?.message ?? 'Failed to accept task');
+          return null;
         }
-
-        setActionState('error');
-        setErrorMessage(err?.message ?? 'Failed to accept task');
-        return null;
       }
 
       setActionState('idle');
-      return { ...task, TaskStatus: 'Ongoing', TaskStatusId: TASK_STATUS_ID.Ongoing, TaskState: isResume ? 1 : 0 };
+      return ongoingTask(task, taskState);
     },
-    []
+    [begin, fail, failValidation],
   );
 
   const resumeTask = useCallback(
     async (task: Task, userId: number): Promise<Task | null> => {
-      setActionState('loading');
-      setErrorMessage(null);
-      taskUnavailableRef.current = false;
+      begin();
+
+      const validation = await validateTask(task, userId, 'Failed to resume task');
+      if (!validation.ok) {
+        failValidation(validation);
+        return null;
+      }
 
       try {
-        const validation = await getTaskListValidate({
-          Userid: userId,
-          TaskId: task.Id,
-          NewTaskId: task.NewTaskId ?? '',
-        });
-
-        if (validation?.Code !== '200') {
-          taskUnavailableRef.current =
-            validation?.Code === '201' && validation?.Message?.toLowerCase() === 'no data found.';
-          setActionState('error');
-          setErrorMessage(
-            taskUnavailableRef.current
-              ? 'This task is no longer available.'
-              : validation?.Message ?? 'Task could not be validated',
-          );
-          return null;
-        }
-
         const res = await postOnHoldTASKDetails({
           TaskId: task.Id,
           UserId: userId,
@@ -230,22 +277,20 @@ export function useTaskStatus(): UseTaskStatusReturn {
         });
 
         if (res?.Code !== '200') {
-          setActionState('error');
-          setErrorMessage(res?.Message ?? 'Failed to resume task');
+          fail(res?.Message ?? 'Failed to resume task');
           return null;
         }
 
         setActionState('idle');
         // A task can only be put on hold after it was started, so it resumes as
         // STARTED_NOT_ENDED (Java's countdown screen shows "continue" for that state).
-        return { ...task, TaskStatus: 'Ongoing', TaskStatusId: TASK_STATUS_ID.Ongoing, TaskState: 1 };
+        return ongoingTask(task, 1);
       } catch (err: any) {
-        setActionState('error');
-        setErrorMessage(err?.message ?? 'Failed to resume task');
+        fail(err?.message ?? 'Failed to resume task');
         return null;
       }
     },
-    []
+    [begin, fail, failValidation],
   );
 
   const rejectTask = useCallback(
@@ -256,70 +301,28 @@ export function useTaskStatus(): UseTaskStatusReturn {
       photos?: { uri: string; base64?: string }[],
       note?: string
     ): Promise<boolean> => {
-      setActionState('loading');
-      setErrorMessage(null);
-      taskUnavailableRef.current = false;
+      begin();
 
-      let validation;
-      try {
-        validation = await getTaskListValidate({
-          Userid: userId,
-          TaskId: task.Id,
-          NewTaskId: task.NewTaskId ?? '',
-        });
-      } catch (err: any) {
-        setActionState('error');
-        setErrorMessage(err?.message ?? 'Failed to validate task');
-        return false;
-      }
-
-      if (validation?.Code !== '200') {
-        taskUnavailableRef.current =
-          validation?.Code === '201' && validation?.Message?.toLowerCase() === 'no data found.';
-        setActionState('error');
-        setErrorMessage(
-          taskUnavailableRef.current
-            ? 'This task is no longer available.'
-            : validation?.Message ?? 'Task could not be validated',
-        );
+      const validation = await validateTask(task, userId);
+      if (!validation.ok) {
+        failValidation(validation);
         return false;
       }
 
       try {
-        const Task_Rejected_Image_Dtls = (photos ?? [])
-          .filter(p => !!p?.base64)
-          .map(p => ({
-            ImagePath: p.base64,
-            TaskId: task.Id,
-            RejectedBy: userId,
-          }));
-
-        const res = await updateTaskStatusApi({
-          TaskId: task.Id,
-          UserId: userId,
-          TaskStatus: TASK_STATUS_ID.Rejected,
-          TaskState: 0,
-          TotalDistance: 0,
-          RejectedTaskNotes: note ? `${reason} – ${note}` : reason,
-          Time: nowAsJavaTime(),
-          ...(Task_Rejected_Image_Dtls.length ? { Task_Rejected_Image_Dtls } : {}),
-        });
-
-        if (res?.Code !== '200') {
-          setActionState('error');
-          setErrorMessage(res?.Message ?? 'Failed to reject task');
+        const failure = await postReject(task, userId, reason, photos, note);
+        if (failure) {
+          fail(failure);
           return false;
         }
-
         setActionState('idle');
         return true;
       } catch (err: any) {
-        setActionState('error');
-        setErrorMessage(err?.message ?? 'Failed to reject task');
+        fail(err?.message ?? 'Failed to reject task');
         return false;
       }
     },
-    []
+    [begin, fail, failValidation]
   );
 
   return { actionState, errorMessage, wasTaskUnavailable, acceptTask, resumeTask, rejectTask };

@@ -175,7 +175,7 @@ const BrandModelInner: React.FC<Props> = ({ownerId}) => {
   const handleDeleteBrand = (brand: BrandItem) => {
     askDelete(tr('Are you sure you want to delete this brand? This will also delete all associated models and their serial numbers.'), async () => {
           try {
-            await ensureSuccess(await deleteBrand({BrandId: brand.BrandId ?? 0, ownerId}));
+            ensureSuccess(await deleteBrand({BrandId: brand.BrandId ?? 0, ownerId}));
             fetchBrands();
           } catch (e) {
             showFailureMsg(e instanceof Error ? e.message : tr('Unable to delete brand.'));
@@ -186,7 +186,7 @@ const BrandModelInner: React.FC<Props> = ({ownerId}) => {
   const handleDeleteModel = (model: ModelItem) => {
     askDelete(tr('Are you sure you want to delete this Model ? This will also delete all associated serial numbers.'), async () => {
           try {
-            await ensureSuccess(await deleteModel({ModelId: model.ModelId ?? 0, ownerId}));
+            ensureSuccess(await deleteModel({ModelId: model.ModelId ?? 0, ownerId}));
             if (view.level === 'model') fetchModels(view.brand.BrandId ?? 0);
           } catch (e) {
             showFailureMsg(e instanceof Error ? e.message : tr('Unable to delete model.'));
@@ -197,7 +197,7 @@ const BrandModelInner: React.FC<Props> = ({ownerId}) => {
   const handleDeleteSerial = (serial: SerialNoItem) => {
     askDelete(tr('Are you sure you want to delete this Serial Number ?'), async () => {
           try {
-            await ensureSuccess(await deleteSerialNo({SerialNoId: serial.SerialNoId ?? 0, ownerId}));
+            ensureSuccess(await deleteSerialNo({SerialNoId: serial.SerialNoId ?? 0, ownerId}));
             if (view.level === 'serial') fetchSerials(view.brand.BrandId ?? 0, view.model.ModelId ?? 0);
           } catch (e) {
             showFailureMsg(e instanceof Error ? e.message : tr('Unable to delete serial number.'));

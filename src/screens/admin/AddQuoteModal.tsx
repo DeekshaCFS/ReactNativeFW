@@ -151,6 +151,28 @@ const TECH_MAX_ROWS = 10;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
+type PickerKind = 'service' | 'item' | null;
+
+// Dropdown keys look like "service-<rowId>" / "item-<rowId>".
+const parsePickerKey = (key: string | null | undefined): { kind: PickerKind; rowId: string } => {
+  let kind: PickerKind = null;
+  if (key?.startsWith('service-')) kind = 'service';
+  else if (key?.startsWith('item-')) kind = 'item';
+  return { kind, rowId: key ? key.replace(/^(service|item)-/, '') : '' };
+};
+
+const getPickerTexts = (kind: PickerKind) =>
+  kind === 'item'
+    ? { title: tr('Select Item'), hint: tr('Please Enter Min 3 Characters...') }
+    : { title: tr('Select Service Type'), hint: tr('Search...') };
+
+const formatTaxLabel = (taxName: string, taxPercent: string | number) =>
+  taxName ? `${taxName}: ${taxPercent}%` : tr('Select Tax Percentage');
+
+// India numbers are 10-12 digits; elsewhere anything over 6 digits passes. All zeros never does.
+const isInvalidPhone = (phone: string): boolean =>
+  Number(phone) === 0 || (isIndiaCountryDetailsId() ? !/^\d{10,12}$/.test(phone) : phone.length <= 6);
+
 const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', technician = false}: AddQuoteModalProps) => {
   const {t} = useTranslation();
   const isInvoice = mode === 'invoice';
@@ -598,36 +620,33 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
   // Java addQuoteTech's validation chain. Not ported: the "address needs lat/long" rule
   // (plain-text address; coordinates come from a picked customer, else "0").
   const validateTechnician = (): string | null => {
-    if (!quoteName) return `Please enter ${docLabel.toLowerCase()} name`;
-    if (!quoteName.trim() || /^\s/.test(quoteName)) return 'Space is not allowed';
-    if (!customerName.trim()) return 'Please enter customer name';
-    if (/^\s/.test(customerName)) return 'Space is not allowed';
-    if (!address.trim()) return 'Please enter address';
-    if (!landmark.trim()) return 'Please enter landmark';
-    if (/^\s/.test(landmark)) return 'Space is not allowed';
-    if (!DATE_RE.test(quoteDate.trim())) return `Please enter ${docLabel.toLowerCase()} date (YYYY-MM-DD)`;
-    if (!DATE_RE.test(validityDate.trim())) return 'Please enter validity date (YYYY-MM-DD)';
-    if (extraName.trim() && !extraPrice.trim()) return 'Please enter extra item price';
-    if (validityDate.trim() < quoteDate.trim()) {
-      return `Validity Date should not be less than ${docLabel} Date!`;
-    }
+    const lower = docLabel.toLowerCase();
     const phone = phoneNumber.trim();
-    if (!phone) return 'Please enter customer number';
-    if (Number(phone) === 0) return 'Please enter valid number';
-    if (isIndiaCountryDetailsId()) {
-      if (!/^\d{10,12}$/.test(phone)) return 'Please enter valid number';
-    } else if (phone.length <= 6) {
-      return 'Please enter valid number';
-    }
-    if (taxMode === 1 && !taxName) return 'Please select tax percentage';
-    return null;
+    // Checked top to bottom; the first one that holds wins.
+    const checks: [boolean, string][] = [
+      [!quoteName, `Please enter ${lower} name`],
+      [!quoteName.trim() || /^\s/.test(quoteName), 'Space is not allowed'],
+      [!customerName.trim(), 'Please enter customer name'],
+      [/^\s/.test(customerName), 'Space is not allowed'],
+      [!address.trim(), 'Please enter address'],
+      [!landmark.trim(), 'Please enter landmark'],
+      [/^\s/.test(landmark), 'Space is not allowed'],
+      [!DATE_RE.test(quoteDate.trim()), `Please enter ${lower} date (YYYY-MM-DD)`],
+      [!DATE_RE.test(validityDate.trim()), 'Please enter validity date (YYYY-MM-DD)'],
+      [!!extraName.trim() && !extraPrice.trim(), 'Please enter extra item price'],
+      [validityDate.trim() < quoteDate.trim(), `Validity Date should not be less than ${docLabel} Date!`],
+      [!phone, 'Please enter customer number'],
+      [isInvalidPhone(phone), 'Please enter valid number'],
+      [taxMode === 1 && !taxName, 'Please select tax percentage'],
+    ];
+    return checks.find(([failed]) => failed)?.[1] ?? null;
   };
 
   // Java addQuote / addInvoice validation chain (strings.xml messages). Returns false after flagging the field.
-  const validateAdmin = (): boolean => {
-    const leadingSpace = (v: string) => /^\s/.test(v) || !v.trim();
+  const leadingSpace = (v: string) => /^\s/.test(v) || !v.trim();
 
-    // Checks run in the same order as the form, top to bottom.
+  // Checks run in the same order as the form, top to bottom.
+  const validateAdminHeader = (): boolean => {
 
     // 1. Quote Name
     if (!quoteName) {
@@ -659,6 +678,10 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
       return false;
     }
 
+    return true;
+  };
+
+  const validateAdminContact = (): boolean => {
     // 4. Address
     if (!address) {
       showRequiredError('address', t('please_enter_address'));
@@ -686,11 +709,15 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
       showRequiredError('phone', t('rn_please_enter_customer_number', {defaultValue: 'Please enter customer number'}));
       return false;
     }
-    if (Number(phone) === 0 || (isIndiaCountryDetailsId() ? !/^\d{10,12}$/.test(phone) : phone.length <= 6)) {
+    if (isInvalidPhone(phone)) {
       showFieldError('phone', t('please_enter_valid_number'));
       return false;
     }
 
+    return true;
+  };
+
+  const validateAdminLines = (): boolean => {
     // 7. Services section
     if (!serviceRows.some(r => r.serviceTypeId && Number(r.quantity) > 0)) {
       showToast(t('rn_please_add_a_service'), true);
@@ -711,6 +738,8 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
 
     return true;
   };
+
+  const validateAdmin = (): boolean => validateAdminHeader() && validateAdminContact() && validateAdminLines();
 
   // Java viewAndSaveQuote / viewAndSaveSelfInvoice: the totals block of the preview.
   const totals = useMemo(() => {
@@ -789,6 +818,192 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
     handleSave(true);
   };
 
+  // Java: viewAndSaveQuoteTech -> saveQuoteDetailsNonOwner / selfInvoiceCreation.
+  const saveAsTechnician = async (quoteServiceList: SaveQuotationServiceRequest[], quoteItemList: SaveQuotationItemRequest[]) => {
+    // Java: viewAndSaveQuoteTech -> saveQuoteDetailsNonOwner / selfInvoiceCreation.
+    const userId = getCurrentUserId();
+    const d = new Date();
+    const localNow =
+      `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T` +
+      `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+    const stamp = `${localNow}.701Z`;
+    const subTotal = serviceTotal + itemTotal + extraTotal;
+    const discount = Math.trunc(Number(discountPercent)) || 0;
+    const afterDiscount = subTotal - subTotal * (discount / 100);
+    const taxPct = taxMode === 1 ? Number(taxPercent) || 0 : 0;
+    const gst = afterDiscount * (taxPct / 100);
+
+    const techBody = {
+      IsActive: true,
+      QuoteName: quoteName,
+      // Java posts the current timestamp (not the picked date) as CreatedDate/QuoteTime.
+      CreatedDate: stamp,
+      QuoteTime: stamp,
+      ValidityDate: `${validityDate.trim()}T00:00:00.701Z`,
+      CreatedBy: userId,
+      UpdatedBy: userId,
+      UserId: userId,
+      StatusId: 2,
+      TermCondition: termCondition,
+      ExtraItem: extraName,
+      ExtraAmount: extraTotal,
+      CustomerId: customerId,
+      Customer: {
+        CustomerName: customerName,
+        CustomerDetailsid: customerId,
+        MobileNumber: phoneNumber.trim(),
+        IsActive: true,
+        LocationList: {
+          Name: '',
+          Latitude: customerLat,
+          Longitude: customerLng,
+          Description: landmark,
+          Address: address,
+          BuildingNumber: buildingFlatNumber,
+          // Java: the invoice save sends 0 here, the quote save the user's ID.
+          CreatedBy: isInvoice ? 0 : userId,
+          CreatedDate: stamp,
+          IsActive: true,
+        },
+      },
+      QuoteServiceList: quoteServiceList.map(s => ({
+        ...s,
+        CreatedBy: userId,
+        UpdatedBy: userId,
+        CreatedDate: stamp,
+        IsActive: true,
+      })),
+      QuoteItemList: quoteItemList.map(i => ({
+        ...i,
+        CreatedDate: stamp,
+        IsActive: true,
+        // Java's self-invoice save also stamps these on every item row.
+        ...(isInvoice
+          ? {Id: 0, QuotationId: 0, UserId: userId, CreatedBy: userId, UpdatedBy: userId}
+          : {}),
+      })),
+      QuoteTaxList: [
+        {
+          Discount: discount,
+          DiscountAmounnt: afterDiscount,
+          Tax: taxPct,
+          TaxAmount: gst,
+          WithoutTax: taxMode,
+          CreatedBy: userId,
+          CreatedDate: stamp,
+          UserId: userId,
+          IsActive: true,
+        },
+      ],
+      TotalAmount: subTotal,
+      GrandTotalAmount: afterDiscount + gst,
+    };
+
+    if (isInvoice) {
+      ensureSuccess(
+        await selfInvoiceCreation({
+          ...techBody,
+          ReceivedAmount: Number(receivedAmount) || 0,
+          PaymentTransactionTypeId: selectedPaymentType?.id ?? 0,
+        } as unknown as Parameters<typeof selfInvoiceCreation>[0]),
+      );
+    } else {
+      ensureSuccess(
+        await postQuotationDetailsNonOwner(
+          techBody as unknown as Parameters<typeof postQuotationDetailsNonOwner>[0],
+        ),
+      );
+    }
+
+  };
+
+  const saveAsAdmin = async (quoteServiceList: SaveQuotationServiceRequest[], quoteItemList: SaveQuotationItemRequest[]) => {
+    // Java viewAndSaveQuote / viewAndSaveSelfInvoice: CreatedDate / QuoteTime are the moment of saving
+    // (the picked quote date only feeds the validation), ValidityDate is the picked date.
+    const userId = ownerId;
+    const d = new Date();
+    const localNow =
+      `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T` +
+      `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+    const stamp = `${localNow}.701Z`;
+    const requestBody = {
+      IsActive: true,
+      UserId: userId,
+      CreatedBy: userId,
+      UpdatedBy: userId,
+      StatusId: 2, // Not Assigned — matches the Java admin create-quote default
+      QuoteName: quoteName,
+      CreatedDate: stamp,
+      QuoteTime: stamp,
+      ValidityDate: `${validityDate.trim()}T00:00:00.701Z`,
+      CustomerId: customerId,
+      Customer: {
+        CustomerName: customerName,
+        CustomerDetailsid: customerId,
+        MobileNumber: phoneNumber.trim(),
+        IsActive: true,
+        LocationList: {
+          Name: '',
+          latitude: customerLat,
+          Longitude: customerLng,
+          Description: landmark,
+          Address: address,
+          BuildingNumber: buildingFlatNumber,
+          // Java: the invoice save sends 0 here, the quote save the user's ID.
+          CreatedBy: isInvoice ? 0 : userId,
+          CreatedDate: stamp,
+          IsActive: true,
+        },
+      },
+      ExtraItem: extraName,
+      ExtraAmount: extraTotal,
+      TermCondition: termCondition,
+      TotalAmount: totals.subTotal,
+      GrandTotalAmount: totals.grand,
+      QuoteServiceList: quoteServiceList.map(sv => ({
+        ...sv,
+        CreatedBy: userId,
+        UpdatedBy: userId,
+        CreatedDate: stamp,
+        IsActive: true,
+      })),
+      QuoteItemList: quoteItemList.map(it => ({...it, CreatedDate: stamp, IsActive: true})),
+      // Java stores the amount after discount in DiscountAmounnt and the tax amount in TaxAmount.
+      QuoteTaxList: [
+        {
+          Discount: totals.discPct,
+          DiscountAmounnt: totals.afterDisc,
+          Tax: totals.taxPct,
+          TaxAmount: totals.gst,
+          WithoutTax: taxMode,
+          CreatedBy: userId,
+          CreatedDate: stamp,
+          UserId: userId,
+          IsActive: true,
+        },
+      ],
+    };
+
+    if (isInvoice) {
+      ensureSuccess(
+        await selfInvoiceCreation({
+          ...requestBody,
+          ReceivedAmount: Number(receivedAmount) || 0,
+          PaymentTransactionTypeId: selectedPaymentType?.id ?? 0,
+        } as unknown as Parameters<typeof selfInvoiceCreation>[0]),
+      );
+    } else {
+      ensureSuccess(
+        await postQuotationDetails({
+          ...requestBody,
+          SLAAttachmentName: attachedFileName,
+          SLAAttachmentBase64: attachedFileBase64,
+        } as unknown as Parameters<typeof postQuotationDetails>[0]),
+      );
+    }
+
+  };
+
   const handleSave = async (confirmed = false) => {
     if (!confirmed) {
       if (technician) {
@@ -841,189 +1056,9 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
     setIsSubmitting(true);
     try {
       if (technician) {
-        // Java: viewAndSaveQuoteTech -> saveQuoteDetailsNonOwner / selfInvoiceCreation.
-        const userId = getCurrentUserId();
-        const d = new Date();
-        const localNow =
-          `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T` +
-          `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
-        const stamp = `${localNow}.701Z`;
-        const subTotal = serviceTotal + itemTotal + extraTotal;
-        const discount = Math.trunc(Number(discountPercent)) || 0;
-        const afterDiscount = subTotal - subTotal * (discount / 100);
-        const taxPct = taxMode === 1 ? Number(taxPercent) || 0 : 0;
-        const gst = afterDiscount * (taxPct / 100);
-
-        const techBody = {
-          IsActive: true,
-          QuoteName: quoteName,
-          // Java posts the current timestamp (not the picked date) as CreatedDate/QuoteTime.
-          CreatedDate: stamp,
-          QuoteTime: stamp,
-          ValidityDate: `${validityDate.trim()}T00:00:00.701Z`,
-          CreatedBy: userId,
-          UpdatedBy: userId,
-          UserId: userId,
-          StatusId: 2,
-          TermCondition: termCondition,
-          ExtraItem: extraName,
-          ExtraAmount: extraTotal,
-          CustomerId: customerId,
-          Customer: {
-            CustomerName: customerName,
-            CustomerDetailsid: customerId,
-            MobileNumber: phoneNumber.trim(),
-            IsActive: true,
-            LocationList: {
-              Name: '',
-              Latitude: customerLat,
-              Longitude: customerLng,
-              Description: landmark,
-              Address: address,
-              BuildingNumber: buildingFlatNumber,
-              // Java: the invoice save sends 0 here, the quote save the user's ID.
-              CreatedBy: isInvoice ? 0 : userId,
-              CreatedDate: stamp,
-              IsActive: true,
-            },
-          },
-          QuoteServiceList: quoteServiceList.map(s => ({
-            ...s,
-            CreatedBy: userId,
-            UpdatedBy: userId,
-            CreatedDate: stamp,
-            IsActive: true,
-          })),
-          QuoteItemList: quoteItemList.map(i => ({
-            ...i,
-            CreatedDate: stamp,
-            IsActive: true,
-            // Java's self-invoice save also stamps these on every item row.
-            ...(isInvoice
-              ? {Id: 0, QuotationId: 0, UserId: userId, CreatedBy: userId, UpdatedBy: userId}
-              : {}),
-          })),
-          QuoteTaxList: [
-            {
-              Discount: discount,
-              DiscountAmounnt: afterDiscount,
-              Tax: taxPct,
-              TaxAmount: gst,
-              WithoutTax: taxMode,
-              CreatedBy: userId,
-              CreatedDate: stamp,
-              UserId: userId,
-              IsActive: true,
-            },
-          ],
-          TotalAmount: subTotal,
-          GrandTotalAmount: afterDiscount + gst,
-        };
-
-        if (isInvoice) {
-          ensureSuccess(
-            await selfInvoiceCreation({
-              ...techBody,
-              ReceivedAmount: Number(receivedAmount) || 0,
-              PaymentTransactionTypeId: selectedPaymentType?.id ?? 0,
-            } as unknown as Parameters<typeof selfInvoiceCreation>[0]),
-          );
-        } else {
-          ensureSuccess(
-            await postQuotationDetailsNonOwner(
-              techBody as unknown as Parameters<typeof postQuotationDetailsNonOwner>[0],
-            ),
-          );
-        }
-
-        showSuccessMsg(isInvoice ? tr('Invoice Created Successfully.') : tr('Quotation Created Successfully.'));
-        onSuccess?.();
-        handleClose();
-        return;
-      }
-
-      // Java viewAndSaveQuote / viewAndSaveSelfInvoice: CreatedDate / QuoteTime are the moment of saving
-      // (the picked quote date only feeds the validation), ValidityDate is the picked date.
-      const userId = ownerId;
-      const d = new Date();
-      const localNow =
-        `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T` +
-        `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
-      const stamp = `${localNow}.701Z`;
-      const requestBody = {
-        IsActive: true,
-        UserId: userId,
-        CreatedBy: userId,
-        UpdatedBy: userId,
-        StatusId: 2, // Not Assigned — matches the Java admin create-quote default
-        QuoteName: quoteName,
-        CreatedDate: stamp,
-        QuoteTime: stamp,
-        ValidityDate: `${validityDate.trim()}T00:00:00.701Z`,
-        CustomerId: customerId,
-        Customer: {
-          CustomerName: customerName,
-          CustomerDetailsid: customerId,
-          MobileNumber: phoneNumber.trim(),
-          IsActive: true,
-          LocationList: {
-            Name: '',
-            latitude: customerLat,
-            Longitude: customerLng,
-            Description: landmark,
-            Address: address,
-            BuildingNumber: buildingFlatNumber,
-            // Java: the invoice save sends 0 here, the quote save the user's ID.
-            CreatedBy: isInvoice ? 0 : userId,
-            CreatedDate: stamp,
-            IsActive: true,
-          },
-        },
-        ExtraItem: extraName,
-        ExtraAmount: extraTotal,
-        TermCondition: termCondition,
-        TotalAmount: totals.subTotal,
-        GrandTotalAmount: totals.grand,
-        QuoteServiceList: quoteServiceList.map(sv => ({
-          ...sv,
-          CreatedBy: userId,
-          UpdatedBy: userId,
-          CreatedDate: stamp,
-          IsActive: true,
-        })),
-        QuoteItemList: quoteItemList.map(it => ({...it, CreatedDate: stamp, IsActive: true})),
-        // Java stores the amount after discount in DiscountAmounnt and the tax amount in TaxAmount.
-        QuoteTaxList: [
-          {
-            Discount: totals.discPct,
-            DiscountAmounnt: totals.afterDisc,
-            Tax: totals.taxPct,
-            TaxAmount: totals.gst,
-            WithoutTax: taxMode,
-            CreatedBy: userId,
-            CreatedDate: stamp,
-            UserId: userId,
-            IsActive: true,
-          },
-        ],
-      };
-
-      if (isInvoice) {
-        ensureSuccess(
-          await selfInvoiceCreation({
-            ...requestBody,
-            ReceivedAmount: Number(receivedAmount) || 0,
-            PaymentTransactionTypeId: selectedPaymentType?.id ?? 0,
-          } as unknown as Parameters<typeof selfInvoiceCreation>[0]),
-        );
+        await saveAsTechnician(quoteServiceList, quoteItemList);
       } else {
-        ensureSuccess(
-          await postQuotationDetails({
-            ...requestBody,
-            SLAAttachmentName: attachedFileName,
-            SLAAttachmentBase64: attachedFileBase64,
-          } as unknown as Parameters<typeof postQuotationDetails>[0]),
-        );
+        await saveAsAdmin(quoteServiceList, quoteItemList);
       }
 
       showSuccessMsg(isInvoice ? tr('Invoice Created Successfully.') : tr('Quotation Created Successfully.'));
@@ -1166,6 +1201,8 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
     </>
   );
   const isErr = (field: string) => errorField === field;
+  const errStyle = (field: string) => isErr(field) && styles.pillError;
+  const errMark = (field: string) => (isErr(field) ? <ErrorMark /> : null);
 
   const {openContacts, contactPickerModal} = useContactPicker(contact => {
     setPhoneNumber(contact.phone);
@@ -1177,8 +1214,8 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
     clearError('phone');
   });
 
-  const pickerKind = openDropdownKey?.startsWith('service-') ? 'service' : openDropdownKey?.startsWith('item-') ? 'item' : null;
-  const pickerRowId = openDropdownKey ? openDropdownKey.replace(/^(service|item)-/, '') : '';
+  const { kind: pickerKind, rowId: pickerRowId } = parsePickerKey(openDropdownKey);
+  const pickerTexts = getPickerTexts(pickerKind);
 
   const showAttach = !isInvoice && !technician;
   const adminItems = !technician;
@@ -1207,7 +1244,7 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
               <View style={styles.formBody}>
               <View>
                 <OutlinedInput
-                  style={[styles.pillInput, {marginBottom: ms(36)}, isErr('name') && styles.pillError]}
+                  style={[styles.pillInput, {marginBottom: ms(36)}, errStyle('name')]}
                   placeholder={`${docLabel} Name *`}
                   placeholderTextColor={COLORS.lightGray}
                   maxLength={100}
@@ -1217,39 +1254,39 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
                     clearError('name');
                   }}
                 />
-                {isErr('name') && <ErrorMark />}
+                {errMark('name')}
               </View>
 
               <View style={[styles.fieldRow, {gap: ms(9), marginBottom: ms(4)}]}>
                 <TouchableOpacity style={styles.halfInput} activeOpacity={0.7} onPress={() => openDatePicker('quote')}>
                   <View pointerEvents="none">
                     <OutlinedInput
-                      style={[styles.pillInput, isErr('date') && styles.pillError]}
+                      style={[styles.pillInput, errStyle('date')]}
                       placeholder={`${docLabel} Date*`}
                       placeholderTextColor={COLORS.lightGray}
                       value={quoteDate}
                       editable={false}
                     />
-                    {isErr('date') && <ErrorMark />}
+                    {errMark('date')}
                   </View>
                 </TouchableOpacity>
                 <TouchableOpacity style={styles.halfInput} activeOpacity={0.7} onPress={() => openDatePicker('validity')}>
                   <View pointerEvents="none">
                     <OutlinedInput
-                      style={[styles.pillInput, isErr('validity') && styles.pillError]}
+                      style={[styles.pillInput, errStyle('validity')]}
                       placeholder={t('rn_validity_date', {defaultValue: 'Validity Date*'})}
                       placeholderTextColor={COLORS.lightGray}
                       value={validityDate}
                       editable={false}
                     />
-                    {isErr('validity') && <ErrorMark />}
+                    {errMark('validity')}
                   </View>
                 </TouchableOpacity>
               </View>
 
               <View>
                 <OutlinedInput
-                  style={[styles.pillInput, {marginBottom: ms(20)}, isErr('customer') && styles.pillError]}
+                  style={[styles.pillInput, {marginBottom: ms(20)}, errStyle('customer')]}
                   placeholder={t('star_customer_name')}
                   placeholderTextColor={COLORS.lightGray}
                   value={customerName}
@@ -1261,7 +1298,7 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
                     setCustomerId(0);
                   }}
                 />
-                {isErr('customer') && <ErrorMark />}
+                {errMark('customer')}
               </View>
               {renderSuggestions('name')}
 
@@ -1269,13 +1306,13 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
               <TouchableOpacity activeOpacity={0.7} onPress={() => setIsPlaceSearchOpen(true)}>
                 <View pointerEvents="none">
                   <OutlinedInput
-                    style={[styles.pillInput, isErr('address') && styles.pillError]}
+                    style={[styles.pillInput, errStyle('address')]}
                     placeholder={t('star_address')}
                     placeholderTextColor={COLORS.lightGray}
                     value={address}
                     editable={false}
                   />
-                  {isErr('address') && <ErrorMark />}
+                  {errMark('address')}
                 </View>
               </TouchableOpacity>
 
@@ -1291,7 +1328,7 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
               <View style={[styles.fieldRow, {gap: ms(20)}]}>
                 <View style={styles.halfInput}>
                   <OutlinedInput
-                    style={[styles.pillInput, isErr('landmark') && styles.pillError]}
+                    style={[styles.pillInput, errStyle('landmark')]}
                     placeholder={t('star_landmark')}
                     placeholderTextColor={COLORS.lightGray}
                     value={landmark}
@@ -1300,11 +1337,11 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
                       clearError('landmark');
                     }}
                   />
-                  {isErr('landmark') && <ErrorMark />}
+                  {errMark('landmark')}
                 </View>
                                 <View style={styles.halfInput}>
                   <OutlinedInput
-                    style={[styles.pillInput, isErr('phone') && styles.pillError, {paddingRight: ms(68)}]}
+                    style={[styles.pillInput, errStyle('phone'), {paddingRight: ms(68)}]}
                     placeholder={t('star_phone_number')}
                     placeholderTextColor={COLORS.lightGray}
                     keyboardType="phone-pad"
@@ -1319,7 +1356,7 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
                     }}
                   />
                   <ContactBookButton onPress={openContacts} style={styles.phoneContactButton} />
-                  {isErr('phone') && <ErrorMark />}
+                  {errMark('phone')}
                 </View>
               </View>
               {renderSuggestions('phone')}
@@ -1483,7 +1520,7 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
                         activeOpacity={0.7}
                         onPress={() => openTaxPicker()}>
                         <Text style={styles.taxSpinnerText} numberOfLines={1}>
-                          {taxName ? `${taxName}: ${taxPercent}%` : tr('Select Tax Percentage')}
+                          {formatTaxLabel(taxName, taxPercent)}
                         </Text>
                         <Ionicons name="chevron-down" style={styles.taxChevron} />
                       </TouchableOpacity>
@@ -1505,7 +1542,7 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
                 />
                 <View style={styles.halfInput}>
                   <OutlinedInput
-                    style={[styles.pillInput, isErr('extraPrice') && styles.pillError]}
+                    style={[styles.pillInput, errStyle('extraPrice')]}
                     placeholder={t('price')}
                     placeholderTextColor={COLORS.lightGray}
                     keyboardType="decimal-pad"
@@ -1522,7 +1559,7 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
                       setExtraPrice(extraPrice.trim() && Number.isFinite(d) ? d.toFixed(fa) : '');
                     }}
                   />
-                  {isErr('extraPrice') && <ErrorMark />}
+                  {errMark('extraPrice')}
                 </View>
               </View>
 
@@ -1624,8 +1661,8 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
 
       <SearchPickerModal
         visible={pickerKind !== null}
-        title={pickerKind === 'item' ? tr('Select Item') : tr('Select Service Type')}
-        searchHint={pickerKind === 'item' ? tr('Please Enter Min 3 Characters...') : tr('Search...')}
+        title={pickerTexts.title}
+        searchHint={pickerTexts.hint}
         options={
           pickerKind === 'item'
             ? items.map((item, index) => ({id: index, label: getItemName(item)}))

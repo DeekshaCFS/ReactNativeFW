@@ -63,6 +63,22 @@ const createEmptyRow = (tempSrNo: number): FieldworkerRow => ({
   contact: '',
 });
 
+const validateNamePart = (raw: string, emptyMessage: string): string | undefined => {
+  if (!raw.trim()) return emptyMessage;
+  return raw.includes(' ') ? 'Space is not allowed' : undefined;
+};
+
+// India signs fieldworkers up by phone number, everyone else by email.
+const validateContact = (contact: string, isIndia: boolean, isDuplicate: boolean): string | undefined => {
+  const messages = isIndia
+    ? { empty: 'Please enter phone number', invalid: 'Please enter a valid phone number', duplicate: 'Please use a different phone number' }
+    : { empty: 'Please enter your email id', invalid: 'Please enter a valid email id', duplicate: 'Please use a different email id' };
+  if (!contact) return messages.empty;
+  const invalid = isIndia ? contact.length !== 10 : !EMAIL_PATTERN.test(contact);
+  if (invalid) return messages.invalid;
+  return isDuplicate ? messages.duplicate : undefined;
+};
+
 const AddFieldworkerModal: React.FC<AddFieldworkerModalProps> = ({
   visible,
   onClose,
@@ -123,43 +139,17 @@ const AddFieldworkerModal: React.FC<AddFieldworkerModalProps> = ({
     const lastName = row.lastName.trim();
     const contact = row.contact.trim();
 
-    if (!firstName) {
-      errors.firstName = 'Please enter first name';
-    } else if (row.firstName.includes(' ')) {
-      errors.firstName = 'Space is not allowed';
-    }
+    const firstNameError = validateNamePart(row.firstName, 'Please enter first name');
+    if (firstNameError) errors.firstName = firstNameError;
 
-    if (!lastName) {
-      errors.lastName = 'Please enter last name';
-    } else if (row.lastName.includes(' ')) {
-      errors.lastName = 'Space is not allowed';
+    let lastNameError = validateNamePart(row.lastName, 'Please enter last name');
+    if (!firstNameError && !lastNameError && firstName.toLowerCase() === lastName.toLowerCase()) {
+      lastNameError = 'Please use different first and last name';
     }
+    if (lastNameError) errors.lastName = lastNameError;
 
-    if (
-      !errors.firstName &&
-      !errors.lastName &&
-      firstName.toLowerCase() === lastName.toLowerCase()
-    ) {
-      errors.lastName = 'Please use different first and last name';
-    }
-
-    if (isIndia) {
-      if (!contact) {
-        errors.contact = 'Please enter phone number';
-      } else if (contact.length !== 10) {
-        errors.contact = 'Please enter a valid phone number';
-      } else if (hasDuplicateContact(index, contact)) {
-        errors.contact = 'Please use a different phone number';
-      }
-    } else {
-      if (!contact) {
-        errors.contact = 'Please enter your email id';
-      } else if (!EMAIL_PATTERN.test(contact)) {
-        errors.contact = 'Please enter a valid email id';
-      } else if (hasDuplicateContact(index, contact)) {
-        errors.contact = 'Please use a different email id';
-      }
-    }
+    const contactError = validateContact(contact, isIndia, !!contact && hasDuplicateContact(index, contact));
+    if (contactError) errors.contact = contactError;
 
     return Object.keys(errors).length > 0 ? errors : null;
   };

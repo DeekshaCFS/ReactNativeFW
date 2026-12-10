@@ -154,7 +154,7 @@ const AddEditServiceGroupModal: React.FC<Props> = ({
         const categoryImage = image
           ? {CategoryImageFileBase64Str: image.base64, CategoryImageFileName: image.fileName}
           : {ServiceTypeCategoryImage: ''};
-        response = await ensureSuccess(
+        response = ensureSuccess(
           await postServiceCategoryList({
             ServiceTypeCategoryId: editing?.id,
             ServiceTypeCategoryName: name.trim(),
@@ -169,7 +169,7 @@ const AddEditServiceGroupModal: React.FC<Props> = ({
         const subImage = image
           ? {SubCategoryImageFileBase64Str: image.base64, SubCategoryImageName: image.fileName}
           : {ServiceTypeSubCategoryImage: ''};
-        response = await ensureSuccess(
+        response = ensureSuccess(
           await postServiceSubCategoryList({
             ServiceTypeSubCategoryId: editing?.id,
             ServiceTypeCategoryId: categoryId,

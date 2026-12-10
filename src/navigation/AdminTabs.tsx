@@ -336,77 +336,7 @@ export default function AdminTabs({ ownerId }: { ownerId: number | null }) {
         initialRouteName="Home"
         backBehavior="initialRoute"
         screenOptions={{ headerShown: false }}
-        tabBar={(props) => {
-          const currentRoute = props.state.routes[props.state.index];
-          const homeParams =
-            currentRoute.name === 'Home'
-              ? (currentRoute.params as AdminTabParamList['Home'])
-              : undefined;
-          const employeeParams =
-            currentRoute.name === 'Employee'
-              ? (currentRoute.params as AdminTabParamList['Employee'])
-              : undefined;
-          // "Attendance" shows either because the dashboard card sent us here
-          // (attendanceEntry, content still lands on Employee List) or the
-          // user is on the Leave sub-tab directly; "Employee List" otherwise.
-          const title =
-            currentRoute.name === 'Home'
-              ? homeParams?.currentSectionTitle ?? 'FieldWeb'
-              : currentRoute.name === 'Employee' &&
-                  employeeParams?.attendanceEntry
-                ? 'Attendance'
-                : currentRoute.name === 'notification'
-                  ? 'Notification'
-                  : currentRoute.name === 'Profile'
-                    ? 'Profile'
-                  : currentRoute.name === 'help'
-                    ? 'Help & Support'
-                    : currentRoute.name === 'FieldWeb AI'
-                    ? 'FieldWeb AI'
-                    : currentRoute.name === 'TaskDetails'
-                      ? (currentRoute.params as any)?.headerTitle ?? 'Tasks'
-                      : getAdminTabTitle(currentRoute.name as keyof AdminTabParamList);
-
-          return (
-            <>
-              {/* Pushed-style screens show their own back-arrow header. */}
-              {(MAIN_TABS.includes(currentRoute.name) || MAIN_HEADER_SCREENS.includes(currentRoute.name)) && (
-                <AppHeader
-                  title={title}
-                  navigation={props.navigation as any}
-                  isAdmin
-                  useRegisteredBack={currentRoute.name === 'Home' || currentRoute.name === 'CRM'}
-                  onBack={
-                    currentRoute.name === 'notification' ||
-                    currentRoute.name === 'help' ||
-                    currentRoute.name === 'FieldWeb AI'
-                      ? () => props.navigation.navigate('Home')
-                      : currentRoute.name === 'TaskDetails'
-                      ? () => {
-                          const returnTo = (currentRoute.params as any)?.returnTo as
-                            | {name: string; params?: any}
-                            | undefined;
-                          if (returnTo) {
-                            props.navigation.navigate(returnTo.name as any, returnTo.params);
-                          } else {
-                            props.navigation.goBack();
-                          }
-                        }
-                      : undefined
-                  }
-                />
-              )}
-              {/* Java hides the bottom navigation on the AI chat. */}
-              {currentRoute.name !== 'FieldWeb AI' && (
-                <BottomTabBar
-                  {...props}
-                  visibleTabs={MAIN_TABS}
-                  quickActions={quickActions}
-                />
-              )}
-            </>
-          );
-        }}
+        tabBar={(props) => renderAdminTabBar(props, quickActions)}
       >
         <Tab.Screen name="Home">{renderHomeScreen}</Tab.Screen>
 
@@ -471,6 +401,71 @@ export default function AdminTabs({ ownerId }: { ownerId: number | null }) {
         onClose={() => setIsManageBalanceModalOpen(false)}
       />
     </View>
+  );
+}
+
+type AdminTabBarProps = Parameters<NonNullable<React.ComponentProps<typeof Tab.Navigator>['tabBar']>>[0];
+type AdminRoute = AdminTabBarProps['state']['routes'][number];
+
+// Routes whose back arrow simply returns to Home.
+const BACK_TO_HOME_ROUTES = ['notification', 'help', 'FieldWeb AI'];
+
+const FIXED_HEADER_TITLES: Record<string, string> = {
+  notification: 'Notification',
+  Profile: 'Profile',
+  help: 'Help & Support',
+  'FieldWeb AI': 'FieldWeb AI',
+};
+
+function getHeaderTitle(route: AdminRoute): string {
+  if (route.name === 'Home') {
+    return (route.params as AdminTabParamList['Home'] | undefined)?.currentSectionTitle ?? 'FieldWeb';
+  }
+  // "Attendance" shows either because the dashboard card sent us here
+  // (attendanceEntry, content still lands on Employee List) or the
+  // user is on the Leave sub-tab directly; "Employee List" otherwise.
+  if (route.name === 'Employee' && (route.params as AdminTabParamList['Employee'] | undefined)?.attendanceEntry) {
+    return 'Attendance';
+  }
+  if (route.name in FIXED_HEADER_TITLES) return FIXED_HEADER_TITLES[route.name];
+  if (route.name === 'TaskDetails') return (route.params as any)?.headerTitle ?? 'Tasks';
+  return getAdminTabTitle(route.name as keyof AdminTabParamList);
+}
+
+function getHeaderBackHandler(props: AdminTabBarProps, route: AdminRoute): (() => void) | undefined {
+  if (BACK_TO_HOME_ROUTES.includes(route.name)) return () => props.navigation.navigate('Home');
+  if (route.name !== 'TaskDetails') return undefined;
+  return () => {
+    const returnTo = (route.params as any)?.returnTo as { name: string; params?: any } | undefined;
+    if (returnTo) {
+      props.navigation.navigate(returnTo.name as any, returnTo.params);
+    } else {
+      props.navigation.goBack();
+    }
+  };
+}
+
+function renderAdminTabBar(props: AdminTabBarProps, quickActions: QuickAction[]) {
+  const currentRoute = props.state.routes[props.state.index];
+  const showHeader = MAIN_TABS.includes(currentRoute.name) || MAIN_HEADER_SCREENS.includes(currentRoute.name);
+
+  return (
+    <>
+      {/* Pushed-style screens show their own back-arrow header. */}
+      {showHeader && (
+        <AppHeader
+          title={getHeaderTitle(currentRoute)}
+          navigation={props.navigation as any}
+          isAdmin
+          useRegisteredBack={currentRoute.name === 'Home' || currentRoute.name === 'CRM'}
+          onBack={getHeaderBackHandler(props, currentRoute)}
+        />
+      )}
+      {/* Java hides the bottom navigation on the AI chat. */}
+      {currentRoute.name !== 'FieldWeb AI' && (
+        <BottomTabBar {...props} visibleTabs={MAIN_TABS} quickActions={quickActions} />
+      )}
+    </>
   );
 }
 

@@ -6,23 +6,8 @@
 
 import { launchCameraWithPermission } from '../../utils/cameraPermission';
 import React, {useEffect, useState} from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
 import BrandDialogSheet, {DescriptionInput, FieldLabel, ImageUploadBox, PillInput} from '../../components/BrandDialogSheet';
 import {launchImageLibrary, type Asset} from 'react-native-image-picker';
-import {COLORS} from '../../theme/theme';
-import {ms, scale, sp, vs} from '../../utils/responsive';
 import {ensureSuccess} from '../../utils/apiResponse';
 import {addModel, updateModel} from '../../api/brandModel/brandModelService';
 import type {ModelItem} from '../../api/brandModel/brandModelService';
@@ -123,7 +108,7 @@ const AddEditModelModal: React.FC<Props> = ({visible, ownerId, brandId, brandNam
         CreatedBy: ownerId,
         UpdatedBy: ownerId,
       };
-      await ensureSuccess(isEditing ? await updateModel(payload) : await addModel(payload));
+      ensureSuccess(isEditing ? await updateModel(payload) : await addModel(payload));
       onSaved();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');

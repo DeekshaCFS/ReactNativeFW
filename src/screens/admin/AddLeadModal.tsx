@@ -68,6 +68,27 @@ type AddLeadModalProps = {
   technician?: boolean;
 };
 
+const hasInvalidSpacing = (value: string) => !value.trim() || /^\s/.test(value);
+
+// India numbers are exactly 10 digits; elsewhere anything over 6 digits passes. All zeros never does.
+const isInvalidMobile = (mobile: string, isIndia: boolean) => {
+  const badLength = isIndia ? mobile.length !== 10 : mobile.length <= 6;
+  return badLength || Number(mobile) === 0;
+};
+
+// Java sends all six image fields only when at least one photo exists.
+const buildPhotoFields = (photos: ({ fileName?: string; base64?: string } | null | undefined)[]) => {
+  if (!photos.some(p => p)) return {};
+  return {
+    ImageFileName: photos[0]?.fileName ?? '',
+    ImageFileBase64Str: photos[0]?.base64 ?? '',
+    ImageFileName1: photos[1]?.fileName ?? '',
+    ImageFileBase64Str1: photos[1]?.base64 ?? '',
+    ImageFileName2: photos[2]?.fileName ?? '',
+    ImageFileBase64Str2: photos[2]?.base64 ?? '',
+  };
+};
+
 export default function AddLeadModal({ visible, onClose, onSuccess, technician = false }: AddLeadModalProps) {
   const {t} = useTranslation();
   const { isStateEnable, isCityEnable, isPincodeEnable } = getCurrentUserProfile().taskConfiguration;
@@ -224,19 +245,13 @@ export default function AddLeadModal({ visible, onClose, onSuccess, technician =
 
   // Java's validation chain, in the same order.
   const validate = (): string | null => {
-    const n = name.trim();
     if (!name) return 'Please enter customer name';
-    if (!n || /^\s/.test(name)) return 'Space is not allowed';
+    if (hasInvalidSpacing(name)) return 'Space is not allowed';
     if (!mobile) return 'Please enter customer number';
-    if (isIndiaCountryDetailsId()) {
-      if (mobile.length !== 10) return 'Please enter valid number';
-    } else if (mobile.length <= 6) {
-      return 'Please enter valid number';
-    }
-    if (Number(mobile) === 0) return 'Please enter valid number';
+    if (isInvalidMobile(mobile, isIndiaCountryDetailsId())) return 'Please enter valid number';
     if (!address) return 'Please enter address';
     if (!landmark) return 'Please enter landmark';
-    if (!landmark.trim() || /^\s/.test(landmark)) return 'Space is not allowed';
+    if (hasInvalidSpacing(landmark)) return 'Space is not allowed';
     if (!service) return 'Please select service type';
     if (isStateEnable && !stateText) return 'Please select state';
     if (isCityEnable && !cityText) return 'Please select city';
@@ -253,7 +268,6 @@ export default function AddLeadModal({ visible, onClose, onSuccess, technician =
     }
 
     const userId = getCurrentUserId();
-    const hasPhoto = photos.some(p => p);
 
     setSubmitting(true);
     try {
@@ -279,17 +293,7 @@ export default function AddLeadModal({ visible, onClose, onSuccess, technician =
         State: stateText,
         City: cityText,
         PinCode: pincode,
-        // Java sends all six image fields only when at least one photo exists.
-        ...(hasPhoto
-          ? {
-              ImageFileName: photos[0]?.fileName ?? '',
-              ImageFileBase64Str: photos[0]?.base64 ?? '',
-              ImageFileName1: photos[1]?.fileName ?? '',
-              ImageFileBase64Str1: photos[1]?.base64 ?? '',
-              ImageFileName2: photos[2]?.fileName ?? '',
-              ImageFileBase64Str2: photos[2]?.base64 ?? '',
-            }
-          : {}),
+        ...buildPhotoFields(photos),
       };
       const res = technician
         ? await postExternalLeadFormByTech(payload)

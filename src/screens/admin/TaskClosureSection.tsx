@@ -77,6 +77,65 @@ const toDdMmYyyy = (raw: unknown) => {
   return y && m && d ? `${d}/${m}/${y}` : '';
 };
 
+// Java's Grand Total is the total minus the discount. The closure's own discount wins over the one
+// passed in; the total is the sum of the excess amounts unless the earning amount is zero.
+const computeClosureTotals = (
+  closure: AnyRecord,
+  excess: AnyRecord[],
+  earningAmount: number,
+  discountAmount?: number,
+) => {
+  const grandTotal =
+    earningAmount !== 0 ? excess.reduce((sum, e) => sum + (Number(e.Excess_Amount) || 0), 0) : earningAmount;
+  // Java: mResultData.getTaskDiscountedAmount() -- a field of the closure details response.
+  const closureDiscount = Number(closure.TaskDiscountedAmount) || 0;
+  let discount = 0;
+  if (closureDiscount > 0) discount = closureDiscount;
+  else if (discountAmount && discountAmount > 0) discount = discountAmount;
+  return {grandTotal, discount, netTotal: Math.max(grandTotal - discount, 0)};
+};
+
+type QrScan = {no: number; fields: {name: string; value: string}[]};
+
+// Groups the flat scanned-field list by scan number ("Scan 1", "Scan 2", ...), in scan order.
+const groupQrScans = (response: any): QrScan[] => {
+  const grouped = new Map<number, {name: string; value: string}[]>();
+  for (const field of response?.ResultData?.Fields ?? []) {
+    const no = Number(str(field.QRcodeScanNo).replace('Scan', '').trim()) || 0;
+    grouped.set(no, [...(grouped.get(no) ?? []), {name: str(field.FieldName), value: str(field.FieldValue)}]);
+  }
+  return [...grouped.entries()].sort((a, b) => a[0] - b[0]).map(([no, fields]) => ({no, fields}));
+};
+
+// The closure record of a successful response (a rejected task nests it inside a list), else null.
+const parseClosureResponse = (response: any, isRejected: boolean): AnyRecord | null => {
+  const ok = response?.Code === '200' && String(response?.Message ?? '').toLowerCase() === 'success';
+  if (!ok) return null;
+  return isRejected
+    ? arr((response as AnyRecord)?.ResultData)[0] ?? null
+    : ((response?.ResultData as AnyRecord | undefined) ?? null);
+};
+
+// A document result is either a list of files or a single file path.
+const getDocumentFiles = (result: AnyRecord): AnyRecord[] => {
+  const files = arr(result.Files);
+  if (files.length) return files;
+  return result.FilePath ? [result] : [];
+};
+
+// New API sends image lists; older records only have the fixed photo fields.
+const getClosurePhotos = (closure: AnyRecord, pre: AnyRecord) => {
+  const newBefore = arr(pre.Images).map(i => str(i.FilePath)).filter(Boolean);
+  const newAfter = arr(closure.AfterImages).map(i => str(i.FilePath)).filter(Boolean);
+  if (newBefore.length > 0 || newAfter.length > 0) {
+    return {beforePhotos: newBefore, afterPhotos: newAfter};
+  }
+  return {
+    beforePhotos: [pre.DeviceInfoImagePath, pre.DeviceInfoImagePath1, pre.DeviceInfoImagePath2].map(str).filter(Boolean),
+    afterPhotos: [closure.FieldPhoto, closure.FieldPhoto1, closure.FieldPhoto2].map(str).filter(Boolean),
+  };
+};
+
 const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
   (
     {
@@ -104,7 +163,7 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
     const [chkPoint, setChkPoint] = useState<AnyRecord | null>(null);
     const [chkPointOpen, setChkPointOpen] = useState(false);
     const [docs, setDocs] = useState<AnyRecord[] | null>(null);
-    const [qrScans, setQrScans] = useState<{no: number; fields: {name: string; value: string}[]}[]>([]);
+    const [qrScans, setQrScans] = useState<QrScan[]>([]);
     const [qrOpen, setQrOpen] = useState(false);
 
     useEffect(() => {
@@ -116,13 +175,9 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
           if (!active) {
             return;
           }
-          const ok =
-            response?.Code === '200' && String(response?.Message ?? '').toLowerCase() === 'success';
-          const data = isRejected
-            ? arr((response as AnyRecord)?.ResultData)[0] ?? null
-            : ((response?.ResultData as AnyRecord | undefined) ?? null);
-          setClosure(ok ? data : null);
-          onClosureLoaded?.(ok && !!data);
+          const data = parseClosureResponse(response, isRejected);
+          setClosure(data);
+          onClosureLoaded?.(!!data);
         })
         .catch(() => active && setClosure(null))
         .finally(() => active && setLoading(false));
@@ -136,12 +191,7 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
           if (!active) {
             return;
           }
-          const grouped = new Map<number, {name: string; value: string}[]>();
-          for (const field of response?.ResultData?.Fields ?? []) {
-            const no = Number(str(field.QRcodeScanNo).replace('Scan', '').trim()) || 0;
-            grouped.set(no, [...(grouped.get(no) ?? []), {name: str(field.FieldName), value: str(field.FieldValue)}]);
-          }
-          const scans = [...grouped.entries()].sort((a, b) => a[0] - b[0]).map(([no, fields]) => ({no, fields}));
+          const scans = groupQrScans(response);
           setQrScans(scans);
           onQrAvailable?.(scans.length > 0);
         })
@@ -156,7 +206,7 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
       try {
         const response = await getTaskDoc({userId: ownerId, taskId, customerId});
         const result = rec(response?.ResultData);
-        const files = arr(result.Files).length ? arr(result.Files) : result.FilePath ? [result] : [];
+        const files = getDocumentFiles(result);
         if (!files.length) {
           showToast(t('rn_you_have_no_attachment'));
           return;
@@ -181,15 +231,7 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
     }
 
     const pre = rec(closure.PreDeviceInfoDto);
-    const newBefore = arr(pre.Images).map(i => str(i.FilePath)).filter(Boolean);
-    const newAfter = arr(closure.AfterImages).map(i => str(i.FilePath)).filter(Boolean);
-    const useNewPhotos = newBefore.length > 0 || newAfter.length > 0;
-    const beforePhotos = useNewPhotos
-      ? newBefore
-      : [pre.DeviceInfoImagePath, pre.DeviceInfoImagePath1, pre.DeviceInfoImagePath2].map(str).filter(Boolean);
-    const afterPhotos = useNewPhotos
-      ? newAfter
-      : [closure.FieldPhoto, closure.FieldPhoto1, closure.FieldPhoto2].map(str).filter(Boolean);
+    const {beforePhotos, afterPhotos} = getClosurePhotos(closure, pre);
     const notes = arr(closure.TechnicalNotedto);
     const devices = arr(closure.DeviceInfoList);
     const warranty = closure.TaskWarrantyDetailsModelDtocls
@@ -197,14 +239,8 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
       : null;
     const excess = arr(closure.Task_Excess_Amount_Dtls);
     const isRate = paymentMode.toLowerCase() === 'rate';
-    const grandTotal =
-      earningAmount !== 0 ? excess.reduce((sum, e) => sum + (Number(e.Excess_Amount) || 0), 0) : earningAmount;
+    const {grandTotal, discount, netTotal} = computeClosureTotals(closure, excess, earningAmount, discountAmount);
     const symbol = currencySymbol || '₹';
-    // Java: mResultData.getTaskDiscountedAmount() -- a field of the closure details response.
-    const closureDiscount = Number(closure.TaskDiscountedAmount) || 0;
-    const discount = closureDiscount > 0 ? closureDiscount : discountAmount && discountAmount > 0 ? discountAmount : 0;
-    // The total after the discount (Java's Grand Total is the total minus the discount).
-    const netTotal = Math.max(grandTotal - discount, 0);
     const mobileNo = Number(closure.MobileNo) || 0;
     const rating = Number(closure.RatingBar) || 0;
     const fsr = arr(chkPoint?.lstFSRManagement)[0];

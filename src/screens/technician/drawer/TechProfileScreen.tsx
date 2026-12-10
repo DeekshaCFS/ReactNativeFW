@@ -184,6 +184,11 @@ const fieldStyles = StyleSheet.create({
 
 // ─── Screen ─────────────────────────────────────────────────────────────────
 
+const formatDob = (dob?: string | null) =>
+  dob ? new Date(dob).toLocaleDateString('en-GB').replace(/\//g, '-') : null;
+
+const DEFAULT_AVATAR = require('../../../../assets/images/image.png');
+
 export default function TechProfileScreen() {
   const {t} = useTranslation();
   const navigation = useNavigation<any>();
@@ -390,9 +395,22 @@ export default function TechProfileScreen() {
 
   // Java only reveals the OTP boxes once the typed value "looks complete": 10 digits for
   // mobile, or contains "@" for email (profileotp_view visibility toggle in the TextWatcher).
-  const otpInputReady = otpModal.from === 'MOBILE'
-    ? otpModal.newValue.length === 10
-    : otpModal.newValue.includes('@');
+  const dobText = formatDob(profile?.DOB);
+  const dobDate = profile?.DOB ? new Date(profile.DOB) : new Date();
+  const isMobileOtp = otpModal.from === 'MOBILE';
+  const otpKeyboard = isMobileOtp ? 'phone-pad' : 'email-address';
+  const otpInputReady = isMobileOtp ? otpModal.newValue.length === 10 : otpModal.newValue.includes('@');
+
+  // Duplicate / bad-format guards of the Java; null when the typed value can receive an OTP.
+  const getOtpFieldError = (from: string, newValue: string): string | null => {
+    if (from === 'MOBILE') {
+      if (!isValidPhone(newValue)) return 'Please Enter a Valid Number';
+      return newValue === profile?.ContactNo ? 'Same Mobile number not allowed' : null;
+    }
+    if (!isValidEmailFormat(newValue)) return 'Please Enter Valid Email ID';
+    const isDuplicate = newValue.toLowerCase() === (profile?.Email ?? '').toLowerCase();
+    return isDuplicate ? 'Same Email Id not allowed' : null;
+  };
 
   // Mirrors textView_validate.onClick: sends an OTP to the new mobile/email,
   // guarding against duplicates and bad formats the same way the Java does.
@@ -400,24 +418,10 @@ export default function TechProfileScreen() {
     const { from, newValue } = otpModal;
     if (!from || !userId) return;
 
-    if (from === 'MOBILE') {
-      if (!isValidPhone(newValue)) {
-        setOtpModal(prev => ({ ...prev, fieldError: 'Please Enter a Valid Number' }));
-        return;
-      }
-      if (newValue === profile?.ContactNo) {
-        setOtpModal(prev => ({ ...prev, fieldError: 'Same Mobile number not allowed' }));
-        return;
-      }
-    } else {
-      if (!isValidEmailFormat(newValue)) {
-        setOtpModal(prev => ({ ...prev, fieldError: 'Please Enter Valid Email ID' }));
-        return;
-      }
-      if (newValue.toLowerCase() === (profile?.Email ?? '').toLowerCase()) {
-        setOtpModal(prev => ({ ...prev, fieldError: 'Same Email Id not allowed' }));
-        return;
-      }
+    const fieldError = getOtpFieldError(from, newValue);
+    if (fieldError) {
+      setOtpModal(prev => ({ ...prev, fieldError }));
+      return;
     }
 
     try {
@@ -559,11 +563,7 @@ export default function TechProfileScreen() {
         {/* Avatar */}
         <View style={styles.avatarWrapper}>
           <Image
-            source={
-              profile?.Photo && !photoLoadFailed
-                ? { uri: profile.Photo }
-                : require('../../../../assets/images/image.png')
-            }
+            source={profile?.Photo && !photoLoadFailed ? { uri: profile.Photo } : DEFAULT_AVATAR}
             onError={() => setPhotoLoadFailed(true)}
             style={{ width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2 }}
           />
@@ -623,8 +623,8 @@ export default function TechProfileScreen() {
             style={fieldStyles.inputBox}
             onPress={() => setShowDobPicker(true)}
           >
-            <Text style={{ fontSize: sp(16), color: profile?.DOB ? COLORS.textBlack : COLORS.lightGray }}>
-              {profile?.DOB ? new Date(profile.DOB).toLocaleDateString('en-GB').replace(/\//g, '-') : tr('Select...')}
+            <Text style={{ fontSize: sp(16), color: dobText ? COLORS.textBlack : COLORS.lightGray }}>
+              {dobText ?? tr('Select...')}
             </Text>
           </Pressable>
         </View>
@@ -632,7 +632,7 @@ export default function TechProfileScreen() {
         <AppDateTimePicker
           visible={showDobPicker}
           mode="date"
-          value={profile?.DOB ? new Date(profile.DOB) : new Date()}
+          value={dobDate}
           maximumDate={new Date()}
           onConfirm={handleDobChange}
           onCancel={() => setShowDobPicker(false)}
@@ -740,7 +740,7 @@ export default function TechProfileScreen() {
             <View style={styles.otpSheet}>
               <View style={styles.otpHeaderRow}>
                 <Text style={styles.otpTitle}>
-                  {otpModal.from === 'MOBILE' ? tr('Change your contact number') : tr('Change your Email id')}
+                  {isMobileOtp ? tr('Change your contact number') : tr('Change your Email id')}
                 </Text>
                 <Pressable onPress={closeOtpFlow} hitSlop={8}>
                   <Ionicons name="close" size={scale(20)} color="#444" />
@@ -749,14 +749,14 @@ export default function TechProfileScreen() {
 
               <View style={fieldStyles.wrapper}>
                 <Text style={fieldStyles.floatingLabel}>
-                  {otpModal.from === 'MOBILE' ? tr('Contact No') : tr('E-Mail ID')}
+                  {isMobileOtp ? tr('Contact No') : tr('E-Mail ID')}
                 </Text>
                 <View style={fieldStyles.inputBox}>
                   <TextInput
                     style={fieldStyles.input}
-                    keyboardType={otpModal.from === 'MOBILE' ? 'phone-pad' : 'email-address'}
-                    inputAccessoryViewID={numpadAccessoryId(otpModal.from === 'MOBILE' ? 'phone-pad' : 'email-address')}
-                    maxLength={otpModal.from === 'MOBILE' ? 12 : 40}
+                    keyboardType={otpKeyboard}
+                    inputAccessoryViewID={numpadAccessoryId(otpKeyboard)}
+                    maxLength={isMobileOtp ? 12 : 40}
                     value={otpModal.newValue}
                     onChangeText={(v) => setOtpModal(prev => ({ ...prev, newValue: v, fieldError: null }))}
                   />

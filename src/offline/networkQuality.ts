@@ -10,7 +10,7 @@
 // speed and the cellular generation. The result is cached for 60s, like Java.
 
 import { NativeModules } from 'react-native';
-import NetInfo from '@react-native-community/netinfo';
+import NetInfo, { type NetInfoState } from '@react-native-community/netinfo';
 
 type NativeNetworkInfo = { connected: boolean; transport: 'wifi' | 'cellular' | 'other'; downKbps: number };
 const { FWNetworkSpeed } = NativeModules as {
@@ -29,61 +29,71 @@ const cacheAndReturn = (quality: NetworkQuality): NetworkQuality => {
 
 export const isPostable = (quality: NetworkQuality) => quality !== 'Poor';
 
+type Thresholds = readonly [excellent: number, good: number, fair: number];
+
+// Highest band whose threshold the value reaches; anything below the last one is Poor.
+const bandQuality = (value: number, [excellent, good, fair]: Thresholds): NetworkQuality => {
+  if (value >= excellent) return 'Excellent';
+  if (value >= good) return 'Good';
+  if (value >= fair) return 'Fair';
+  return 'Poor';
+};
+
+// Same bands as Java: Wi-Fi >= 15 / 5 / 2 Mbps; cellular >= 15 / 8 / 1 Mbps (Java runs a one-off
+// speed test below 1 Mbps; treated as Poor here).
+const WIFI_KBPS: Thresholds = [15_000, 5_000, 2_000];
+const CELLULAR_KBPS: Thresholds = [15_000, 8_000, 1_000];
+const WIFI_MBPS: Thresholds = [15, 5, 2];
+
+const CELLULAR_GENERATION_QUALITY = new Map<unknown, NetworkQuality>([
+  ['5g', 'Excellent'],
+  ['4g', 'Good'],
+  ['3g', 'Fair'],
+  ['2g', 'Poor'],
+]);
+
+// Exact Java rules, from the value the native module reads off the active network.
+const qualityFromNative = (info: NativeNetworkInfo): NetworkQuality => {
+  if (!info.connected) return 'Poor';
+  if (info.transport === 'wifi') return bandQuality(info.downKbps, WIFI_KBPS);
+  if (info.transport === 'cellular') return bandQuality(info.downKbps, CELLULAR_KBPS);
+  // Ethernet / VPN / other transports: Java falls through to its speed test; assume usable.
+  return 'Good';
+};
+
+// Fallback when the native module is missing: what NetInfo gives.
+const qualityFromNetInfo = (state: NetInfoState): NetworkQuality => {
+  if (state.type === 'wifi') {
+    // linkSpeed is unknown on some devices; a connected, reachable Wi-Fi network is then Good.
+    const mbps = (state.details as any)?.linkSpeed;
+    if (typeof mbps !== 'number' || mbps <= 0) return 'Good';
+    return bandQuality(mbps, WIFI_MBPS);
+  }
+  if (state.type === 'cellular') {
+    return CELLULAR_GENERATION_QUALITY.get((state.details as any)?.cellularGeneration) ?? 'Fair';
+  }
+  // Ethernet / VPN / other transports: assume usable.
+  return 'Good';
+};
+
+// null when the module is missing or fails, so the caller falls back to the NetInfo estimate.
+const readNativeQuality = async (): Promise<NetworkQuality | null> => {
+  if (!FWNetworkSpeed) return null;
+  try {
+    return qualityFromNative(await FWNetworkSpeed.getNetworkInfo());
+  } catch {
+    return null;
+  }
+};
+
 export const getNetworkQuality = async (): Promise<NetworkQuality> => {
   if (cached && Date.now() - cached.at < CACHE_VALIDITY_MS) return cached.quality;
 
   const state = await NetInfo.fetch();
   if (!state.isConnected || state.isInternetReachable === false) return cacheAndReturn('Poor');
 
-  // Exact Java rules, from the same Android value.
-  if (FWNetworkSpeed) {
-    try {
-      const info = await FWNetworkSpeed.getNetworkInfo();
-      if (!info.connected) return cacheAndReturn('Poor');
-      const kbps = info.downKbps;
-      if (info.transport === 'wifi') {
-        if (kbps >= 15_000) return cacheAndReturn('Excellent');
-        if (kbps >= 5_000) return cacheAndReturn('Good');
-        if (kbps >= 2_000) return cacheAndReturn('Fair');
-        return cacheAndReturn('Poor');
-      }
-      if (info.transport === 'cellular') {
-        if (kbps >= 15_000) return cacheAndReturn('Excellent');
-        if (kbps >= 8_000) return cacheAndReturn('Good');
-        if (kbps >= 1_000) return cacheAndReturn('Fair');
-        // Java runs a one-off speed test below 1 Mbps; treated as Poor here.
-        return cacheAndReturn('Poor');
-      }
-      // Ethernet / VPN / other transports: Java falls through to its speed test; assume usable.
-      return cacheAndReturn('Good');
-    } catch {
-      // fall back to the NetInfo estimate below
-    }
-  }
-
-  if (state.type === 'wifi') {
-    // Same Wi-Fi bands as Java (>=15 / >=5 / >=2 Mbps). linkSpeed is unknown on some devices;
-    // a connected, reachable Wi-Fi network is then treated as Good.
-    const mbps = (state.details as any)?.linkSpeed;
-    if (typeof mbps !== 'number' || mbps <= 0) return cacheAndReturn('Good');
-    if (mbps >= 15) return cacheAndReturn('Excellent');
-    if (mbps >= 5) return cacheAndReturn('Good');
-    if (mbps >= 2) return cacheAndReturn('Fair');
-    return cacheAndReturn('Poor');
-  }
-
-  if (state.type === 'cellular') {
-    switch ((state.details as any)?.cellularGeneration) {
-      case '5g': return cacheAndReturn('Excellent');
-      case '4g': return cacheAndReturn('Good');
-      case '3g': return cacheAndReturn('Fair');
-      case '2g': return cacheAndReturn('Poor');
-      default: return cacheAndReturn('Fair');
-    }
-  }
-
-  // Ethernet / VPN / other transports: assume usable.
-  return cacheAndReturn('Good');
+  const nativeQuality = await readNativeQuality();
+  return cacheAndReturn(nativeQuality ?? qualityFromNetInfo(state));
 };
 
 /** Drop the cached reading, e.g. right after the connection changed. */

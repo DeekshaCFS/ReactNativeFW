@@ -40,6 +40,86 @@ interface Props {
   onOpenTask?: (task: Task) => void;
 }
 
+type SelfTaskArgs = {
+  customer: Props['customer'];
+  userId: number;
+  taskName: string;
+  paymentMode: string;
+  wageValue: number;
+  taskDate: string;
+  time: string;
+  fsrId?: number;
+};
+
+const buildSelfTaskPayload = ({ customer, userId, taskName, paymentMode, wageValue, taskDate, time, fsrId }: SelfTaskArgs) => (
+  {
+    Id: 0,
+    Name: taskName,
+    Description: customer?.Description ?? '',
+    TaskStatus: TASK_STATUS_ID.InActive,
+    TaskType: 1,
+    TaskDate: taskDate,
+    Time: time,
+    LocationId: 0,
+    CustomerName: customer?.CustomerName ?? '',
+    ContactNo: customer?.MobileNumber ?? '',
+    PaymentMode: paymentMode === 'Rate' ? 'Rate' : 'AMC',
+    PaymentModeId: paymentMode === 'Rate' ? 2 : 1,
+    WagesPerHour: paymentMode === 'Rate' ? wageValue : 0,
+    UserId: userId,
+    ItemId: 0,
+    IsActive: true,
+    CreatedBy: userId,
+    UpdatedBy: userId,
+    LocName: customer?.Address ?? '',
+    latitude: '',
+    Longitude: '',
+    LocDescription: customer?.Description ?? '',
+    Address: customer?.Address ?? '',
+    PinCode: customer?.PinCode ?? '',
+    LocIsActive: true,
+    IsSuccessful: true,
+    IsModelError: true,
+    ItemQuantity: 0,
+    AMCServiceDetailsId: 0,
+    CustomerDetailsid: customer?.CustomerDetailsid,
+    AudioFilePath: '',
+    NewAddedTaskId: 0,
+    Base64AudioString: '',
+    OnHoldTaskId: 0,
+    LeadId: 0,
+    QuotationId: 0,
+    BrandName: '',
+    ModelNumber: '',
+    FSRId: fsrId ?? 0,
+  }
+);
+
+const validateTaskName = (name: string): string => {
+  if (!name.trim()) return 'Please Enter Task Name';
+  return /^\s/.test(name) ? 'Space is not allowed' : '';
+};
+
+// Wages only matter for Rate tasks; AMC tasks are created with 0.
+const validateWages = (paymentMode: string, wages: string): { error: string; value: number } => {
+  if (paymentMode !== 'Rate') return { error: '', value: 0 };
+  if (!wages.trim()) return { error: 'Please Enter Rate', value: 0 };
+  const value = Number(wages);
+  if (!Number.isFinite(value) || value === 0) return { error: 'Please Enter valid Amount', value };
+  return { error: '', value };
+};
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+// Self tasks are dated today and start 15 minutes from now.
+const getSelfTaskSchedule = (now: Date) => {
+  const plusFifteen = new Date(now.getTime() + 15 * 60 * 1000);
+  return {
+    taskDate: `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}T00:00:00`,
+    time: `${pad2(plusFifteen.getHours())}:${pad2(plusFifteen.getMinutes())}:${pad2(plusFifteen.getSeconds())}`,
+  };
+};
+
 export default function RoutineServiceAcceptModal({ visible, customer, onClose, onCreated, navigation, onOpenTask }: Props) {
   const {t} = useTranslation();
   const [taskName, setTaskName] = useState('');
@@ -120,80 +200,21 @@ export default function RoutineServiceAcceptModal({ visible, customer, onClose, 
     }
 
     const trimmedName = taskName;
-    if (!trimmedName.trim()) {
-      setTaskNameError('Please Enter Task Name');
-      return;
-    }
-    if (/^\s/.test(trimmedName)) {
-      setTaskNameError('Space is not allowed');
-      return;
-    }
-    setTaskNameError('');
+    const nameError = validateTaskName(trimmedName);
+    setTaskNameError(nameError);
+    if (nameError) return;
 
-    let wageValue = 0;
-    if (paymentMode === 'Rate') {
-      wageValue = Number(wages);
-      if (!wages.trim()) {
-        setWagesError('Please Enter Rate');
-        return;
-      }
-      if (!Number.isFinite(wageValue) || wageValue === 0) {
-        setWagesError('Please Enter valid Amount');
-        return;
-      }
-    }
-    setWagesError('');
+    const { error: wagesError, value: wageValue } = validateWages(paymentMode, wages);
+    setWagesError(wagesError);
+    if (wagesError) return;
 
     const userId = getCurrentUserId();
     const now = new Date();
-    const pad2 = (n: number) => String(n).padStart(2, '0');
-    const taskDate = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}T00:00:00`;
-    const plusFifteen = new Date(now.getTime() + 15 * 60 * 1000);
-    const time = `${pad2(plusFifteen.getHours())}:${pad2(plusFifteen.getMinutes())}:${pad2(plusFifteen.getSeconds())}`;
+    const { taskDate, time } = getSelfTaskSchedule(now);
 
     try {
       setSubmitting(true);
-      const res = await addTaskRoutineService({
-        Id: 0,
-        Name: trimmedName,
-        Description: customer?.Description ?? '',
-        TaskStatus: TASK_STATUS_ID.InActive,
-        TaskType: 1,
-        TaskDate: taskDate,
-        Time: time,
-        LocationId: 0,
-        CustomerName: customer?.CustomerName ?? '',
-        ContactNo: customer?.MobileNumber ?? '',
-        PaymentMode: paymentMode === 'Rate' ? 'Rate' : 'AMC',
-        PaymentModeId: paymentMode === 'Rate' ? 2 : 1,
-        WagesPerHour: paymentMode === 'Rate' ? wageValue : 0,
-        UserId: userId,
-        ItemId: 0,
-        IsActive: true,
-        CreatedBy: userId,
-        UpdatedBy: userId,
-        LocName: customer?.Address ?? '',
-        latitude: '',
-        Longitude: '',
-        LocDescription: customer?.Description ?? '',
-        Address: customer?.Address ?? '',
-        PinCode: customer?.PinCode ?? '',
-        LocIsActive: true,
-        IsSuccessful: true,
-        IsModelError: true,
-        ItemQuantity: 0,
-        AMCServiceDetailsId: 0,
-        CustomerDetailsid: customer?.CustomerDetailsid,
-        AudioFilePath: '',
-        NewAddedTaskId: 0,
-        Base64AudioString: '',
-        OnHoldTaskId: 0,
-        LeadId: 0,
-        QuotationId: 0,
-        BrandName: '',
-        ModelNumber: '',
-        FSRId: selectedFsr?.FSRId ?? 0,
-      });
+      const res = await addTaskRoutineService(buildSelfTaskPayload({ customer, userId, taskName: trimmedName, paymentMode, wageValue, taskDate, time, fsrId: selectedFsr?.FSRId }));
 
       if (res?.Code !== '200') {
         showFailureMsg(res?.Message || 'Could not create the task.');

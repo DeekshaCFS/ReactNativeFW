@@ -270,69 +270,55 @@ const parseDateRobust = (dateStr: string) => {
   return new Date(NaN);
 };
 
+const formatDmy = (d: Date) =>
+  `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
+
+const FALLBACK_DATE_KEYS = ['createdDate', 'CreatedDate', 'date', 'Date', 'createdOn', 'CreatedOn'];
+
+// First usable value among the fallback fields, used when the prioritized one is 0001-01-01.
+const getFallbackDateLabel = (item: LeadListItem): string => {
+  for (const key of FALLBACK_DATE_KEYS) {
+    const val = (item as any)[key];
+    if (typeof val !== 'string' || !val.trim() || val.startsWith('0001-01-01')) continue;
+    const fd = parseDateRobust(val);
+    if (!Number.isNaN(fd.getTime())) return formatDmy(fd);
+  }
+  return '';
+};
+
+const getLeadDateLabel = (item: LeadListItem, rawDate: string): string => {
+  const trimmedDate = rawDate.trim();
+  const dMatch = trimmedDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (dMatch && dMatch[1] !== '0001') return `${dMatch[3]}-${dMatch[2]}-${dMatch[1]}`;
+
+  const d = parseDateRobust(trimmedDate);
+  return Number.isNaN(d.getTime()) ? getFallbackDateLabel(item) : formatDmy(d);
+};
+
+// The time comes from rawTime, falling back to the T part of rawDate; midnight counts as "no time".
+const pickTimeText = (rawDate: string, rawTime: string): string => {
+  if (rawTime.trim().length > 0 && !rawTime.startsWith('00:00:00')) return rawTime.trim();
+  const tPart = rawDate.includes('T') ? rawDate.split('T')[1] : '';
+  return tPart && !tPart.startsWith('00:00:00') ? tPart : '';
+};
+
+const getLeadTimeLabel = (rawDate: string, rawTime: string): string => {
+  const tMatch = pickTimeText(rawDate, rawTime).match(/^(\d{1,2}):(\d{2})/);
+  if (!tMatch) return '';
+  const h = Number(tMatch[1]);
+  const m = Number(tMatch[2]);
+  return `${String(h % 12 || 12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
+};
+
 const formatLeadDateTime = (item: LeadListItem) => {
   const rawDate = getLeadDateValue(item);
   const rawTime = getLeadTimeValue(item);
+  if (!rawDate && !rawTime) return '';
 
-  if (!rawDate && !rawTime) {
-    return '';
-  }
+  const dateLabel = rawDate ? getLeadDateLabel(item, rawDate) : '';
+  const timeLabel = getLeadTimeLabel(rawDate ?? '', rawTime ?? '');
 
-  let dateLabel = '';
-  let timeLabel = '';
-
-  // 1. Handle Date (prioritize rawDate)
-  if (rawDate) {
-    const trimmedDate = rawDate.trim();
-    const dMatch = trimmedDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (dMatch && dMatch[1] !== '0001') {
-      dateLabel = `${dMatch[3]}-${dMatch[2]}-${dMatch[1]}`;
-    } else {
-      const d = parseDateRobust(trimmedDate);
-      if (!Number.isNaN(d.getTime())) {
-        dateLabel = `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
-      } else {
-        // If prioritized field is 0001-01-01, try fallback fields
-        const fallbackKeys = ['createdDate', 'CreatedDate', 'date', 'Date', 'createdOn', 'CreatedOn'];
-        for (const key of fallbackKeys) {
-          const val = (item as any)[key];
-          if (typeof val === 'string' && val.trim() && !val.startsWith('0001-01-01')) {
-            const fd = parseDateRobust(val);
-            if (!Number.isNaN(fd.getTime())) {
-              dateLabel = `${String(fd.getDate()).padStart(2, '0')}-${String(fd.getMonth() + 1).padStart(2, '0')}-${fd.getFullYear()}`;
-              break;
-            }
-          }
-        }
-      }
-    }
-  }
-
-  // 2. Handle Time (prioritize rawTime, fallback to rawDate T part)
-  let timeToParse = '';
-  if (rawTime && rawTime.trim().length > 0 && !rawTime.startsWith('00:00:00')) {
-    timeToParse = rawTime.trim();
-  } else if (rawDate && rawDate.includes('T')) {
-    const tPart = rawDate.split('T')[1];
-    if (tPart && !tPart.startsWith('00:00:00')) {
-      timeToParse = tPart;
-    }
-  }
-
-  if (timeToParse) {
-    const tMatch = timeToParse.match(/^(\d{1,2}):(\d{2})/);
-    if (tMatch) {
-      let h = Number(tMatch[1]);
-      const m = Number(tMatch[2]);
-      const sfx = h >= 12 ? 'PM' : 'AM';
-      const h12 = h % 12 || 12;
-      timeLabel = `${String(h12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${sfx}`;
-    }
-  }
-
-  if (!dateLabel) {
-    return timeLabel;
-  }
+  if (!dateLabel) return timeLabel;
   return timeLabel ? `${dateLabel}  ${timeLabel}` : dateLabel;
 };
 
