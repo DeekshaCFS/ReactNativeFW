@@ -2,7 +2,7 @@
 //
 // Directions and Places share one key, kept in the git-ignored ./mapsKey.ts.
 import { Platform } from 'react-native';
-import { GOOGLE_API_KEY } from './mapsKey';
+import { GOOGLE_API_KEY } from './env';
 //
 // Google Directions API key used by the owner task-tracking map
 // (Java: R.string.direction_api_key, injected per build type from

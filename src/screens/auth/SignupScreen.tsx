@@ -60,6 +60,17 @@ GoogleSignin.configure({
 
 const CENTER_CONTENT = { justifyContent: 'center' as const };
 
+// Google sign-ups use the Google email; otherwise the email or mobile the user typed in.
+const pickSignupContact = (
+  googleEmail: string | undefined,
+  useEmail: boolean,
+  email: string,
+  mobile: string,
+): string => {
+  if (typeof googleEmail === 'string') return googleEmail;
+  return useEmail ? email.trim() : mobile;
+};
+
 export default function SignupScreen() {
   const {t} = useTranslation();
   const navigation = useNavigation<NativeStackNavigationProp<AuthStackParamList>>();
@@ -165,22 +176,23 @@ export default function SignupScreen() {
     return { OTP: result.OTP, TouchlessSignupId: result.TouchlessSignupId ?? 0 };
   };
 
+  // Shows the validation message for typed input; returns false when the form cannot submit.
+  const passesValidation = (): boolean => {
+    const problem = validate();
+    setError(problem ?? '');
+    return !problem;
+  };
+
   const signup = async (googleEmail?: string, googleName?: string, skipOtp = false) => {
     if (loading) return; // guard against double-fire from keyboard submit + button tap
     const fromGoogle = typeof googleEmail === 'string';
-    if (!fromGoogle) {
-      const problem = validate();
-      setError(problem ?? '');
-      if (problem) return;
-    }
+    if (!fromGoogle && !passesValidation()) return;
     if (!selectedCountry) {
       showFailureMsg(t('rn_please_select_your_country'));
       return;
     }
     const sendEmail = fromGoogle || useEmail;
-    let contact = mobile;
-    if (fromGoogle) contact = googleEmail;
-    else if (useEmail) contact = email.trim();
+    const contact = pickSignupContact(googleEmail, useEmail, email, mobile);
     try {
       setLoading(true);
       const result = await requestSignupOtp(contact, sendEmail, selectedCountry.CountryDetailsId ?? 0);

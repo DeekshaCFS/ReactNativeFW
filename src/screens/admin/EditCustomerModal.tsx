@@ -180,6 +180,71 @@ const EMPTY_FORM = {
 const shouldShowSuggestions = (visible: boolean, text: string, loading: boolean, suggestions: unknown[]) =>
   visible && text.trim().length >= 2 && (loading || suggestions.length > 0);
 
+// First missing required field as a translation key, or null when the form is complete.
+const firstMissingRequiredKey = (form: typeof EMPTY_FORM): string | null => {
+  if (!form.customerName.trim()) return 'rn_customer_name_is_required';
+  if (!form.address.trim()) return 'rn_primary_address_is_required';
+  if (!form.state.trim() || !form.city.trim() || !form.pinCode.trim()) {
+    return 'rn_state_city_and_pin_code_are_required';
+  }
+  if (!form.mobileNumber.trim()) return 'rn_phone_number_is_required';
+  return null;
+};
+
+// Body of the customer-tag picker: spinner, empty message, or the tag list.
+const CustomerTagOptions = ({
+  loading,
+  tags,
+  emptyText,
+  onSelect,
+}: {
+  loading: boolean;
+  tags: CustomerTagOption[];
+  emptyText: string;
+  onSelect: (option: CustomerTagOption) => void;
+}) => {
+  if (loading) {
+    return <ActivityIndicator color={THEME_PRIMARY} style={styles.tagModalLoader} />;
+  }
+  if (tags.length === 0) {
+    return <Text style={styles.tagModalEmptyText}>{emptyText}</Text>;
+  }
+  return (
+    <ScrollView style={styles.tagModalScroll}>
+      {tags.map(option => (
+        <TouchableOpacity
+          key={option.id}
+          style={styles.tagModalItem}
+          onPress={() => onSelect(option)}
+        >
+          <Text style={styles.tagModalItemText}>{option.name}</Text>
+        </TouchableOpacity>
+      ))}
+    </ScrollView>
+  );
+};
+
+// The form fields a picked phone contact can fill. All are strings in EMPTY_FORM.
+type ContactFormPatch = Partial<
+  Pick<typeof EMPTY_FORM, 'mobileNumber' | 'secondaryMobileNumber' | 'customerName'>
+>;
+
+// Which form fields a picked phone contact fills: the secondary number, or the primary
+// number plus the name when the name is still empty (as in the other customer forms).
+const fieldsForPickedContact = (
+  target: 'mobile' | 'secondary',
+  contact: {name: string; phone: string},
+  currentName: string,
+): ContactFormPatch => {
+  if (target === 'secondary') {
+    return {secondaryMobileNumber: contact.phone};
+  }
+  return {
+    mobileNumber: contact.phone.replace(/\D/g, '').slice(0, 12),
+    ...(currentName.trim() ? {} : {customerName: contact.name}),
+  };
+};
+
 const EditCustomerModal = ({
   visible,
   ownerId,
@@ -294,14 +359,10 @@ const EditCustomerModal = ({
   // Fills the phone field that opened the picker. The primary number also fills the name
   // when it is still empty, matching the other customer forms.
   const {openContacts, contactPickerModal} = useContactPicker(contact => {
-    if (contactTarget === 'secondary') {
-      setField('secondaryMobileNumber', contact.phone);
-    } else {
-      setField('mobileNumber', contact.phone.replace(/\D/g, '').slice(0, 12));
-      if (!form.customerName.trim()) {
-        setField('customerName', contact.name);
-      }
-    }
+    setForm(previous => ({
+      ...previous,
+      ...fieldsForPickedContact(contactTarget, contact, previous.customerName),
+    }));
   });
 
   const openContactsFor = (target: 'mobile' | 'secondary') => {
@@ -400,20 +461,9 @@ const EditCustomerModal = ({
   };
 
   const handleUpdate = async () => {
-    if (!form.customerName.trim()) {
-      showFailureMsg(t('rn_customer_name_is_required'));
-      return;
-    }
-    if (!form.address.trim()) {
-      showFailureMsg(t('rn_primary_address_is_required'));
-      return;
-    }
-    if (!form.state.trim() || !form.city.trim() || !form.pinCode.trim()) {
-      showFailureMsg(t('rn_state_city_and_pin_code_are_required'));
-      return;
-    }
-    if (!form.mobileNumber.trim()) {
-      showFailureMsg(t('rn_phone_number_is_required'));
+    const missingKey = firstMissingRequiredKey(form);
+    if (missingKey) {
+      showFailureMsg(t(missingKey));
       return;
     }
 
@@ -871,23 +921,12 @@ const EditCustomerModal = ({
         >
           <View style={styles.tagModalSheet}>
             <Text style={styles.tagModalTitle}>{t('rn_select_customer_tag')}</Text>
-            {isTagLoading ? (
-              <ActivityIndicator color={THEME_PRIMARY} style={styles.tagModalLoader} />
-            ) : customerTags.length === 0 ? (
-              <Text style={styles.tagModalEmptyText}>{t('rn_no_customer_tags_available')}</Text>
-            ) : (
-              <ScrollView style={styles.tagModalScroll}>
-                {customerTags.map(option => (
-                  <TouchableOpacity
-                    key={option.id}
-                    style={styles.tagModalItem}
-                    onPress={() => handleTagSelect(option)}
-                  >
-                    <Text style={styles.tagModalItemText}>{option.name}</Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            )}
+            <CustomerTagOptions
+              loading={isTagLoading}
+              tags={customerTags}
+              emptyText={t('rn_no_customer_tags_available')}
+              onSelect={handleTagSelect}
+            />
           </View>
         </TouchableOpacity>
       </Modal>

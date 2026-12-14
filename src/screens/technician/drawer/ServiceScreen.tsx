@@ -43,24 +43,11 @@ const fetchOwnerCustomers = async (): Promise<CustomerListResultData[]> => {
   return (res?.ResultData ?? []).filter(c => !!c.MobileNumber && !!c.CustomerName);
 };
 
-export default function ServiceScreen({ navigation }: any) {
-  const { t } = useTranslation();
-  const [filter, setFilter] = useState<FilterType>('Asset');
-  const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [inputValue, setInputValue] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [errorText, setErrorText] = useState('');
-  const [lookupResult, setLookupResult] = useState<RoutineServiceCustomerListDTOResultData | null>(null);
-  const insets = useSafeAreaInsets();
-
-  // Added on top of Java: the owner's customers as a dropdown for "Customer No." (Java: free
-  // text only). Same call Java's Accounts screens make for a field worker:
-  // CustomerList/GetAllCustomerListForMobile with the OWNER's id.
+// Loads the owner's customers for the "Customer No." dropdown, once per switch to that filter.
+const useOwnerCustomers = (filter: FilterType) => {
   const [customers, setCustomers] = useState<CustomerListResultData[]>([]);
   const [customersLoading, setCustomersLoading] = useState(false);
   const [customersFailed, setCustomersFailed] = useState(false);
-  const [customerPickerOpen, setCustomerPickerOpen] = useState(false);
-  const [pickedCustomer, setPickedCustomer] = useState<CustomerListResultData | null>(null);
 
   useEffect(() => {
     if (filter !== 'Customer No.' || customers.length > 0 || customersLoading) return;
@@ -79,6 +66,58 @@ export default function ServiceScreen({ navigation }: any) {
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filter]);
+
+  return { customers, customersLoading, customersFailed };
+};
+
+// Java (RoutineServiceFragment.getRoutineAssetList/getRoutineCustomerList) passes the
+// technician's own SharedPrefManager userId here, not the employer/owner id.
+const buildRoutineLookupParams = (isAsset: boolean, userId: number, value: string) =>
+  isAsset ? { userId, assetId: value } : { userId, customerNum: value };
+
+// Customer-picker trigger: shows a spinner while the owner's customers load.
+const CustomerDropdownTrigger = ({
+  loading,
+  picked,
+  label,
+  onPress,
+}: {
+  loading: boolean;
+  picked: boolean;
+  label: string;
+  onPress: () => void;
+}) => (
+  <Pressable style={[styles.dropdownTrigger, { marginBottom: ms(20) }]} onPress={onPress}>
+    {loading ? (
+      <ActivityIndicator color={COLORS.primary} />
+    ) : (
+      <Text
+        style={[styles.dropdownValue, !picked && { color: '#9ca3af', fontSize: sp(15) }]}
+        numberOfLines={1}
+      >
+        {label}
+      </Text>
+    )}
+    <Ionicons name="chevron-down" size={scale(20)} color="#000" />
+  </Pressable>
+);
+
+export default function ServiceScreen({ navigation }: any) {
+  const { t } = useTranslation();
+  const [filter, setFilter] = useState<FilterType>('Asset');
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [inputValue, setInputValue] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [errorText, setErrorText] = useState('');
+  const [lookupResult, setLookupResult] = useState<RoutineServiceCustomerListDTOResultData | null>(null);
+  const insets = useSafeAreaInsets();
+
+  // Added on top of Java: the owner's customers as a dropdown for "Customer No." (Java: free
+  // text only). Same call Java's Accounts screens make for a field worker:
+  // CustomerList/GetAllCustomerListForMobile with the OWNER's id.
+  const { customers, customersLoading, customersFailed } = useOwnerCustomers(filter);
+  const [customerPickerOpen, setCustomerPickerOpen] = useState(false);
+  const [pickedCustomer, setPickedCustomer] = useState<CustomerListResultData | null>(null);
 
   const customerOptions = useMemo(
     () => customers.map((c, i) => ({ id: i, label: `${c.MobileNumber} - ${c.CustomerName}` })),
@@ -113,12 +152,7 @@ export default function ServiceScreen({ navigation }: any) {
         return;
       }
 
-      // Java (RoutineServiceFragment.getRoutineAssetList/getRoutineCustomerList) passes
-      // the technician's own SharedPrefManager userId here, not the employer/owner id.
-      const params = isAsset
-        ? {userId: Number(storedUid), assetId: value}
-        : {userId: Number(storedUid), customerNum: value};
-
+      const params = buildRoutineLookupParams(isAsset, Number(storedUid), value);
       const response = await getRoutineCustomerList(params);
       const result = response?.ResultData;
 
@@ -162,22 +196,12 @@ export default function ServiceScreen({ navigation }: any) {
         </Pressable>
 
         {useCustomerDropdown ? (
-          <Pressable
-            style={[styles.dropdownTrigger, { marginBottom: ms(20) }]}
+          <CustomerDropdownTrigger
+            loading={customersLoading}
+            picked={!!pickedCustomer}
+            label={pickedCustomerLabel}
             onPress={() => setCustomerPickerOpen(true)}
-          >
-            {customersLoading ? (
-              <ActivityIndicator color={COLORS.primary} />
-            ) : (
-              <Text
-                style={[styles.dropdownValue, !pickedCustomer && { color: '#9ca3af', fontSize: sp(15) }]}
-                numberOfLines={1}
-              >
-                {pickedCustomerLabel}
-              </Text>
-            )}
-            <Ionicons name="chevron-down" size={scale(20)} color="#000" />
-          </Pressable>
+          />
         ) : (
           <>
         {/* Text input -- Java: routineAssetId is textCapCharacters restricted to

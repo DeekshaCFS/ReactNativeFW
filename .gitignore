@@ -76,11 +76,14 @@ yarn-error.log
 !.yarn/sdks
 !.yarn/versions
 
-# Google API key for Directions/Places (see src/config/mapsKey.example.ts)
-src/config/mapsKey.ts
-
 #Dev testing Payment keys
 src/payments/devPgKeys.ts
 
 android/app/src/main/assets/
 
+#Google maps
+src/config/env.ts
+
+#Environment files with real keys
+.env*
+!.env.example
