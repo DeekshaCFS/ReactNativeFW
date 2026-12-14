@@ -40,7 +40,7 @@ import type { DocAttachmentType } from '../../../api/taskList/taskList.types';
 import type { TasksListResultData as Task } from '../../../api/task/task.types';
 import { finishTaskFlowToHome } from '../../../navigation/taskFlowNavigation';
 import { showFailureMsg, showSuccessMsg } from '../../../utils/toast';
-
+import { uniqueId } from '../../../utils/uniqueId';
 import {useTranslation} from 'react-i18next';
 import ImageSourceDialog from '../../../components/ImageSourceDialog';
 import { usePhotoSource } from '../../../hooks/usePhotoSource';
@@ -149,7 +149,7 @@ export default function DocumentUploadScreen({ navigation, route }: any) {
         setFiles(prev => [
           ...prev,
           {
-            key: `${Date.now()}_${Math.random()}`,
+            key: uniqueId(),
             uri: localPath,
             name,
             extension: name.includes('.') ? name.split('.').pop()!.toLowerCase() : '',

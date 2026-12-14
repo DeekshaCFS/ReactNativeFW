@@ -13,7 +13,6 @@ import {
   ActivityIndicator,
   Image,
 } from 'react-native';
-import Modal from '../../../components/AppModal';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import AppDateTimePicker from '../../../components/AppDateTimePicker';
 import { COLORS } from '../../../theme/theme';
@@ -28,7 +27,7 @@ import RNFS from 'react-native-fs';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { showToast } from '../../../utils/toast';
 import DecimalInput from '../../../components/DecimalInput';
-
+import { uniqueNumericId } from '../../../utils/uniqueId';
 import {useTranslation} from 'react-i18next';
 import { tr } from '../../../i18n/tr';
 // Local request-body shapes for FOC_Item_Request/Add_FOC_Request_Details — kept
@@ -119,7 +118,7 @@ type DateField = 'invoiceDate' | 'installDate';
 // ─── Blank item factory ───────────────────────────────────────────────────────
 
 const blankItem = (): RequestItem => ({
-  id: Date.now() + Math.random(),
+  id: uniqueNumericId(),
   itemName: '',
   itemNameId: null,
   quantity: '1',

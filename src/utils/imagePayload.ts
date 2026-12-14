@@ -5,6 +5,7 @@
 // Mirrors Java's "GET ARRAY OF 12 IMAGES HERE FOR POST" blocks (CountdownTechFragmentNew,
 // TaskDialogNew.updateTask, TaskClosureFragmentNew.validate): keep only non-empty,
 // de-duplicated base64 strings and give each one a unique timestamp_random name.
+import { uniqueSuffix } from "./uniqueId";
 
 export interface ImagePayloadItem {
   Base64File: string;
@@ -21,7 +22,7 @@ const timestamp = (d: Date) =>
 
 /** Unique file name, e.g. "20260924_101530123_487". */
 export const uniqueImageName = () =>
-  `${timestamp(new Date())}_${Math.floor(Math.random() * 1000)}`;
+  `${timestamp(new Date())}_${uniqueSuffix()}`;
 
 /**
  * @param withFileId set true for the on-hold API, which Java posts with `FileId: 0`.

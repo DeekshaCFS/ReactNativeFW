@@ -46,6 +46,8 @@ import ContactBookButton from '../../components/ContactBookButton';
 import {useContactPicker} from '../../hooks/useContactPicker';
 import {useTranslation} from 'react-i18next';
 import { tr } from '../../i18n/tr';
+import { uniqueId } from '../../utils/uniqueId';
+
 type LeadServiceTypeItem = EnquiryServiceTypeDTOResultData;
 type ItemInventoryListItem = ItemsListResultData;
 type SaveQuotationServiceRequest = SaveQuotationDTOQuoteServiceList;
@@ -92,7 +94,7 @@ const getTodayDateString = () => {
 // Java String.valueOf(double): 1233 -> "1233.0", 12.5 -> "12.5".
 const javaDouble = (n: number) => (Number.isInteger(n) ? n.toFixed(1) : String(n));
 
-const makeRowId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+const makeRowId = () => uniqueId();
 
 const getServiceTypeId = (item: LeadServiceTypeItem) => Number(item.Id ?? 0);
 
