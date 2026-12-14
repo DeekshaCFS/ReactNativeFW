@@ -189,6 +189,65 @@ const formatDob = (dob?: string | null) =>
 
 const DEFAULT_AVATAR = require('../../../../assets/images/image.png');
 
+const parseDobOrToday = (dob?: string | null) => (dob ? new Date(dob) : new Date());
+
+const otpKeyboardFor = (isMobile: boolean) => (isMobile ? 'phone-pad' : 'email-address');
+
+// Java only reveals the OTP boxes once the typed value "looks complete": 10 digits for mobile, "@" for email.
+const isOtpInputComplete = (isMobile: boolean, value: string) =>
+  isMobile ? value.length === 10 : value.includes('@');
+
+const fullOwnerName = (profile: UserResultData | null) =>
+  `${profile?.OwnerFirstName ?? ''} ${profile?.OwnerLastName ?? ''}`.trim();
+
+const isSuccessCode = (code: unknown) => {
+  const normalized = String(code ?? '').toLowerCase();
+  return normalized === '200' || normalized === 'success';
+};
+
+// UpdateUser request body: profile fields, Aadhar number and (only if one was picked) the KYC document.
+const buildProfileUpdatePayload = (args: {
+  profile: UserResultData;
+  userId: number;
+  docNumber: string;
+  isMobileNoUpdate: boolean;
+  isEmailIdUpdate: boolean;
+  selectedFile: { name: string; type: string; base64: string } | null;
+  docTypeId: number;
+  docTypeName: string;
+}): Partial<UpdateUserResultData> => {
+  const { profile, userId, docNumber, selectedFile, docTypeId, docTypeName } = args;
+  const payload: Partial<UpdateUserResultData> = {
+    UserId: userId,
+    FirstName: profile.FirstName ?? '',
+    LastName: profile.LastName ?? '',
+    ContactNo: profile.ContactNo ?? '',
+    Email: profile.Email ?? '',
+    Address: profile.Address ?? '',
+    DOB: profile.DOB ?? '',
+    UpdatedBy: userId,
+    IsMobileNoUpdate: args.isMobileNoUpdate,
+    IsEmailIdUpdate: args.isEmailIdUpdate,
+  };
+
+  const aadharValue = docNumber || profile.AadharCardNo || '';
+  if (aadharValue.trim() !== '') {
+    payload.AadharCardNo = aadharValue;
+  }
+
+  // KYC document attachment, only included if the user picked one
+  if (selectedFile && (docTypeId || docTypeName)) {
+    const fallbackId = FALLBACK_DOC_TYPE_MAP[docTypeName] ?? 0;
+    payload.EmpDocumentType = docTypeId || fallbackId;
+    payload.EmployeeDocumentBase64 = selectedFile.base64;
+    payload.EmployeeDocumentName = selectedFile.name.replace(/\.[^/.]+$/, '');
+    payload.EmployeeDocumentFileType = selectedFile.name.includes('.')
+      ? `.${selectedFile.name.split('.').pop()}`
+      : '';
+  }
+  return payload;
+};
+
 export default function TechProfileScreen() {
   const {t} = useTranslation();
   const navigation = useNavigation<any>();
@@ -396,10 +455,10 @@ export default function TechProfileScreen() {
   // Java only reveals the OTP boxes once the typed value "looks complete": 10 digits for
   // mobile, or contains "@" for email (profileotp_view visibility toggle in the TextWatcher).
   const dobText = formatDob(profile?.DOB);
-  const dobDate = profile?.DOB ? new Date(profile.DOB) : new Date();
+  const dobDate = parseDobOrToday(profile?.DOB);
   const isMobileOtp = otpModal.from === 'MOBILE';
-  const otpKeyboard = isMobileOtp ? 'phone-pad' : 'email-address';
-  const otpInputReady = isMobileOtp ? otpModal.newValue.length === 10 : otpModal.newValue.includes('@');
+  const otpKeyboard = otpKeyboardFor(isMobileOtp);
+  const otpInputReady = isOtpInputComplete(isMobileOtp, otpModal.newValue);
 
   // Duplicate / bad-format guards of the Java; null when the typed value can receive an OTP.
   const getOtpFieldError = (from: string, newValue: string): string | null => {
@@ -485,43 +544,22 @@ export default function TechProfileScreen() {
 
     setUpdating(true);
     try {
-      const payload: Partial<UpdateUserResultData> = {
-        UserId: Number(userId),
-        FirstName: profile.FirstName ?? '',
-        LastName: profile.LastName ?? '',
-        ContactNo: profile.ContactNo ?? '',
-        Email: profile.Email ?? '',
-        Address: profile.Address ?? '',
-        DOB: profile.DOB ?? '',
-        UpdatedBy: Number(userId),
-        IsMobileNoUpdate: isMobileNoUpdate,
-        IsEmailIdUpdate: isEmailIdUpdate,
-      };
-
-      const aadharValue = docNumber || profile.AadharCardNo || '';
-      if (aadharValue.trim() !== '') {
-        payload.AadharCardNo = aadharValue;
-      }
-
-      // KYC document attachment, only included if the user picked one
-      if (selectedFile && (docTypeId || docTypeName)) {
-        const fallbackId = FALLBACK_DOC_TYPE_MAP[docTypeName] ?? 0;
-        payload.EmpDocumentType = docTypeId || fallbackId;
-        payload.EmployeeDocumentBase64 = selectedFile.base64;
-        payload.EmployeeDocumentName = selectedFile.name.replace(/\.[^/.]+$/, '');
-        payload.EmployeeDocumentFileType = selectedFile.name.includes('.')
-          ? `.${selectedFile.name.split('.').pop()}`
-          : '';
-      }
+      const payload = buildProfileUpdatePayload({
+        profile,
+        userId: Number(userId),
+        docNumber,
+        isMobileNoUpdate,
+        isEmailIdUpdate,
+        selectedFile,
+        docTypeId,
+        docTypeName,
+      });
 
       // Source: ProfileFragmentNew.updateProfileUser() — POST Users/UpdateUser
       const body = await updateUserProfile(payload);
       const message = body?.Message ?? 'Profile updated successfully';
-      const code = String(body?.Code ?? '').toLowerCase();
-      const isSuccess = code === '200' || code === 'success';
-
-      if (isSuccess) {
-        toast(message);
+      toast(message);
+      if (isSuccessCode(body?.Code)) {
         const savedAadhar = formatAadhar(body?.ResultData?.AadharCardNo ?? payload.AadharCardNo ?? '');
         setIsMobileNoUpdate(false);
         setIsEmailIdUpdate(false);
@@ -530,8 +568,6 @@ export default function TechProfileScreen() {
         setDocTypeName('');
         await fetchProfile();
         setDocNumber(savedAadhar);
-      } else {
-        toast(message);
       }
     } catch (e: any) {
       toast(e?.message || 'Failed to update profile');
@@ -548,7 +584,7 @@ export default function TechProfileScreen() {
     );
   }
 
-  const manager = `${profile?.OwnerFirstName ?? ''} ${profile?.OwnerLastName ?? ''}`.trim();
+  const manager = fullOwnerName(profile);
   const AVATAR = ms(120);
   const hasExistingDoc = !!profile?.EmpDocument;
 

@@ -304,10 +304,12 @@ const normalizeTag = (tag: TagListResultData) => {
   };
 };
 
-const isDownloadable = (item: TasksListResultData, status: string) =>
-  status.toLowerCase() === 'completed' && item.TaskState === 3 && item.TaskClosureStatus === true;
+const errorMessageOr = (error: unknown, fallback: string): string =>
+  error instanceof Error ? error.message : fallback;
 
-const TASK_STATUS_COLORS: Record<string, string> = {
+// Java: TasksListAdapter's per-status color switch (R.color.green/red/onhold/orange/light_gray).
+// Matches the technician TaskScreen's ribbon colors for consistency across the app.
+const STATUS_RIBBON_COLORS: Record<string, string> = {
   completed: COLORS.statusCompleted,
   onhold: COLORS.statusOnHold,
   ongoing: COLORS.statusOngoing,
@@ -315,7 +317,24 @@ const TASK_STATUS_COLORS: Record<string, string> = {
 };
 
 // Rejected, and any other status, stays red.
-const getTaskStatusColor = (status: string) => TASK_STATUS_COLORS[status.toLowerCase()] ?? COLORS.statusRejected;
+const getStatusRibbonColor = (status: string): string =>
+  STATUS_RIBBON_COLORS[status.toLowerCase()] ?? COLORS.statusRejected;
+
+// Java (TasksListAdapter): owners get the PDF download icon on a Completed
+// task once payment is received and the closure is done.
+const canDownloadReport = (status: string, item: TasksListResultData): boolean =>
+  status.toLowerCase() === 'completed' && item.TaskState === 3 && item.TaskClosureStatus === true;
+
+const isVisibleTagName = (tagName?: string | null): boolean =>
+  !!tagName && tagName.toUpperCase() !== 'NA';
+
+const getRowActionIconStyle = (rowAction: string) =>
+  rowAction === 'edit' ? [styles.rowActionIcon, styles.rowEditIcon] : styles.rowActionIcon;
+
+const getRowActionButtonStyle = (showDownload: boolean) => [
+  styles.rowActionButton,
+  showDownload ? styles.rowActionButtonWithDownload : null,
+];
 
 const MainTaskFragmentNewScreen = ({
   userId,
@@ -456,11 +475,7 @@ const MainTaskFragmentNewScreen = ({
           return;
         }
 
-        const message =
-          error instanceof Error
-            ? error.message
-            : 'Unable to load task list right now.';
-        setErrorMessage(message);
+        setErrorMessage(errorMessageOr(error, 'Unable to load task list right now.'));
         if (replace) {
           setTasks([]);
           setIsLastPage(true);
@@ -655,12 +670,10 @@ const MainTaskFragmentNewScreen = ({
     const rowAction = getTaskRowAction(status);
     // Java: TasksListAdapter's per-status color switch (R.color.green/red/onhold/orange/light_gray).
     // Matches the technician TaskScreen's ribbon colors for consistency across the app.
-    const statusColor = getTaskStatusColor(status);
-    const isEditAction = rowAction === 'edit';
-    const showTag = !!tagName && tagName.toUpperCase() !== 'NA';
+    const statusColor = getStatusRibbonColor(status);
     // Java (TasksListAdapter): owners get the PDF download icon on a Completed
     // task once payment is received and the closure is done.
-    const showDownload = isDownloadable(item, status);
+    const showDownload = canDownloadReport(status, item);
 
     return (
       <View style={styles.taskCard}>
@@ -669,7 +682,7 @@ const MainTaskFragmentNewScreen = ({
             {status.toUpperCase()}
           </Text>
         </View>
-        {showTag ? (
+        {isVisibleTagName(tagName) ? (
           <View style={styles.tagRibbon}>
             <Text numberOfLines={1} style={styles.ribbonText}>
               {tagName.toUpperCase()}
@@ -729,15 +742,12 @@ const MainTaskFragmentNewScreen = ({
         ) : null}
         {rowAction ? (
           <TouchableOpacity
-            style={[
-              styles.rowActionButton,
-              showDownload ? styles.rowActionButtonWithDownload : null,
-            ]}
+            style={getRowActionButtonStyle(showDownload)}
             hitSlop={10}
             onPress={() => setTaskFormValues(buildTaskFormValues(item, rowAction))}>
             <Ionicons
-              name={isEditAction ? 'create-outline' : 'refresh'}
-              style={isEditAction ? [styles.rowActionIcon, styles.rowEditIcon] : styles.rowActionIcon}
+              name={rowAction === 'edit' ? 'create-outline' : 'refresh'}
+              style={getRowActionIconStyle(rowAction)}
             />
           </TouchableOpacity>
         ) : null}

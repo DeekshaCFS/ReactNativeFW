@@ -453,6 +453,246 @@ type PhotoSlot = {
   isExistingRemote?: boolean;
 } | null;
 
+const getLookupLabel = (option: {name: string}) => option.name;
+
+// Drop-down under the State / City field: spinner while loading, else the matching options.
+const LookupSuggestionBox = ({show, text, loading, options, onSelect}: {
+  show: boolean;
+  text: string;
+  loading: boolean;
+  options: {id: number; name: string}[];
+  onSelect: (option: any) => void;
+}) => {
+  if (!show || text.trim().length < 2 || (!loading && options.length === 0)) return null;
+  return (
+    <View style={eq.suggestionBox}>
+      {loading ? (
+        <ActivityIndicator color={THEME_PRIMARY} size="small" style={eq.suggestionLoader} />
+      ) : (
+        <ScrollView style={eq.suggestionScroll} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+          {options.map(option => (
+            <TouchableOpacity key={option.id} style={eq.suggestionItem} onPress={() => onSelect(option)}>
+              <Text numberOfLines={1} style={eq.suggestionItemText}>
+                {getLookupLabel(option)}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      )}
+    </View>
+  );
+};
+
+// Existing-customer suggestions under the customer-name field (a spinner can sit above the list).
+const CustomerSuggestionBox = ({show, loading, options, onSelect}: {
+  show: boolean;
+  loading: boolean;
+  options: {id: number; name: string; phone?: string}[];
+  onSelect: (option: any) => void;
+}) => {
+  if (!show || options.length === 0) return null;
+  return (
+    <View style={eq.suggestionBox}>
+      {loading ? (
+        <ActivityIndicator color={THEME_PRIMARY} size="small" style={eq.suggestionLoader} />
+      ) : null}
+      <ScrollView style={eq.suggestionScroll} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+        {options.map(option => (
+          <TouchableOpacity key={option.id} style={eq.suggestionItem} onPress={() => onSelect(option)}>
+            <Text style={eq.suggestionItemText}>{option.name}</Text>
+            {option.phone ? <Text style={eq.suggestionItemSubText}>{option.phone}</Text> : null}
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+    </View>
+  );
+};
+
+// Service-type / task-type picker button: shows the chosen label, else the placeholder.
+const DropdownPill = ({label, placeholder, onPress}: {
+  label?: string;
+  placeholder: string;
+  onPress: () => void;
+}) => (
+  <TouchableOpacity style={eq.dropdownPill} onPress={onPress}>
+    <Text
+      style={label ? eq.dropdownPillTextValue : eq.dropdownPillTextPlaceholder}
+      numberOfLines={1}
+    >
+      {label || placeholder}
+    </Text>
+    <Ionicons name="chevron-down" style={eq.dropdownChevron} />
+  </TouchableOpacity>
+);
+
+// Add / Update button content: spinner while submitting, else icon + label.
+const SubmitEnquiryContent = ({submitting, label}: {submitting: boolean; label: string}) => {
+  if (submitting) return <ActivityIndicator color="#FFFFFF" />;
+  return (
+    <>
+      <View style={eq.addButtonIconWrap}>
+        <EnquiryIcon size={ms(30)} color="#FFFFFF" />
+      </View>
+      <Text style={eq.darkAddButtonText}>{label}</Text>
+    </>
+  );
+};
+
+type EditingEnquiryExtra = {
+  locationId: number;
+  longitude: string;
+  locDescription: string;
+  locName: string;
+  inquaryState: number;
+  referenceId: number;
+  taskId: number;
+  taskTypeId: number;
+  technicalNote: string;
+};
+
+// Everything the Add / Edit Enquiry form holds, passed to the payload builders below.
+type EnquiryFormValues = {
+  ownerId: number;
+  customerId: number;
+  customerName: string;
+  phone: string;
+  address: string;
+  state: string;
+  city: string;
+  pinCode: string;
+  landmark: string;
+  enquiryDate: string;
+  enquiryTime: string;
+  technicalProblem: string;
+  specialInstructions: string;
+  photos: PhotoSlot[];
+  placeCoords: {latitude: string; longitude: string} | null;
+  selectedService: ServiceNode | null;
+  selectedTaskTag: TaskTagOption | null;
+};
+
+const errorMessageOr = (error: unknown, fallback: string): string =>
+  error instanceof Error ? error.message : fallback;
+
+// Translation key of the first invalid / missing field, or null when the form can be submitted.
+const findEnquiryFormError = (f: Pick<EnquiryFormValues, 'phone' | 'address' | 'state' | 'city' | 'pinCode' | 'landmark'>): string | null => {
+  if (!f.phone.trim()) return 'please_enter_phone_number';
+  if (!f.address.trim()) return 'please_enter_cust_address';
+  if (!f.state.trim()) return 'please_select_state';
+  if (!f.city.trim()) return 'please_select_city';
+  if (!f.pinCode.trim()) return 'please_enter_pincode';
+  if (!/^\d{6}$/.test(f.pinCode.trim())) return 'rn_please_enter_a_valid_6_digit_pin_code';
+  if (!f.landmark.trim()) return 'please_enter_landmark';
+  return null;
+};
+
+// On edit, an untouched remote photo is sent as undefined so the server keeps it.
+const buildImageFields = (
+  photo: PhotoSlot,
+  suffix: '' | '1' | '2',
+): Record<string, string | undefined> => {
+  const base64Key = `ImageFileBase64Str${suffix}`;
+  const nameKey = `ImageFileName${suffix}`;
+  if (!photo) {
+    return {[base64Key]: '', [nameKey]: ''};
+  }
+  if (photo.isExistingRemote && !photo.base64) {
+    return {[base64Key]: undefined, [nameKey]: undefined};
+  }
+  return {[base64Key]: photo.base64 || '', [nameKey]: photo.fileName || ''};
+};
+
+// New-enquiry photos: always strings, empty when the slot is unused.
+const buildNewPhotoFields = (photos: PhotoSlot[]) => ({
+  ImageFileBase64Str: photos[0]?.base64 || '',
+  ImageFileName: photos[0]?.fileName || '',
+  ImageFileBase64Str1: photos[1]?.base64 || '',
+  ImageFileName1: photos[1]?.fileName || '',
+  ImageFileBase64Str2: photos[2]?.base64 || '',
+  ImageFileName2: photos[2]?.fileName || '',
+});
+
+// Location / task fields an edit re-sends unchanged from the loaded enquiry.
+const buildCarriedOverFields = (extra: EditingEnquiryExtra | null) => ({
+  InquaryState: extra?.inquaryState || 1,
+  LocDescription: extra?.locDescription || 'NA',
+  LocName: extra?.locName || '',
+  LocationId: extra?.locationId || 0,
+  ReferenceId: extra?.referenceId || 0,
+  TaskId: extra?.taskId || 0,
+  TaskTypeId: extra?.taskTypeId || 0,
+  TechnicalNote: extra?.technicalNote || '',
+});
+
+const buildEnquiryUpdatePayload = (
+  f: EnquiryFormValues,
+  enquiryId: number,
+  extra: EditingEnquiryExtra | null,
+): UpdateCustomerInquiryRequest => ({
+  Address: f.address.trim(),
+  CreatedBy: f.ownerId,
+  CustomerDetailsid: f.customerId || 0,
+  CustomerName: f.customerName.trim(),
+  EnquiryId: enquiryId,
+  ...buildImageFields(f.photos[0], ''),
+  ...buildImageFields(f.photos[1], '1'),
+  ...buildImageFields(f.photos[2], '2'),
+  ...buildCarriedOverFields(extra),
+  IsActive: true,
+  Longitude: f.placeCoords?.longitude || extra?.longitude || '',
+  MobileNumber: f.phone.trim(),
+  OwnerId: f.ownerId,
+  PinCode: f.pinCode.trim(),
+  PreferableDate: f.enquiryDate,
+  PreferableTime: f.enquiryTime,
+  ServicesId: f.selectedService?.id || 0,
+  TaskTagId: f.selectedTaskTag?.id || 0,
+  TaskTagName: f.selectedTaskTag?.label || '',
+  TechnicalProblem: f.technicalProblem.trim(),
+  UpdatedBy: f.ownerId,
+  UserId: f.ownerId,
+});
+
+const buildEnquiryAddPayload = (f: EnquiryFormValues): AddEnquiryRequest => ({
+  CustomerDetailsid: f.customerId || 0,
+  CustomerName: f.customerName.trim(),
+  MobileNumber: f.phone.trim(),
+  PreferableDate: f.enquiryDate,
+  PreferableTime: f.enquiryTime,
+  Address: f.address.trim(),
+  State: f.state.trim(),
+  City: f.city.trim(),
+  PinCode: f.pinCode.trim(),
+  LocDescription: f.landmark.trim(),
+  LocName: '',
+  Longitude: f.placeCoords?.longitude || '',
+  latitude: f.placeCoords?.latitude || '',
+  ServicesId: f.selectedService?.id || 0,
+  TaskTagId: f.selectedTaskTag?.id || 0,
+  TaskTagName: f.selectedTaskTag?.label || '',
+  TechnicalProblem: f.technicalProblem.trim(),
+  TechnicalNote: f.specialInstructions.trim(),
+  OwnerId: f.ownerId,
+  InquaryState: 1,
+  ...buildNewPhotoFields(f.photos),
+  UserId: f.ownerId,
+  CreatedBy: f.ownerId,
+  UpdatedBy: f.ownerId,
+  IsActive: true,
+});
+
+// The update endpoint reports rejections as a non-200 code in a normal response body.
+const assertEnquiryUpdateAccepted = (response: unknown) => {
+  const record =
+    response && typeof response === 'object'
+      ? (response as {code?: string; Code?: string; message?: string; Message?: string})
+      : {};
+  const code = getCode(record);
+  if (code && code !== '200') {
+    throw new Error(getMessage(record) || 'Server rejected the update. Please try again.');
+  }
+};
+
 const CRMScreen = ({
   ownerId,
   openAddEnquiryTrigger,
@@ -499,17 +739,7 @@ const CRMScreen = ({
   const [isAddEnquiryModalOpen, setIsAddEnquiryModalOpen] = useState(false);
   const [isSubmittingEnquiry, setIsSubmittingEnquiry] = useState(false);
   const [editingEnquiryId, setEditingEnquiryId] = useState(0);
-  const [editingEnquiryExtra, setEditingEnquiryExtra] = useState<{
-    locationId: number;
-    longitude: string;
-    locDescription: string;
-    locName: string;
-    inquaryState: number;
-    referenceId: number;
-    taskId: number;
-    taskTypeId: number;
-    technicalNote: string;
-  } | null>(null);
+  const [editingEnquiryExtra, setEditingEnquiryExtra] = useState<EditingEnquiryExtra | null>(null);
 
   const [enquiryLocalOverrides, setEnquiryLocalOverrides] = useState<
     Record<
@@ -1243,32 +1473,9 @@ const CRMScreen = ({
   };
 
   const handleAddEnquirySubmit = async () => {
-    if (!phone.trim()) {
-      showFailureMsg(t('please_enter_phone_number'));
-      return;
-    }
-    if (!address.trim()) {
-      showFailureMsg(t('please_enter_cust_address'));
-      return;
-    }
-    if (!state.trim()) {
-      showFailureMsg(t('please_select_state'));
-      return;
-    }
-    if (!city.trim()) {
-      showFailureMsg(t('please_select_city'));
-      return;
-    }
-    if (!pinCode.trim()) {
-      showFailureMsg(t('please_enter_pincode'));
-      return;
-    }
-    if (!/^\d{6}$/.test(pinCode.trim())) {
-      showFailureMsg(t('rn_please_enter_a_valid_6_digit_pin_code'));
-      return;
-    }
-    if (!landmark.trim()) {
-      showFailureMsg(t('please_enter_landmark'));
+    const validationKey = findEnquiryFormError({ phone, address, state, city, pinCode, landmark });
+    if (validationKey) {
+      showFailureMsg(t(validationKey));
       return;
     }
 
@@ -1279,67 +1486,32 @@ const CRMScreen = ({
     setIsSubmittingEnquiry(true);
 
     const isEditing = editingEnquiryId > 0;
-
-    const buildImageFields = (
-      photo: PhotoSlot,
-      suffix: '' | '1' | '2',
-    ): Record<string, string | undefined> => {
-      const base64Key = `ImageFileBase64Str${suffix}`;
-      const nameKey = `ImageFileName${suffix}`;
-      if (!photo) {
-        return {[base64Key]: '', [nameKey]: ''};
-      }
-      if (photo.isExistingRemote && !photo.base64) {
-        return {[base64Key]: undefined, [nameKey]: undefined};
-      }
-      return {[base64Key]: photo.base64 || '', [nameKey]: photo.fileName || ''};
+    const form: EnquiryFormValues = {
+      ownerId,
+      customerId,
+      customerName,
+      phone,
+      address,
+      state,
+      city,
+      pinCode,
+      landmark,
+      enquiryDate,
+      enquiryTime,
+      technicalProblem,
+      specialInstructions,
+      photos,
+      placeCoords,
+      selectedService,
+      selectedTaskTag,
     };
 
     try {
       if (isEditing) {
-        const updatePayload: UpdateCustomerInquiryRequest = {
-          Address: address.trim(),
-          CreatedBy: ownerId,
-          CustomerDetailsid: customerId || 0,
-          CustomerName: customerName.trim(),
-          EnquiryId: editingEnquiryId,
-          ...buildImageFields(photos[0], ''),
-          ...buildImageFields(photos[1], '1'),
-          ...buildImageFields(photos[2], '2'),
-          InquaryState: editingEnquiryExtra?.inquaryState || 1,
-          IsActive: true,
-          LocDescription: editingEnquiryExtra?.locDescription || 'NA',
-          LocName: editingEnquiryExtra?.locName || '',
-          LocationId: editingEnquiryExtra?.locationId || 0,
-          Longitude: placeCoords?.longitude || editingEnquiryExtra?.longitude || '',
-          MobileNumber: phone.trim(),
-          OwnerId: ownerId,
-          PinCode: pinCode.trim(),
-          PreferableDate: enquiryDate,
-          PreferableTime: enquiryTime,
-          ReferenceId: editingEnquiryExtra?.referenceId || 0,
-          ServicesId: selectedService?.id || 0,
-          TaskId: editingEnquiryExtra?.taskId || 0,
-          TaskTagId: selectedTaskTag?.id || 0,
-          TaskTagName: selectedTaskTag?.label || '',
-          TaskTypeId: editingEnquiryExtra?.taskTypeId || 0,
-          TechnicalNote: editingEnquiryExtra?.technicalNote || '',
-          TechnicalProblem: technicalProblem.trim(),
-          UpdatedBy: ownerId,
-          UserId: ownerId,
-        };
-        const updateResponse = await updateEnquiry(updatePayload);
-        const updateResponseRecord =
-          updateResponse && typeof updateResponse === 'object'
-            ? (updateResponse as {code?: string; Code?: string; message?: string; Message?: string})
-            : {};
-        const updateCode = getCode(updateResponseRecord);
-        if (updateCode && updateCode !== '200') {
-          throw new Error(
-            getMessage(updateResponseRecord) ||
-              'Server rejected the update. Please try again.',
-          );
-        }
+        const updateResponse = await updateEnquiry(
+          buildEnquiryUpdatePayload(form, editingEnquiryId, editingEnquiryExtra),
+        );
+        assertEnquiryUpdateAccepted(updateResponse);
         setEnquiryLocalOverrides(previous => ({
           ...previous,
           [editingEnquiryId]: {
@@ -1353,40 +1525,8 @@ const CRMScreen = ({
         closeAddEnquiryModal();
         showSuccessMsg(t('rn_enquiry_updated_successfully'));
       } else {
-        const payload: AddEnquiryRequest = {
-          CustomerDetailsid: customerId || 0,
-          CustomerName: customerName.trim(),
-          MobileNumber: phone.trim(),
-          PreferableDate: enquiryDate,
-          PreferableTime: enquiryTime,
-          Address: address.trim(),
-          State: state.trim(),
-          City: city.trim(),
-          PinCode: pinCode.trim(),
-          LocDescription: landmark.trim(),
-          LocName: '',
-          Longitude: placeCoords?.longitude || '',
-          latitude: placeCoords?.latitude || '',
-          ServicesId: selectedService?.id || 0,
-          TaskTagId: selectedTaskTag?.id || 0,
-          TaskTagName: selectedTaskTag?.label || '',
-          TechnicalProblem: technicalProblem.trim(),
-          TechnicalNote: specialInstructions.trim(),
-          OwnerId: ownerId,
-          InquaryState: 1,
-          ImageFileBase64Str: photos[0]?.base64 || '',
-          ImageFileName: photos[0]?.fileName || '',
-          ImageFileBase64Str1: photos[1]?.base64 || '',
-          ImageFileName1: photos[1]?.fileName || '',
-          ImageFileBase64Str2: photos[2]?.base64 || '',
-          ImageFileName2: photos[2]?.fileName || '',
-          UserId: ownerId,
-          CreatedBy: ownerId,
-          UpdatedBy: ownerId,
-          IsActive: true,
-        };
         const addResponse = ensureSuccess(
-          await addEnquiry(payload as unknown as Parameters<typeof addEnquiry>[0]),
+          await addEnquiry(buildEnquiryAddPayload(form) as unknown as Parameters<typeof addEnquiry>[0]),
         );
         closeAddEnquiryModal();
         const apiMessage =
@@ -1395,11 +1535,8 @@ const CRMScreen = ({
       }
       fetchEnquiries();
     } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : `Unable to ${isEditing ? 'update' : 'add'} enquiry right now.`;
-      showFailureMsg(message || 'Enquiry');
+      const fallback = `Unable to ${isEditing ? 'update' : 'add'} enquiry right now.`;
+      showFailureMsg(errorMessageOr(error, fallback) || 'Enquiry');
     } finally {
       setIsSubmittingEnquiry(false);
     }
@@ -1490,7 +1627,7 @@ const CRMScreen = ({
       }
     } catch {
       if (Platform.OS === 'android') {
-        showToast(t('rn_download_failed'));
+        showToast(t('sownload_failed'));
       } else {
         showFailureMsg(t('rn_unable_to_download_qr_code_right_now'));
       }
@@ -1759,6 +1896,99 @@ const CRMScreen = ({
   const displayedServiceTree = filterServiceTree(serviceTree, serviceTypeSearch);
   // Customer details render as an overlay (not an early return) so the enquiry detail / edit
   // modals below stay mounted and the cards in the Enquiry tab can open them, like Java.
+  const renderCustomerFilter = () => (
+    activeTab === 'customers' ? (
+        <View style={customerListStyles.filterRow}>
+          <TouchableOpacity style={customerListStyles.tagSpinner} onPress={openCustomerTagPicker}>
+            <Text style={customerListStyles.tagSpinnerText} numberOfLines={1}>
+              {customerTagFilter ? customerTagFilter.label : tr('Select Customer Tag')}
+            </Text>
+            <Ionicons name="chevron-down" style={customerListStyles.tagSpinnerChevron} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={customerListStyles.refreshButton}
+            onPress={() => {
+              if (customerTagFilter) {
+                setCustomerTagFilter(null);
+              } else {
+                fetchCustomers(true);
+              }
+            }}
+          >
+            <Text style={customerListStyles.refreshText}>{t('rn_refresh_list')}</Text>
+            <Ionicons name="sync" size={ms(22)} color={COLORS.primary} />
+          </TouchableOpacity>
+        </View>
+      ) : null
+  );
+
+  const renderList = () => (
+    activeTab === 'enquiries' ? (
+        isLoadingEnquiries ? (
+          <View style={styles.centerBox}>
+            <ActivityIndicator color={THEME_PRIMARY} size="large" />
+          </View>
+        ) : enquiryError ? (
+          <View style={styles.centerBox}>
+            <Text style={styles.errorText}>{enquiryError}</Text>
+          </View>
+        ) : (
+          <FlatList
+            data={filteredEnquiries}
+            keyExtractor={(item, index) =>
+              String(getEnquiryId(item) || index)
+            }
+            renderItem={renderEnquiryCard}
+            contentContainerStyle={styles.listContent}
+            refreshControl={
+              <RefreshControl
+                refreshing={isRefreshingEnquiries}
+                onRefresh={() => fetchEnquiries(true)}
+                colors={[THEME_PRIMARY]}
+              />
+            }
+            ListEmptyComponent={
+              <View style={styles.centerBox}>
+                <Text style={styles.emptyText}>{t('rn_no_enquiries_found')}</Text>
+              </View>
+            }
+          />
+        )
+      ) : isLoadingCustomers ? (
+        <View style={styles.centerBox}>
+          <ActivityIndicator color={THEME_PRIMARY} size="large" />
+        </View>
+      ) : customerError ? (
+        <View style={styles.centerBox}>
+          <Text style={styles.errorText}>{customerError}</Text>
+        </View>
+      ) : (
+        <FlatList
+          data={filteredCustomers}
+          keyExtractor={(item, index) => {
+            const record = item as Record<string, unknown>;
+            const id = getNumberField(record, CUSTOMER_ID_KEYS);
+            return String(id || index);
+          }}
+          renderItem={renderCustomerCard}
+          style={{backgroundColor: '#FFFFFF'}}
+          contentContainerStyle={styles.listContent}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefreshingCustomers}
+              onRefresh={() => fetchCustomers(true)}
+              colors={[THEME_PRIMARY]}
+            />
+          }
+          ListEmptyComponent={
+            <View style={styles.centerBox}>
+              <Text style={styles.emptyText}>{t('rn_no_customers_found')}</Text>
+            </View>
+          }
+        />
+      )
+  );
+
   const customerDetailsOverlay = selectedCustomer ? (
     <View style={StyleSheet.absoluteFill}>
           <CustomerDetailsScreen
@@ -1858,94 +2088,9 @@ const CRMScreen = ({
         )}
       </View>
 
-      {activeTab === 'customers' ? (
-        <View style={customerListStyles.filterRow}>
-          <TouchableOpacity style={customerListStyles.tagSpinner} onPress={openCustomerTagPicker}>
-            <Text style={customerListStyles.tagSpinnerText} numberOfLines={1}>
-              {customerTagFilter ? customerTagFilter.label : tr('Select Customer Tag')}
-            </Text>
-            <Ionicons name="chevron-down" style={customerListStyles.tagSpinnerChevron} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={customerListStyles.refreshButton}
-            onPress={() => {
-              if (customerTagFilter) {
-                setCustomerTagFilter(null);
-              } else {
-                fetchCustomers(true);
-              }
-            }}
-          >
-            <Text style={customerListStyles.refreshText}>{t('rn_refresh_list')}</Text>
-            <Ionicons name="sync" size={ms(22)} color={COLORS.primary} />
-          </TouchableOpacity>
-        </View>
-      ) : null}
+      {renderCustomerFilter()}
 
-      {activeTab === 'enquiries' ? (
-        isLoadingEnquiries ? (
-          <View style={styles.centerBox}>
-            <ActivityIndicator color={THEME_PRIMARY} size="large" />
-          </View>
-        ) : enquiryError ? (
-          <View style={styles.centerBox}>
-            <Text style={styles.errorText}>{enquiryError}</Text>
-          </View>
-        ) : (
-          <FlatList
-            data={filteredEnquiries}
-            keyExtractor={(item, index) =>
-              String(getEnquiryId(item) || index)
-            }
-            renderItem={renderEnquiryCard}
-            contentContainerStyle={styles.listContent}
-            refreshControl={
-              <RefreshControl
-                refreshing={isRefreshingEnquiries}
-                onRefresh={() => fetchEnquiries(true)}
-                colors={[THEME_PRIMARY]}
-              />
-            }
-            ListEmptyComponent={
-              <View style={styles.centerBox}>
-                <Text style={styles.emptyText}>{t('rn_no_enquiries_found')}</Text>
-              </View>
-            }
-          />
-        )
-      ) : isLoadingCustomers ? (
-        <View style={styles.centerBox}>
-          <ActivityIndicator color={THEME_PRIMARY} size="large" />
-        </View>
-      ) : customerError ? (
-        <View style={styles.centerBox}>
-          <Text style={styles.errorText}>{customerError}</Text>
-        </View>
-      ) : (
-        <FlatList
-          data={filteredCustomers}
-          keyExtractor={(item, index) => {
-            const record = item as Record<string, unknown>;
-            const id = getNumberField(record, CUSTOMER_ID_KEYS);
-            return String(id || index);
-          }}
-          renderItem={renderCustomerCard}
-          style={{backgroundColor: '#FFFFFF'}}
-          contentContainerStyle={styles.listContent}
-          refreshControl={
-            <RefreshControl
-              refreshing={isRefreshingCustomers}
-              onRefresh={() => fetchCustomers(true)}
-              colors={[THEME_PRIMARY]}
-            />
-          }
-          ListEmptyComponent={
-            <View style={styles.centerBox}>
-              <Text style={styles.emptyText}>{t('rn_no_customers_found')}</Text>
-            </View>
-          }
-        />
-      )}
+      {renderList()}
 
       <SearchPickerModal
         visible={isCustomerTagPickerOpen}
@@ -2021,39 +2166,12 @@ const CRMScreen = ({
                       setShowNumberSuggestions(false);
                     }}
                   />
-                  {showCustomerSuggestions && customerSuggestions.length > 0 ? (
-                    <View style={eq.suggestionBox}>
-                      {isCustomerLoading ? (
-                        <ActivityIndicator
-                          color={THEME_PRIMARY}
-                          size="small"
-                          style={eq.suggestionLoader}
-                        />
-                      ) : null}
-                      <ScrollView
-                        style={eq.suggestionScroll}
-                        nestedScrollEnabled
-                        keyboardShouldPersistTaps="handled"
-                      >
-                        {customerSuggestions.map(option => (
-                          <TouchableOpacity
-                            key={option.id}
-                            style={eq.suggestionItem}
-                            onPress={() => handleCustomerSelect(option)}
-                          >
-                            <Text style={eq.suggestionItemText}>
-                              {option.name}
-                            </Text>
-                            {option.phone ? (
-                              <Text style={eq.suggestionItemSubText}>
-                                {option.phone}
-                              </Text>
-                            ) : null}
-                          </TouchableOpacity>
-                        ))}
-                      </ScrollView>
-                    </View>
-                  ) : null}
+                  <CustomerSuggestionBox
+                    show={showCustomerSuggestions}
+                    loading={isCustomerLoading}
+                    options={customerSuggestions}
+                    onSelect={handleCustomerSelect}
+                  />
                 </View>
 
                 <View style={[eq.fieldWrap, eq.customerFieldWrap, {zIndex: 25, elevation: 25}]}>
@@ -2180,40 +2298,13 @@ const CRMScreen = ({
                         preloadStates();
                       }}
                     />
-                    {showStateSuggestions &&
-                    state.trim().length >= 2 &&
-                    (isStateLoading || stateSuggestions.length > 0) ? (
-                      <View style={eq.suggestionBox}>
-                        {isStateLoading ? (
-                          <ActivityIndicator
-                            color={THEME_PRIMARY}
-                            size="small"
-                            style={eq.suggestionLoader}
-                          />
-                        ) : (
-                          <ScrollView
-                            style={eq.suggestionScroll}
-                            nestedScrollEnabled
-                            keyboardShouldPersistTaps="handled"
-                          >
-                            {stateSuggestions.map(option => (
-                              <TouchableOpacity
-                                key={option.id}
-                                style={eq.suggestionItem}
-                                onPress={() => handleStateSelect(option)}
-                              >
-                                <Text
-                                  numberOfLines={1}
-                                  style={eq.suggestionItemText}
-                                >
-                                  {option.name}
-                                </Text>
-                              </TouchableOpacity>
-                            ))}
-                          </ScrollView>
-                        )}
-                      </View>
-                    ) : null}
+                    <LookupSuggestionBox
+                      show={showStateSuggestions}
+                      text={state}
+                      loading={isStateLoading}
+                      options={stateSuggestions}
+                      onSelect={handleStateSelect}
+                    />
                   </View>
                   <View style={[eq.halfField, eq.cityFieldWrap]}>
                     <OutlinedInput
@@ -2235,40 +2326,13 @@ const CRMScreen = ({
                         preloadCities();
                       }}
                     />
-                    {showCitySuggestions &&
-                    city.trim().length >= 2 &&
-                    (isCityLoading || citySuggestions.length > 0) ? (
-                      <View style={eq.suggestionBox}>
-                        {isCityLoading ? (
-                          <ActivityIndicator
-                            color={THEME_PRIMARY}
-                            size="small"
-                            style={eq.suggestionLoader}
-                          />
-                        ) : (
-                          <ScrollView
-                            style={eq.suggestionScroll}
-                            nestedScrollEnabled
-                            keyboardShouldPersistTaps="handled"
-                          >
-                            {citySuggestions.map(option => (
-                              <TouchableOpacity
-                                key={option.id}
-                                style={eq.suggestionItem}
-                                onPress={() => handleCitySelect(option)}
-                              >
-                                <Text
-                                  numberOfLines={1}
-                                  style={eq.suggestionItemText}
-                                >
-                                  {option.name}
-                                </Text>
-                              </TouchableOpacity>
-                            ))}
-                          </ScrollView>
-                        )}
-                      </View>
-                    ) : null}
+                    <LookupSuggestionBox
+                      show={showCitySuggestions}
+                      text={city}
+                      loading={isCityLoading}
+                      options={citySuggestions}
+                      onSelect={handleCitySelect}
+                    />
                   </View>
                 </View>
 
@@ -2300,45 +2364,23 @@ const CRMScreen = ({
                   />
                 </View>
 
-                <TouchableOpacity
-                  style={eq.dropdownPill}
+                <DropdownPill
+                  label={selectedService?.label}
+                  placeholder={tr('Select Service Type')}
                   onPress={() => {
                     loadServiceTypes();
                     setIsServiceTypeModalOpen(true);
                   }}
-                >
-                  <Text
-                    style={
-                      selectedService
-                        ? eq.dropdownPillTextValue
-                        : eq.dropdownPillTextPlaceholder
-                    }
-                    numberOfLines={1}
-                  >
-                    {selectedService ? selectedService.label : tr('Select Service Type')}
-                  </Text>
-                  <Ionicons name="chevron-down" style={eq.dropdownChevron} />
-                </TouchableOpacity>
+                />
 
-                <TouchableOpacity
-                  style={eq.dropdownPill}
+                <DropdownPill
+                  label={selectedTaskTag?.label}
+                  placeholder={tr('Select Task Type')}
                   onPress={() => {
                     loadTaskTags();
                     setIsTaskTagModalOpen(true);
                   }}
-                >
-                  <Text
-                    style={
-                      selectedTaskTag
-                        ? eq.dropdownPillTextValue
-                        : eq.dropdownPillTextPlaceholder
-                    }
-                    numberOfLines={1}
-                  >
-                    {selectedTaskTag ? selectedTaskTag.label : tr('Select Task Type')}
-                  </Text>
-                  <Ionicons name="chevron-down" style={eq.dropdownChevron} />
-                </TouchableOpacity>
+                />
 
                 <View style={eq.fieldWrap}>
                   <OutlinedInput
@@ -2386,18 +2428,10 @@ const CRMScreen = ({
                   onPress={handleAddEnquirySubmit}
                   disabled={isSubmittingEnquiry}
                 >
-                  {isSubmittingEnquiry ? (
-                    <ActivityIndicator color="#FFFFFF" />
-                  ) : (
-                    <>
-                      <View style={eq.addButtonIconWrap}>
-                        <EnquiryIcon size={ms(30)} color="#FFFFFF" />
-                      </View>
-                      <Text style={eq.darkAddButtonText}>
-                        {editingEnquiryId ? tr('UPDATE') : tr('ADD')}
-                      </Text>
-                    </>
-                  )}
+                  <SubmitEnquiryContent
+                    submitting={isSubmittingEnquiry}
+                    label={editingEnquiryId ? tr('UPDATE') : tr('ADD')}
+                  />
                 </TouchableOpacity>
 
                 <TouchableOpacity onPress={closeAddEnquiryModal}>

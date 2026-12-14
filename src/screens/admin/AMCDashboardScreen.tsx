@@ -732,17 +732,17 @@ const getTotalServiceCount = (item: AMCListItem) => {
   return total > 0 ? total : 12;
 };
 
-const getAmcAmountErrorKey = (
-  underWarranty: boolean,
-  amcAmount: string,
-  amcAmountValue: number,
-  receivedAmountValue: number,
-): string | null => {
-  if (!underWarranty && !amcAmount.trim()) return 'rn_please_enter_service_amount';
-  return receivedAmountValue > amcAmountValue ? 'rn_received_amount_cannot_be_greater_than_ser' : null;
-};
+const toAmount = (value: string): number => Number(value) || 0;
 
-const getErrorText = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback);
+const errorMessageOr = (error: unknown, fallback: string): string =>
+  error instanceof Error ? error.message : fallback;
+
+// Translation key of the first failing check ([failed, key] pairs, in order), or null when all pass.
+const firstMissingKey = (checks: [boolean, string][]): string | null =>
+  checks.find(([failed]) => failed)?.[1] ?? null;
+
+const formatAmcDate = (date: Date): string =>
+  formatDateForAddAMC(date.getMonth() + 1, date.getDate(), date.getFullYear());
 
 const AMCDashboardScreen = ({
   ownerId,
@@ -1047,8 +1047,14 @@ const AMCDashboardScreen = ({
 
     const owner = ownerId || getCurrentUserId();
 
-    // Required fields, in form order; the first one that is empty is reported.
-    const requiredChecks: [boolean, string][] = [
+    // Same rules as Java's AMCDialog: amount is required when the product is
+    // out of warranty, and the received amount can't exceed it.
+    // Amount fields are hidden under warranty, so don't send stale values.
+    const amcAmountValue = underWarranty ? 0 : toAmount(amcAmount);
+    const receivedAmountValue = showReceivedAmount ? toAmount(receivedAmount) : 0;
+
+    // Checked in order; the first missing field is reported.
+    const missingKey = firstMissingKey([
       [!amcName.trim(), 'please_enter_amc_name'],
       [!customerName.trim(), 'please_enter_cust_name'],
       [!customerNumber.trim(), 'please_enter_cust_number'],
@@ -1062,23 +1068,11 @@ const AMCDashboardScreen = ({
       [!serviceTime, 'rn_please_select_service_time'],
       [!selectedServiceCount, 'rn_please_select_number_of_services'],
       [!selectedOccurrence, 'rn_please_select_occurrence'],
-    ];
-    const missingKey = requiredChecks.find(([missing]) => missing)?.[1];
+      [!underWarranty && !amcAmount.trim(), 'rn_please_enter_service_amount'],
+      [receivedAmountValue > amcAmountValue, 'rn_received_amount_cannot_be_greater_than_ser'],
+    ]);
     if (missingKey) {
       showFailureMsg(t(missingKey));
-      return;
-    }
-    // Already covered by the table above; this keeps the narrowed types for the code below.
-    if (!activationDate || !contractDate || !serviceTime || !selectedOccurrence || !selectedServiceCount) return;
-
-    // Same rules as Java's AMCDialog: amount is required when the product is
-    // out of warranty, and the received amount can't exceed it.
-    // Amount fields are hidden under warranty, so don't send stale values.
-    const amcAmountValue = underWarranty ? 0 : Number(amcAmount) || 0;
-    const receivedAmountValue = showReceivedAmount ? Number(receivedAmount) || 0 : 0;
-    const amountErrorKey = getAmcAmountErrorKey(underWarranty, amcAmount, amcAmountValue, receivedAmountValue);
-    if (amountErrorKey) {
-      showFailureMsg(t(amountErrorKey));
       return;
     }
 
@@ -1090,25 +1084,11 @@ const AMCDashboardScreen = ({
         AMCNotes: note.trim(),
         AMCSetReminderId: selectedReminder ? Number(selectedReminder.id) : 0,
         AMCsId: 0,
-        ActivationDate: formatDateForAddAMC(
-          activationDate.getMonth() + 1,
-          activationDate.getDate(),
-          activationDate.getFullYear(),
-        ),
-        ActivationTime: formatTimeForAddAMC(serviceTime),
-        ContractDate: formatDateForAddAMC(
-          contractDate.getMonth() + 1,
-          contractDate.getDate(),
-          contractDate.getFullYear(),
-        ),
+        ActivationDate: formatAmcDate(activationDate!),
+        ActivationTime: formatTimeForAddAMC(serviceTime!),
+        ContractDate: formatAmcDate(contractDate!),
         CreatedBy: owner,
-        ExpiryDate: expiryDate
-          ? formatDateForAddAMC(
-              expiryDate.getMonth() + 1,
-              expiryDate.getDate(),
-              expiryDate.getFullYear(),
-            )
-          : undefined,
+        ExpiryDate: expiryDate ? formatAmcDate(expiryDate) : undefined,
         ProductDetail: {
           CreatedBy: owner,
           CustomerDetail: {
@@ -1147,8 +1127,8 @@ const AMCDashboardScreen = ({
         },
         ProductId: 0,
         ReceivedAmount: receivedAmountValue,
-        ServiceOccuranceId: Number(selectedOccurrence.id),
-        TotalServices: Number(selectedServiceCount.name),
+        ServiceOccuranceId: Number(selectedOccurrence!.id),
+        TotalServices: Number(selectedServiceCount!.name),
         UpdatedBy: owner,
         UserId: owner,
       }));
@@ -1159,7 +1139,7 @@ const AMCDashboardScreen = ({
       resetAddAMCForm();
       loadAMCList(true);
     } catch (error) {
-      showFailureMsg(getErrorText(error, 'Unable to add AMC.') || 'AMC Error');
+      showFailureMsg(errorMessageOr(error, 'Unable to add AMC.') || 'AMC Error');
     } finally {
       setIsSubmitting(false);
     }

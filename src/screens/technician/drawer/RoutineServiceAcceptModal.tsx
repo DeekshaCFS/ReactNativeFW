@@ -120,6 +120,25 @@ const getSelfTaskSchedule = (now: Date) => {
   };
 };
 
+// Java (getTaskListForSelfTask -> navigateToStartTaskCountDown): find the new task by its
+// name among the technician's Ongoing tasks so the start screen can be opened.
+const findCreatedSelfTask = async (userId: number, searchName: string, newTaskId: unknown, now: Date) => {
+  const list = await getTaskListSearchNew({
+    UserId: userId,
+    searchparam: searchName,
+    TaskStatusID: TASK_STATUS_ID.Ongoing,
+    TaskTypeID: 1,
+    pageIndex: 1,
+    TaskMonth: now.getMonth() + 1,
+    TaskYear: now.getFullYear(),
+    TaskTagId: 0,
+    AllData: true,
+  });
+  // Names can repeat (Java takes the first hit by name); prefer the task we just created.
+  const found = list?.ResultData ?? [];
+  return found.find((t: Task) => t.Id === newTaskId) ?? found[0];
+};
+
 export default function RoutineServiceAcceptModal({ visible, customer, onClose, onCreated, navigation, onOpenTask }: Props) {
   const {t} = useTranslation();
   const [taskName, setTaskName] = useState('');
@@ -237,23 +256,8 @@ export default function RoutineServiceAcceptModal({ visible, customer, onClose, 
 
       showSuccessMsg(res?.Message || 'Task created successfully.');
 
-      // Java (getTaskListForSelfTask -> navigateToStartTaskCountDown): find the new task by its
-      // name among the technician's Ongoing tasks and open the start screen.
       try {
-        const list = await getTaskListSearchNew({
-          UserId: userId,
-          searchparam: res.ResultData?.Name ?? trimmedName,
-          TaskStatusID: TASK_STATUS_ID.Ongoing,
-          TaskTypeID: 1,
-          pageIndex: 1,
-          TaskMonth: now.getMonth() + 1,
-          TaskYear: now.getFullYear(),
-          TaskTagId: 0,
-          AllData: true,
-        });
-        // Names can repeat (Java takes the first hit by name); prefer the task we just created.
-        const found = list?.ResultData ?? [];
-        const created = found.find((t: Task) => t.Id === newTaskId) ?? found[0];
+        const created = await findCreatedSelfTask(userId, res.ResultData?.Name ?? trimmedName, newTaskId, now);
         onCreated();
         if (created && navigation) navigation.navigate('TaskExecution', { task: created });
       } catch {

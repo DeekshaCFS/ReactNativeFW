@@ -523,6 +523,10 @@ const DefaultItemIcon = ({color = THEME_PRIMARY}: {color?: string}) => (
   </View>
 );
 
+// Issued / Used sub-views use the red shell.
+const isRedShell = (selectedItem: unknown, view: ItemInventoryView): boolean =>
+  !!selectedItem && (view === 'issued' || view === 'used');
+
 const ItemInventoryTabHostScreen = ({
   ownerId,
   isFieldWorker = false,
@@ -1470,43 +1474,101 @@ const ItemInventoryTabHostScreen = ({
     </View>
   );
 
+  const renderListBody = () => (
+    <>
+      <TabStrip
+        tabs={tabs.map(tab => ({key: tab.key, label: tab.label.toUpperCase()}))}
+        active={activeTab}
+        onChange={setActiveTab}
+      />
+
+      {renderActiveTab()}
+    </>
+  );
+
+  const renderActiveTab = () => {
+    if (activeTab === 'requested') {
+      return (
+        <FOCScreen
+          ownerId={ownerId}
+          isFieldWorker={isFieldWorker}
+          onOpenDetails={item => setFocDetail(item as unknown as Record<string, unknown>)}
+        />
+      );
+    }
+    return isFieldWorker ? renderPlaceholderTab() : renderItemListTab();
+  };
+
+  // Whichever view is open: FOC request details, an item's issued / used / detail page, or the tabbed list.
+  const renderBody = () => {
+    if (focDetail) {
+      return <FOCDetailsScreen admin={!isFieldWorker} focRequest={focDetail} onClose={() => setFocDetail(null)} />;
+    }
+    if (selectedItem && inventoryView === 'issued') return renderIssuedDetails();
+    if (selectedItem && inventoryView === 'used') return renderUsedDetails();
+    if (selectedItem && inventoryView === 'detail') return renderItemDetail();
+    return renderListBody();
+  };
+
+  const renderReturnModal = () => (
+    <Modal
+      visible={returningRow !== null}
+      transparent
+      animationType="fade"
+      onRequestClose={() => setReturningRow(null)}>
+      <View style={{flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: ms(24)}}>
+        <View style={{backgroundColor: '#FFFFFF', borderRadius: ms(12), padding: ms(16)}}>
+          <Text style={{fontSize: sp(16), fontWeight: '700', marginBottom: ms(10)}}>{t('rn_return_item')}</Text>
+          <Text style={{marginBottom: ms(4)}}>{selectedItem ? getItemName(selectedItem) : ''}</Text>
+          <Text style={{color: '#6B7280', marginBottom: ms(10)}}>
+            {returningRow ? getAssignedFieldWorkerName(returningRow) : ''} {t('rn_issued_2')}{' '}
+            {returningRow ? getAssignedQuantity(returningRow) : 0}
+          </Text>
+          <View style={{flexDirection: 'row', alignItems: 'center', marginBottom: ms(10)}}>
+            <Pressable
+              onPress={() => setReturnQuantity(String(Math.max(0, (Number(returnQuantity) || 0) - 1)))}
+              style={{padding: ms(10)}}>
+              <Text style={{fontSize: sp(20)}}>−</Text>
+            </Pressable>
+            <DecimalInput integer
+              style={{flex: 1, borderWidth: 1, borderColor: '#d5d7db', borderRadius: ms(8), textAlign: 'center', padding: ms(6)}}
+              value={returnQuantity}
+              onChangeText={setReturnQuantity}
+            />
+            <Pressable
+              onPress={() => setReturnQuantity(String((Number(returnQuantity) || 0) + 1))}
+              style={{padding: ms(10)}}>
+              <Text style={{fontSize: sp(20)}}>+</Text>
+            </Pressable>
+          </View>
+          <TextInput
+            style={{borderWidth: 1, borderColor: '#d5d7db', borderRadius: ms(8), padding: ms(8), minHeight: ms(70), textAlignVertical: 'top', marginBottom: ms(12)}}
+            placeholder={t('note')}
+            placeholderTextColor="#9aa0a6"
+            multiline
+            value={returnNotes}
+            onChangeText={setReturnNotes}
+          />
+          <Pressable
+            onPress={submitReturn}
+            disabled={isReturning}
+            style={{backgroundColor: THEME_PRIMARY, borderRadius: ms(24), paddingVertical: ms(12), alignItems: 'center', marginBottom: ms(8)}}>
+            <Text style={{color: '#FFFFFF', fontWeight: '700'}}>{isReturning ? tr('RETURNING...') : tr('RETURN')}</Text>
+          </Pressable>
+          <Pressable onPress={() => setReturningRow(null)} style={{alignItems: 'center', padding: ms(6)}}>
+            <Text style={{color: '#6B7280'}}>{t('cancel')}</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
+  );
+
   return (
     <>
       {deleteDialog}
     <View
-      style={[
-        styles.shell,
-        selectedItem && (inventoryView === 'issued' || inventoryView === 'used')
-          ? styles.shellRed
-          : null,
-      ]}>
-      {focDetail ? (
-        <FOCDetailsScreen admin={!isFieldWorker} focRequest={focDetail} onClose={() => setFocDetail(null)} />
-      ) : selectedItem && inventoryView === 'issued' ? (
-        renderIssuedDetails()
-      ) : selectedItem && inventoryView === 'used' ? (
-        renderUsedDetails()
-      ) : selectedItem && inventoryView === 'detail' ? (
-        renderItemDetail()
-      ) : (
-        <>
-          <TabStrip
-            tabs={tabs.map(tab => ({key: tab.key, label: tab.label.toUpperCase()}))}
-            active={activeTab}
-            onChange={setActiveTab}
-          />
-
-          {activeTab === 'requested'
-            ? <FOCScreen
-                ownerId={ownerId}
-                isFieldWorker={isFieldWorker}
-                onOpenDetails={item => setFocDetail(item as unknown as Record<string, unknown>)}
-              />
-            : isFieldWorker
-              ? renderPlaceholderTab()
-              : renderItemListTab()}
-        </>
-      )}
+      style={[styles.shell, isRedShell(selectedItem, inventoryView) ? styles.shellRed : null]}>
+      {renderBody()}
       <AddItemModal
         visible={isAddingItem}
         ownerId={ownerId}
@@ -1535,56 +1597,7 @@ const ItemInventoryTabHostScreen = ({
         onAssigned={() => loadFirstItemPage(true)}
       />
 
-      <Modal
-        visible={returningRow !== null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setReturningRow(null)}>
-        <View style={{flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: ms(24)}}>
-          <View style={{backgroundColor: '#FFFFFF', borderRadius: ms(12), padding: ms(16)}}>
-            <Text style={{fontSize: sp(16), fontWeight: '700', marginBottom: ms(10)}}>{t('rn_return_item')}</Text>
-            <Text style={{marginBottom: ms(4)}}>{selectedItem ? getItemName(selectedItem) : ''}</Text>
-            <Text style={{color: '#6B7280', marginBottom: ms(10)}}>
-              {returningRow ? getAssignedFieldWorkerName(returningRow) : ''} {t('rn_issued_2')}{' '}
-              {returningRow ? getAssignedQuantity(returningRow) : 0}
-            </Text>
-            <View style={{flexDirection: 'row', alignItems: 'center', marginBottom: ms(10)}}>
-              <Pressable
-                onPress={() => setReturnQuantity(String(Math.max(0, (Number(returnQuantity) || 0) - 1)))}
-                style={{padding: ms(10)}}>
-                <Text style={{fontSize: sp(20)}}>−</Text>
-              </Pressable>
-              <DecimalInput integer
-                style={{flex: 1, borderWidth: 1, borderColor: '#d5d7db', borderRadius: ms(8), textAlign: 'center', padding: ms(6)}}
-                value={returnQuantity}
-                onChangeText={setReturnQuantity}
-              />
-              <Pressable
-                onPress={() => setReturnQuantity(String((Number(returnQuantity) || 0) + 1))}
-                style={{padding: ms(10)}}>
-                <Text style={{fontSize: sp(20)}}>+</Text>
-              </Pressable>
-            </View>
-            <TextInput
-              style={{borderWidth: 1, borderColor: '#d5d7db', borderRadius: ms(8), padding: ms(8), minHeight: ms(70), textAlignVertical: 'top', marginBottom: ms(12)}}
-              placeholder={t('note')}
-              placeholderTextColor="#9aa0a6"
-              multiline
-              value={returnNotes}
-              onChangeText={setReturnNotes}
-            />
-            <Pressable
-              onPress={submitReturn}
-              disabled={isReturning}
-              style={{backgroundColor: THEME_PRIMARY, borderRadius: ms(24), paddingVertical: ms(12), alignItems: 'center', marginBottom: ms(8)}}>
-              <Text style={{color: '#FFFFFF', fontWeight: '700'}}>{isReturning ? tr('RETURNING...') : tr('RETURN')}</Text>
-            </Pressable>
-            <Pressable onPress={() => setReturningRow(null)} style={{alignItems: 'center', padding: ms(6)}}>
-              <Text style={{color: '#6B7280'}}>{t('cancel')}</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
+      {renderReturnModal()}
 
       <UsedItemUpdateModal
         row={usedItemToUpdate}

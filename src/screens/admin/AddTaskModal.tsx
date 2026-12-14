@@ -514,11 +514,16 @@ export type AddTaskInitialValues = {
  */
 export type TaskFormMode = 'add' | 'edit' | 'reassign' | 'reassignCompleted';
 
+// Safe readers for loosely-typed API records: str() takes the first non-null value as text,
+// num() reads a number and treats anything non-numeric as 0.
+const str = (...values: unknown[]): string => String(values.find(v => v !== null && v !== undefined) ?? '');
+const num = (value: unknown): number => Number(value) || 0;
+
 const toDateOnly = (value: string) => value.split('T')[0];
 
 // The API returns the literal "NA" for missing emails. Treat it as empty so it is never shown in the field.
 const normalizeEmail = (value: unknown): string => {
-  const text = String(value ?? '').trim();
+  const text = str(value).trim();
   return text.toUpperCase() === 'NA' ? '' : text;
 };
 
@@ -535,37 +540,37 @@ export const buildTaskFormValues = (
   const items = Array.isArray(task.MultipleItemAssigned) ? task.MultipleItemAssigned : [];
   return {
     mode,
-    sourceTaskId: Number(task.Id) || 0,
-    newTaskId: String(task.NewTaskId ?? ''),
-    title: String(task.Name ?? ''),
-    taskDate: toDateOnly(String(task.TaskDate ?? '')),
+    sourceTaskId: num(task.Id),
+    newTaskId: str(task.NewTaskId),
+    title: str(task.Name),
+    taskDate: toDateOnly(str(task.TaskDate)),
     taskTime: formatTimeHHMMSS(task.TaskTime),
-    address: String(task.FullAddress ?? ''),
-    state: String(task.State ?? ''),
-    city: String(task.CityName ?? ''),
-    pinCode: String(task.PinCode ?? task.Zipcode ?? ''),
-    landmark: String(task.LocationDesc ?? ''),
-    customerId: Number(task.CustomerDetailsid) || 0,
-    customerName: String(task.CustomerName ?? ''),
-    customerNumber: String(task.ContactNo ?? ''),
+    address: str(task.FullAddress),
+    state: str(task.State),
+    city: str(task.CityName),
+    pinCode: str(task.PinCode, task.Zipcode),
+    landmark: str(task.LocationDesc),
+    customerId: num(task.CustomerDetailsid),
+    customerName: str(task.CustomerName),
+    customerNumber: str(task.ContactNo),
     email: normalizeEmail(task.CustomerEmailId),
-    taskTagId: Number(task.Task_TagId) || 0,
-    taskTagName: String(task.Task_TagName ?? ''),
+    taskTagId: num(task.Task_TagId),
+    taskTagName: str(task.Task_TagName),
     assignedFieldworkerId: Number(task.UserId) || undefined,
-    assignedFieldworkerName: String(task.FirstNameLastName ?? task.AssignedTo ?? ''),
-    productBrand: String(task.BrandName ?? ''),
-    modelNumber: String(task.ModelNumber ?? ''),
+    assignedFieldworkerName: str(task.FirstNameLastName, task.AssignedTo),
+    productBrand: str(task.BrandName),
+    modelNumber: str(task.ModelNumber),
     serialNo: getStringField(warranty, ['serialNoName', 'SerialNoName']),
-    wagesPerHour: Number(task.WagesPerHours) || 0,
-    paymentModeId: Number(task.PaymentModeId) || 0,
-    description: String(task.Description ?? ''),
-    locationId: Number(task.LocationId) || 0,
-    latitude: String(task.Latitude ?? ''),
-    longitude: String(task.Longitude ?? ''),
+    wagesPerHour: num(task.WagesPerHours),
+    paymentModeId: num(task.PaymentModeId),
+    description: str(task.Description),
+    locationId: num(task.LocationId),
+    latitude: str(task.Latitude),
+    longitude: str(task.Longitude),
     items: items.map(item => ({
-      itemId: Number(item.ItemId) || 0,
-      itemName: String(item.ItemName ?? ''),
-      quantity: Number(item.ItemQuantity) || 0,
+      itemId: num(item.ItemId),
+      itemName: str(item.ItemName),
+      quantity: num(item.ItemQuantity),
     })),
     warranty: {
       typeId: getNumberField(warranty, ['warrantyTypeId', 'WarrantyTypeId']),
@@ -579,8 +584,8 @@ export const buildTaskFormValues = (
       startDate: toDateOnly(getStringField(warranty, ['startDate', 'StartDate'])),
       endDate: toDateOnly(getStringField(warranty, ['endDate', 'EndDate'])),
     },
-    fsrId: Number(task.FSRId) || 0,
-    fsrName: String(task.FSRName ?? ''),
+    fsrId: num(task.FSRId),
+    fsrName: str(task.FSRName),
   };
 };
 
@@ -643,7 +648,7 @@ export const isFieldworkerRecord = (item: UsersListResultData) => {
   if (roleId !== undefined && roleId !== null && String(roleId).trim() !== '') {
     return Number(roleId) === 2;
   }
-  const roleName = String(record.Role ?? record.UserGroupName ?? '').toLowerCase();
+  const roleName = str(record.Role, record.UserGroupName).toLowerCase();
   if (roleName) {
     return roleName.includes('field') || roleName.includes('technician');
   }
@@ -745,7 +750,318 @@ type TaskItemRow = {
 };
 
 let taskItemRowSequence = 0;
-const createEmptyTaskItemRow = (): TaskItemRow => {
+const devLog = (...args: unknown[]) => {
+  if (__DEV__) {
+    // development aid: the exact request body / failure, to compare with Java when the server rejects it
+    console.log(...args);
+  }
+};
+
+const errorMessageOr = (error: unknown, fallback: string): string =>
+  error instanceof Error ? error.message : fallback;
+
+// ─── Add Task: validation ────────────────────────────────────────────────────
+
+type TaskFieldErrors = Partial<Record<TaskFieldKey, string>>;
+type FailFn = (key: TaskFieldKey, message: string) => void;
+
+type TaskFormValues = {
+  title: string;
+  customerName: string;
+  hasFieldworker: boolean;
+  address: string;
+  landmark: string;
+  date: string;
+  time: string;
+  specialInstructions: string;
+  customerNumber: string;
+  state: string;
+  city: string;
+  pinCode: string;
+  hasTag: boolean;
+  email: string;
+  warrantyStart: string;
+  warrantyEnd: string;
+  warrantyMode: 'in' | 'out';
+  amcAmount: string;
+  isIndiaNumber: boolean;
+};
+
+type TaskConfiguration = {
+  isStateEnable: boolean;
+  isCityEnable: boolean;
+  isPincodeEnable: boolean;
+  isTaskTagEnable: boolean;
+};
+
+const hasLeadingSpace = (text: string) => /^\s/.test(text) || (text.length > 0 && !text.trim());
+
+// The picked date at the picked time; 00:00:00 counts as midnight at the end of that day (24:00).
+const getTaskMoment = (date: string, time: string): Date => {
+  const [h, m, s] = time.split(':').map(part => parseInt(part, 10) || 0);
+  const moment = new Date(`${date}T00:00:00`);
+  moment.setHours(h === 0 && m === 0 && s === 0 ? 24 : h, m, s);
+  return moment;
+};
+
+const isInvalidPhoneNumber = (number: string, isIndia: boolean): boolean =>
+  isIndia ? !/^\d{10,12}$/.test(number) : number.length <= 6;
+
+const validateTaskBasics = (v: TaskFormValues, fail: FailFn) => {
+  if (!v.title) fail('title', 'Please Enter Task Name');
+  else if (hasLeadingSpace(v.title)) fail('title', 'Space is not allowed');
+  if (v.customerName && hasLeadingSpace(v.customerName)) fail('customerName', 'Space is not allowed');
+  if (!v.hasFieldworker) fail('fieldworker', 'Please Select a Fieldworker');
+  if (!v.address) fail('address', 'Please Enter Address');
+  if (!v.landmark) fail('landmark', 'Please Enter Landmark');
+  else if (hasLeadingSpace(v.landmark)) fail('landmark', 'Space is not allowed');
+};
+
+const validateTaskSchedule = (v: TaskFormValues, fail: FailFn) => {
+  if (!v.date) fail('date', 'Please Enter Date');
+  if (!v.time) fail('time', 'Please Enter Time');
+  else if (v.date && !(getTaskMoment(v.date, v.time).getTime() > Date.now())) {
+    fail('time', 'Please Enter Valid Date/Time');
+  }
+};
+
+const validateTaskCustomerAndLocation = (v: TaskFormValues, cfg: TaskConfiguration, fail: FailFn) => {
+  if (v.specialInstructions && hasLeadingSpace(v.specialInstructions)) {
+    fail('specialInstructions', 'Space is not allowed');
+  }
+  if (!v.customerName) fail('customerName', 'Please Enter Customer Name');
+  if (!v.customerNumber) fail('customerNumber', 'Please Enter Customer Number');
+  if (cfg.isStateEnable && !v.state) fail('state', 'Please Enter State');
+  if (cfg.isCityEnable && !v.city) fail('city', 'Please Enter City');
+  if (cfg.isPincodeEnable && !v.pinCode) fail('pinCode', 'Please Enter Pin Code');
+  if (cfg.isTaskTagEnable && !v.hasTag) fail('tag', 'Please Select Valid Tag');
+  if (v.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email.trim())) {
+    fail('email', 'Please enter a valid email ID');
+  }
+};
+
+const validateTaskNumbersAndWarranty = (v: TaskFormValues, fail: FailFn) => {
+  // Warranty end date is the same as the start date or later (YYYY-MM-DD compares correctly).
+  if (v.warrantyStart && v.warrantyEnd && v.warrantyEnd < v.warrantyStart) {
+    fail('warrantyEnd', 'End date cannot be before start date');
+  }
+  if (v.customerNumber && (Number(v.customerNumber) === 0 || isInvalidPhoneNumber(v.customerNumber, v.isIndiaNumber))) {
+    fail('customerNumber', 'Please Enter a Valid Number');
+  }
+  if (v.warrantyMode === 'out') {
+    if (!v.amcAmount) fail('rate', 'Please Enter Rate');
+    else if (Number(v.amcAmount) === 0) fail('rate', 'Please Enter valid Amount');
+  }
+};
+
+// Every failing field with its message, in Java's check order (the first one is shown in the toast).
+const validateTaskForm = (v: TaskFormValues, cfg: TaskConfiguration): TaskFieldErrors => {
+  const errors: TaskFieldErrors = {};
+  const fail: FailFn = (key, message) => {
+    if (!errors[key]) errors[key] = message;
+  };
+  validateTaskBasics(v, fail);
+  validateTaskSchedule(v, fail);
+  validateTaskCustomerAndLocation(v, cfg, fail);
+  validateTaskNumbersAndWarranty(v, fail);
+  return errors;
+};
+
+// ─── Add Task: submit helpers ────────────────────────────────────────────────
+
+type Coordinates = {latitude: string; longitude: string};
+
+// Keeps the given coordinates when both are usable, else tries to geocode the typed address.
+const resolveCoordinates = async (
+  current: Coordinates,
+  addressParts: string[],
+  geocode: (fullAddress: string) => Promise<Coordinates | null>,
+): Promise<Coordinates & {geocoded: boolean}> => {
+  if (Number(current.latitude) && Number(current.longitude)) {
+    return {...current, geocoded: false};
+  }
+  const fullAddress = addressParts.map(part => part.trim()).filter(Boolean).join(', ');
+  const found = await geocode(fullAddress);
+  return found ? {...found, geocoded: true} : {...current, geocoded: false};
+};
+
+const hasUsableCoordinates = ({latitude, longitude}: Coordinates): boolean =>
+  !!latitude && !!longitude && Number(latitude) !== 0 && Number(longitude) !== 0;
+
+// Base64 of the recorded instruction: '' when none was recorded, null when the file cannot be read.
+const readInstructionAudio = async (path: string): Promise<string | null> => {
+  if (!path) return '';
+  try {
+    return await RNFS.readFile(path, 'base64');
+  } catch {
+    return null;
+  }
+};
+
+const buildAssignedItems = (rows: TaskItemRow[]): AddTaskMultipleItemAssigned[] =>
+  rows
+    .filter(row => row.itemId > 0 && Number(row.quantity) > 0)
+    .map(row => ({
+      ItemId: row.itemId,
+      ItemIssuedId: 0,
+      ItemName: row.itemName,
+      ItemQuantity: Number(row.quantity),
+      TempTechSrNo: 0,
+      UsedItemQty: 0,
+    }));
+
+type AddTaskPayloadInput = {
+  amcServiceDetailsId: number;
+  address: string;
+  productBrand: string;
+  city: string;
+  customerNumber: string;
+  currentUserId: number;
+  customerId: number;
+  customerName: string;
+  description: string;
+  fsrId?: number;
+  leadId?: number;
+  landmark: string;
+  locationId: number;
+  longitude: string;
+  latitude: string;
+  modelNumber: string;
+  email: string;
+  serialNo: string;
+  brand: PickerOption | null;
+  model: PickerOption | null;
+  serial: PickerOption | null;
+  warrantyType: PickerOption | null;
+  warrantyStart: string;
+  warrantyEnd: string;
+  items: AddTaskMultipleItemAssigned[];
+  audioBase64: string;
+  title: string;
+  warrantyMode: 'in' | 'out';
+  pinCode: string;
+  serviceId?: number;
+  state: string;
+  date: string;
+  tagId?: number;
+  time: string;
+  fieldworkerId?: number;
+  amcAmount: string;
+};
+
+const buildTaskWarrantyDto = (p: AddTaskPayloadInput) => ({
+  BrandId: p.brand?.id ?? 0,
+  BrandName: p.brand?.label ?? p.productBrand.trim(),
+  ModelId: p.model?.id ?? 0,
+  ModelName: p.model?.label ?? p.modelNumber.trim(),
+  SerialNoId: p.serial?.id ?? 0,
+  SerialNoName: p.serial?.label ?? p.serialNo.trim(),
+  WarrantyTypeId: p.warrantyType?.id ?? 0,
+  WarrantyTypeName: p.warrantyType?.label ?? '',
+  StartDate: p.warrantyStart.trim(),
+  EndDate: p.warrantyEnd.trim(),
+  UserId: p.currentUserId,
+  CreatedBy: p.currentUserId,
+});
+
+const buildAddTaskPayload = (p: AddTaskPayloadInput): AddTaskResultData => ({
+  AMCServiceDetailsId: p.amcServiceDetailsId,
+  Address: p.address.trim(),
+  AudioFilePath: '',
+  Base64AudioString: p.audioBase64,
+  BrandName: p.productBrand.trim(),
+  City: p.city.trim(),
+  ContactNo: p.customerNumber.trim(),
+  CountryDetailsId: 0,
+  // Java: CreatedBy/UpdatedBy are the logged-in user (SharedPrefManager.getUserId()); only
+  // the lookups use the owner id.
+  CreatedBy: p.currentUserId,
+  CustomerDetailsid: p.customerId,
+  CustomerName: p.customerName.trim(),
+  CustomerTagId: 0,
+  Description: p.description.trim(),
+  EnquiryId: 0,
+  FSRId: p.fsrId || 0,
+  Id: 0,
+  IsActive: true,
+  IsModelError: true,
+  IsSuccessful: true,
+  ItemId: 0,
+  ItemQuantity: 0,
+  LeadId: p.leadId ?? 0,
+  LocDescription: p.landmark.trim(),
+  LocIsActive: true,
+  LocName: '',
+  // existing customer -> that customer's location; new customer -> 0 (as Java)
+  LocationId: p.customerId ? p.locationId : 0,
+  Longitude: p.longitude,
+  ModelNumber: p.modelNumber.trim(),
+  Email: p.email.trim(),
+  SerialNo: p.serialNo.trim(),
+  TaskWarrantyDetailsModelDto: buildTaskWarrantyDto(p),
+  MultipleItemAssigned: p.items,
+  Name: p.title.trim(),
+  NewAddedTaskId: 0,
+  OnHoldTaskId: 0,
+  PaymentMode: p.warrantyMode === 'out' ? 'Rate' : 'AMC',
+  PaymentModeId: p.warrantyMode === 'out' ? 2 : 1,
+  PinCode: p.pinCode.trim(),
+  // Java's Add Task dialog never posts the quote id (addTask.setQuotationId is commented out);
+  // the quote's customer and location ids carry the link instead.
+  QuotationId: 0,
+  ServiceId: p.serviceId || 0,
+  State: p.state.trim(),
+  TaskDate: p.date,
+  TaskStatus: 4,
+  TaskTagId: p.tagId || 0,
+  TaskType: 1,
+  Time: p.time,
+  UpdatedBy: p.currentUserId,
+  UserId: p.fieldworkerId || p.currentUserId,
+  WagesPerHour: p.warrantyMode === 'out' ? num(p.amcAmount) : 0,
+  latitude: p.latitude,
+});
+
+// Sends the task to the endpoint for the current form mode and returns the success message to show.
+const saveTaskForMode = async (
+  formMode: string,
+  payload: AddTaskResultData,
+  initialValues: AddTaskInitialValues | null | undefined,
+  messages: {updated: string; reassigned: string; added: string},
+): Promise<string> => {
+  const sourceTaskId = initialValues?.sourceTaskId ?? 0;
+  // Edit / re-assign keep the task's own location record (Java:
+  // setLocationId(mResultData.getLocationId())) and reset it to TaskStatus 4.
+  const existingTaskFields = {
+    Id: sourceTaskId,
+    LocationId: initialValues?.locationId || payload.LocationId,
+    TaskStatus: 4,
+  };
+  if (formMode === 'edit') {
+    ensureSuccess(
+      await updateTask({...payload, ...existingTaskFields} as unknown as Parameters<typeof updateTask>[0]),
+    );
+    return messages.updated;
+  }
+  if (formMode === 'reassign') {
+    ensureSuccess(
+      await reassignTaskNew({
+        ...payload,
+        ...existingTaskFields,
+        NewTaskId: initialValues?.newTaskId ?? '',
+      } as unknown as Parameters<typeof reassignTaskNew>[0]),
+    );
+    return messages.reassigned;
+  }
+  if (formMode === 'reassignCompleted') {
+    ensureSuccess(await addTask({...payload, Id: 0, OnHoldTaskId: sourceTaskId}));
+    return messages.reassigned;
+  }
+  ensureSuccess(await addTask(payload));
+  return messages.added;
+};
+
+const createEmptyTaskItemRow =  (): TaskItemRow => {
   taskItemRowSequence += 1;
   return {
     rowId: `item-row-${taskItemRowSequence}`,
@@ -754,6 +1070,226 @@ const createEmptyTaskItemRow = (): TaskItemRow => {
     availableQuantity: 0,
     quantity: '',
   };
+};
+
+const KEYBOARD_AVOIDING_BEHAVIOR = Platform.OS === 'ios' ? 'padding' : undefined;
+
+// Java titles/buttons: addTaskDialog "Add Task"/Add, updateTaskDialog "Edit Task"/Update,
+// the re-assign dialogs "Re-Assign"/Re-Assign.
+const FORM_CAPTIONS: Record<string, {formTitle: string; submitLabel: string}> = {
+  edit: {formTitle: 'Edit Task', submitLabel: 'UPDATE'},
+  add: {formTitle: 'Add Task', submitLabel: 'ADD'},
+};
+const getFormCaptions = (formMode: string) =>
+  FORM_CAPTIONS[formMode] ?? {formTitle: 'Re-Assign', submitLabel: 'RE-ASSIGN'};
+
+type TaskPickerKind = 'date' | 'time' | 'start' | 'end';
+
+const getPickerMode = (picker: TaskPickerKind | null) => (picker === 'time' ? 'time' : 'date');
+
+// Earliest pickable date: nothing for time, the warranty start for the end date, else now.
+const getPickerMinimumDate = (picker: TaskPickerKind | null, warrantyStartDate: string): Date | undefined => {
+  if (!picker || picker === 'time') return undefined;
+  if (picker === 'end' && warrantyStartDate) return new Date(`${warrantyStartDate}T00:00:00`);
+  return new Date(Date.now() - 1000);
+};
+
+// Translated at call time so a language change is picked up.
+const getProductPickerTitle = (picker: string | null) => {
+  if (picker === 'brand') return tr('Select Brand');
+  if (picker === 'model') return 'Select Model';
+  if (picker === 'serial') return 'Select Serial No';
+  return 'Select Warranty Type';
+};
+
+// In / Out of warranty switch with the rate field (only editable when out of warranty).
+const WarrantyRow = ({warrantyMode, amcAmount, rateErrorStyle, inWarrantyLabel, outOfWarrantyLabel, notApplicableLabel, onModeChange, onAmountChange}: {
+  warrantyMode: 'in' | 'out';
+  amcAmount: string;
+  rateErrorStyle: any;
+  inWarrantyLabel: string;
+  outOfWarrantyLabel: string;
+  notApplicableLabel: string;
+  onModeChange: (mode: 'in' | 'out') => void;
+  onAmountChange: (text: string) => void;
+}) => {
+  const isOut = warrantyMode === 'out';
+  return (
+    <View style={styles.warrantyRow}>
+      <View style={styles.warrantyToggleGroup}>
+        <TouchableOpacity
+          style={[styles.warrantyToggleButton, styles.warrantyToggleButtonLeft, !isOut && styles.warrantyToggleButtonActive]}
+          onPress={() => onModeChange('in')}
+        >
+          <Text style={!isOut ? styles.warrantyToggleTextActive : styles.warrantyToggleText}>{inWarrantyLabel}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.warrantyToggleButton, styles.warrantyToggleButtonRight, isOut && styles.warrantyToggleButtonActive]}
+          onPress={() => onModeChange('out')}
+        >
+          <Text style={isOut ? styles.warrantyToggleTextActive : styles.warrantyToggleText}>{outOfWarrantyLabel}</Text>
+        </TouchableOpacity>
+      </View>
+      <View style={styles.amcDisabledField}>
+        <DecimalInput
+          maxTotalDigits={10}
+          maxIntDigits={10}
+          style={[styles.amcDisabledInput, isOut ? styles.amcEnabledInput : null, rateErrorStyle]}
+          value={isOut ? amcAmount : ''}
+          onChangeText={onAmountChange}
+          editable={isOut}
+          // in warranty the field is disabled and the overlay below explains why; when
+          // it can be filled the 0.000 placeholder shows
+          placeholder={isOut ? undefined : ''}
+        />
+        {/* TextInput's native placeholder just clips long text with no
+            ellipsis -- overlay a Text with ellipsizeMode instead. */}
+        {!isOut ? (
+          <Text style={styles.amcPlaceholderOverlay} numberOfLines={1} ellipsizeMode="tail" pointerEvents="none">
+            {notApplicableLabel}
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  );
+};
+
+// Drop-down under the State / City field: spinner while loading, else the matching options.
+const LookupSuggestionBox = ({show, text, loading, options, onSelect}: {
+  show: boolean;
+  text: string;
+  loading: boolean;
+  options: {id: number; name: string}[];
+  onSelect: (option: any) => void;
+}) => {
+  if (!show || text.trim().length < 2 || (!loading && options.length === 0)) return null;
+  return (
+    <View style={styles.suggestionBox}>
+      {loading ? (
+        <ActivityIndicator color={THEME_PRIMARY} size="small" style={styles.suggestionLoader} />
+      ) : (
+        <ScrollView style={styles.suggestionScroll} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+          {options.map(option => (
+            <TouchableOpacity key={option.id} style={styles.suggestionItem} onPress={() => onSelect(option)}>
+              <Text numberOfLines={1} style={styles.suggestionItemText}>
+                {option.name}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      )}
+    </View>
+  );
+};
+
+// Existing-customer suggestions under the customer-name field (a spinner can sit above the list).
+const CustomerSuggestionBox = ({show, loading, options, onSelect}: {
+  show: boolean;
+  loading: boolean;
+  options: {id: number; name: string; phone?: string}[];
+  onSelect: (option: any) => void;
+}) => {
+  if (!show || options.length === 0) return null;
+  return (
+    <View style={styles.suggestionBox}>
+      {loading ? (
+        <ActivityIndicator color={THEME_PRIMARY} size="small" style={styles.suggestionLoader} />
+      ) : null}
+      <ScrollView style={styles.suggestionScroll} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+        {options.map(option => (
+          <TouchableOpacity key={option.id} style={styles.suggestionItem} onPress={() => onSelect(option)}>
+            <Text style={styles.suggestionItemText}>{option.name}</Text>
+            {option.phone ? <Text style={styles.suggestionItemSubText}>{option.phone}</Text> : null}
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+    </View>
+  );
+};
+
+// Existing-customer suggestions under the phone-number field.
+const NumberSuggestionBox = ({options, onSelect}: {
+  options: {id: number; name: string; phone?: string}[];
+  onSelect: (option: any) => void;
+}) => {
+  if (options.length === 0) return null;
+  return (
+    <View style={styles.suggestionBox}>
+      <ScrollView style={styles.suggestionScroll} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+        {options.map(option => (
+          <TouchableOpacity
+            key={`${option.id}-${option.phone}`}
+            style={styles.suggestionItem}
+            onPress={() => onSelect(option)}
+          >
+            <Text style={styles.suggestionItemText}>{option.phone}</Text>
+            <Text style={styles.suggestionItemSubText}>{option.name}</Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+    </View>
+  );
+};
+
+// Add / Update button content: spinner while submitting, else icon + label.
+const SubmitTaskContent = ({submitting, label}: {submitting: boolean; label: string}) => {
+  if (submitting) return <ActivityIndicator color="#fff" />;
+  return (
+    <>
+      <View style={styles.addButtonIconWrap}>
+        <InvoiceIcon size={ms(30)} color="#FFFFFF" />
+      </View>
+      <Text style={styles.darkAddButtonText}>{label}</Text>
+    </>
+  );
+};
+
+// Dropdown-style button: shows the chosen label, else the placeholder.
+const PickerPill = ({style, disabled, label, placeholder, onPress}: {
+  style?: any;
+  disabled?: boolean;
+  label?: string | null;
+  placeholder: string;
+  onPress: () => void;
+}) => (
+  <TouchableOpacity style={style} disabled={disabled} onPress={onPress}>
+    <Text
+      style={label ? styles.dropdownPillTextValue : styles.dropdownPillTextPlaceholder}
+      numberOfLines={1}
+    >
+      {label || placeholder}
+    </Text>
+    <Ionicons name="chevron-down" style={styles.dropdownChevron} />
+  </TouchableOpacity>
+);
+
+type PrefillValues = NonNullable<AddTaskModalProps['initialValues']>;
+
+// A {id, label} dropdown value, or null when nothing is selected (id 0 / missing).
+const toOption = (id: number | null | undefined, label: string | null | undefined) =>
+  id ? {id, label: label ?? ''} : null;
+
+const getPrefillFieldworker = (initialValues?: PrefillValues | null) => {
+  const id = initialValues?.assignedFieldworkerId;
+  return id ? {id, name: initialValues?.assignedFieldworkerName ?? 'Me'} : null;
+};
+
+const getPrefillTag = (initialValues?: PrefillValues | null) => {
+  const id = num(initialValues?.taskTagId);
+  const name = str(initialValues?.taskTagName);
+  return id || name ? {id, label: name || 'Task'} : null;
+};
+
+// Items carried over from the source task (e.g. re-assign); one empty row when there are none.
+const getPrefillItemRows = (initialValues?: PrefillValues | null): TaskItemRow[] => {
+  const items = (initialValues?.items ?? []).filter(item => item.itemId > 0);
+  if (items.length === 0) return [createEmptyTaskItemRow()];
+  return items.map(item => ({
+    ...createEmptyTaskItemRow(),
+    itemId: item.itemId,
+    itemName: item.itemName,
+    quantity: String(item.quantity),
+  }));
 };
 
 const AddTaskModal: React.FC<AddTaskModalProps> = ({
@@ -767,10 +1303,7 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
   const formMode: TaskFormMode = initialValues?.mode ?? 'add';
   // Java titles/buttons: addTaskDialog "Add Task"/Add, updateTaskDialog
   // "Edit Task"/Update, the re-assign dialogs "Re-Assign"/Re-Assign.
-  const formTitle =
-    formMode === 'edit' ? 'Edit Task' : formMode === 'add' ? 'Add Task' : 'Re-Assign';
-  const submitLabel =
-    formMode === 'edit' ? 'UPDATE' : formMode === 'add' ? 'ADD' : 'RE-ASSIGN';
+  const {formTitle, submitLabel} = getFormCaptions(formMode);
   const [taskTitle, setTaskTitle] = useState('');
   const [taskDate, setTaskDate] = useState(getTodayDateString());
   const [taskTime, setTaskTime] = useState(getTaskStartTimeString());
@@ -932,77 +1465,57 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
     if (!visible) {
       return;
     }
-    setTaskTitle(initialValues?.title ?? '');
+    setTaskTitle(str(initialValues?.title));
     setTaskDate(initialValues?.taskDate || getTodayDateString());
     setTaskTime(formatTimeHHMMSS(initialValues?.taskTime) || getTaskStartTimeString());
-    setSelectedFieldworker(
-      initialValues?.assignedFieldworkerId
-        ? {id: initialValues.assignedFieldworkerId, name: initialValues.assignedFieldworkerName ?? 'Me'}
-        : null,
-    );
-    const tagId = initialValues?.taskTagId ?? 0;
-    const tagName = initialValues?.taskTagName ?? '';
-    setSelectedAddTaskTag(
-      tagId || tagName ? {id: tagId, label: tagName || 'Task'} : null,
-    );
+    setSelectedFieldworker(getPrefillFieldworker(initialValues));
+    setSelectedAddTaskTag(getPrefillTag(initialValues));
     // PaymentModeId 2 = Rate (Out of Warranty), 1 = AMC (In Warranty).
     setWarrantyMode(initialValues?.paymentModeId === 2 ? 'out' : 'in');
     setAmcAmount(initialValues?.wagesPerHour ? String(initialValues.wagesPerHour) : '');
-    setTaskAmcServiceDetailsId(initialValues?.amcServiceDetailsId ?? 0);
-    setTaskAddress(initialValues?.address ?? '');
-    setTaskState(initialValues?.state ?? '');
+    setTaskAmcServiceDetailsId(num(initialValues?.amcServiceDetailsId));
+    setTaskAddress(str(initialValues?.address));
+    setTaskState(str(initialValues?.state));
     setTaskStateId(0);
-    setTaskCity(initialValues?.city ?? '');
+    setTaskCity(str(initialValues?.city));
     setTaskCityId(0);
     setTaskAllCityOptions([]);
     setTaskCitySuggestions([]);
     setShowTaskStateSuggestions(false);
     setShowTaskCitySuggestions(false);
-    setTaskPinCode(initialValues?.pinCode ?? '');
-    setTaskLandmark(initialValues?.landmark ?? '');
-    setTaskProductBrand(initialValues?.productBrand ?? '');
-    setTaskModelNumber(initialValues?.modelNumber ?? '');
+    setTaskPinCode(str(initialValues?.pinCode));
+    setTaskLandmark(str(initialValues?.landmark));
+    setTaskProductBrand(str(initialValues?.productBrand));
+    setTaskModelNumber(str(initialValues?.modelNumber));
     setTaskEmail(normalizeEmail(initialValues?.email));
-    setTaskSerialNo(initialValues?.serialNo ?? '');
+    setTaskSerialNo(str(initialValues?.serialNo));
     const w = initialValues?.warranty;
-    setSelectedBrand(w?.brandId ? {id: w.brandId, label: w.brandName} : null);
-    setSelectedModel(w?.modelId ? {id: w.modelId, label: w.modelName} : null);
-    setSelectedSerial(w?.serialId ? {id: w.serialId, label: w.serialName} : null);
-    setSelectedWarrantyType(w?.typeId ? {id: w.typeId, label: w.typeName} : null);
-    setWarrantyStartDate(w?.startDate ?? '');
-    setWarrantyEndDate(w?.endDate ?? '');
+    setSelectedBrand(toOption(w?.brandId, w?.brandName));
+    setSelectedModel(toOption(w?.modelId, w?.modelName));
+    setSelectedSerial(toOption(w?.serialId, w?.serialName));
+    setSelectedWarrantyType(toOption(w?.typeId, w?.typeName));
+    setWarrantyStartDate(str(w?.startDate));
+    setWarrantyEndDate(str(w?.endDate));
     setProductPicker(null);
-    setTaskLatitude(initialValues?.latitude ?? '');
-    setTaskLongitude(initialValues?.longitude ?? '');
+    setTaskLatitude(str(initialValues?.latitude));
+    setTaskLongitude(str(initialValues?.longitude));
     setActiveTaskFormTab('cust');
-    setTaskCustomerId(initialValues?.customerId ?? 0);
-    setTaskLocationId(initialValues?.locationId ?? 0);
-    setTaskCustomerName(initialValues?.customerName ?? '');
-    setTaskCustomerNumber(initialValues?.customerNumber ?? '');
+    setTaskCustomerId(num(initialValues?.customerId));
+    setTaskLocationId(num(initialValues?.locationId));
+    setTaskCustomerName(str(initialValues?.customerName));
+    setTaskCustomerNumber(str(initialValues?.customerNumber));
     setTaskCustomerSuggestions([]);
     setShowTaskCustomerSuggestions(false);
     setSelectedTaskService(null);
     setTaskServiceTypeSearch('');
     setSelectedQuote(null);
-    setSelectedFsr(
-      initialValues?.fsrId ? {id: initialValues.fsrId, label: initialValues.fsrName || 'FSR'} : null,
-    );
-    setTaskSpecialInstructions(initialValues?.description ?? '');
+    setSelectedFsr(toOption(initialValues?.fsrId, initialValues?.fsrName || 'FSR'));
+    setTaskSpecialInstructions(str(initialValues?.description));
     setInstructionAudioPath('');
     setInstructionRecordSeconds(0);
     setIsRecordingInstruction(false);
     setIsPlayingInstruction(false);
-    const prefillItems = (initialValues?.items ?? []).filter(item => item.itemId > 0);
-    setTaskItemRows(
-      prefillItems.length
-        ? prefillItems.map(item => ({
-            ...createEmptyTaskItemRow(),
-            itemId: item.itemId,
-            itemName: item.itemName,
-            quantity: String(item.quantity),
-          }))
-        : [createEmptyTaskItemRow()],
-    );
+    setTaskItemRows(getPrefillItemRows(initialValues));
     setActiveItemRowId(null);
     setIsItemSearchModalOpen(false);
     setItemSearchQuery('');
@@ -1433,14 +1946,14 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
         if (kind === 'brand') {
           const response = await searchBrands({ownerId, search});
           options = extractArray<{BrandId?: number; BrandName?: string}>(response).map(item => ({
-            id: Number(item.BrandId) || 0,
-            label: String(item.BrandName ?? ''),
+            id: num(item.BrandId),
+            label: str(item.BrandName),
           }));
         } else if (kind === 'model') {
           const response = await searchModels({ownerId, BrandId: selectedBrand?.id ?? 0, search});
           options = extractArray<{ModelId?: number; ModelName?: string}>(response).map(item => ({
-            id: Number(item.ModelId) || 0,
-            label: String(item.ModelName ?? ''),
+            id: num(item.ModelId),
+            label: str(item.ModelName),
           }));
         } else if (kind === 'serial') {
           const response = await searchSerialNumbers({
@@ -1450,14 +1963,14 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
             search,
           });
           options = extractArray<{SerialNoId?: number; SerialNo?: string}>(response).map(item => ({
-            id: Number(item.SerialNoId) || 0,
-            label: String(item.SerialNo ?? ''),
+            id: num(item.SerialNoId),
+            label: str(item.SerialNo),
           }));
         } else {
           const response = await getTaskWarrantyTypeList({ownerid: ownerId});
           options = extractArray<{WarrantyTypeId?: number; WarrantyTypeName?: string}>(response).map(item => ({
-            id: Number(item.WarrantyTypeId) || 0,
-            label: String(item.WarrantyTypeName ?? ''),
+            id: num(item.WarrantyTypeId),
+            label: str(item.WarrantyTypeName),
           }));
         }
         setProductPickerOptions(options.filter(option => option.label));
@@ -1626,14 +2139,14 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
       const data = (response?.ResultData ?? {}) as Record<string, any>;
       const customer = (data.Customer ?? {}) as Record<string, any>;
       const location = (customer.LocationList ?? {}) as Record<string, any>;
-      setTaskCustomerName(String(customer.CustomerName ?? ''));
-      setTaskCustomerNumber(String(customer.MobileNumber ?? ''));
-      setTaskAddress(String(location.Address ?? ''));
-      setTaskLandmark(String(location.Description ?? ''));
-      setTaskState(String(location.State ?? ''));
-      setTaskCity(String(location.City ?? ''));
-      setTaskPinCode(String(location.PinCode ?? ''));
-      const total = Number(data.GrandTotalAmount) || 0;
+      setTaskCustomerName(str(customer.CustomerName));
+      setTaskCustomerNumber(str(customer.MobileNumber));
+      setTaskAddress(str(location.Address));
+      setTaskLandmark(str(location.Description));
+      setTaskState(str(location.State));
+      setTaskCity(str(location.City));
+      setTaskPinCode(str(location.PinCode));
+      const total = num(data.GrandTotalAmount);
       if (total !== 0) {
         setAmcAmount(total.toFixed(3));
         setWarrantyMode('out'); // Java: Rate on, AMC off
@@ -1641,10 +2154,10 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
       // Java: customerDetailsID / locationID from the quote's customer, lat/long from its address
       // (Java reads CountryDetailsId into customerDetailsID, which looks like a slip; the customer's
       // own CustomerDetailsid is what the task needs.)
-      setTaskCustomerId(Number(customer.CustomerDetailsid) || 0);
-      setTaskLocationId(Number(customer.LocationId) || Number(location.Id) || 0);
-      setTaskLatitude(String(location.latitude ?? location.Latitude ?? ''));
-      setTaskLongitude(String(location.Longitude ?? location.longitude ?? ''));
+      setTaskCustomerId(num(customer.CustomerDetailsid));
+      setTaskLocationId(Number(customer.LocationId) || num(location.Id));
+      setTaskLatitude(str(location.latitude, location.Latitude));
+      setTaskLongitude(str(location.Longitude, location.longitude));
     } catch {
       showFailureMsg(t('rn_unable_to_load_the_quote_details'));
     }
@@ -2037,55 +2550,33 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
     }
     // Java buttonSaveTask validation chain (TaskDialogNew), same order and messages. State/City/
     // Pin Code/Tag are only enforced when the owner's task configuration enables them.
-    const {isStateEnable, isCityEnable, isPincodeEnable, isTaskTagEnable} =
-      getCurrentUserProfile().taskConfiguration;
+    const {taskConfiguration} = getCurrentUserProfile();
     const currentUserId = getCurrentUserId() || ownerId;
-    const hasLeadingSpace = (text: string) => /^\s/.test(text) || (text.length > 0 && !text.trim());
-    const customerNumber = taskCustomerNumber.trim();
-    const [timeH, timeM, timeS] = taskTime.split(':').map(part => parseInt(part, 10) || 0);
-    const taskMoment = new Date(`${taskDate}T00:00:00`);
-    taskMoment.setHours(timeH === 0 && timeM === 0 && timeS === 0 ? 24 : timeH, timeM, timeS);
     // Collect every failing field so all of them can be highlighted; the toast names the first.
-    const errors: Partial<Record<TaskFieldKey, string>> = {};
-    const fail = (key: TaskFieldKey, message: string) => {
-      if (!errors[key]) errors[key] = message;
-    };
-    if (!taskTitle) fail('title', 'Please Enter Task Name');
-    else if (hasLeadingSpace(taskTitle)) fail('title', 'Space is not allowed');
-    if (taskCustomerName && hasLeadingSpace(taskCustomerName)) fail('customerName', 'Space is not allowed');
-    if (!selectedFieldworker) fail('fieldworker', 'Please Select a Fieldworker');
-    if (!taskAddress) fail('address', 'Please Enter Address');
-    if (!taskLandmark) fail('landmark', 'Please Enter Landmark');
-    else if (hasLeadingSpace(taskLandmark)) fail('landmark', 'Space is not allowed');
-    if (!taskDate) fail('date', 'Please Enter Date');
-    if (!taskTime) fail('time', 'Please Enter Time');
-    else if (taskDate && !(taskMoment.getTime() > Date.now())) fail('time', 'Please Enter Valid Date/Time');
-    if (taskSpecialInstructions && hasLeadingSpace(taskSpecialInstructions)) {
-      fail('specialInstructions', 'Space is not allowed');
-    }
-    if (!taskCustomerName) fail('customerName', 'Please Enter Customer Name');
-    if (!customerNumber) fail('customerNumber', 'Please Enter Customer Number');
-    if (isStateEnable && !taskState) fail('state', 'Please Enter State');
-    if (isCityEnable && !taskCity) fail('city', 'Please Enter City');
-    if (isPincodeEnable && !taskPinCode) fail('pinCode', 'Please Enter Pin Code');
-    if (isTaskTagEnable && !selectedAddTaskTag) fail('tag', 'Please Select Valid Tag');
-    if (taskEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(taskEmail.trim())) {
-      fail('email', 'Please enter a valid email ID');
-    }
-    // Warranty end date is the same as the start date or later (YYYY-MM-DD compares correctly).
-    if (warrantyStartDate && warrantyEndDate && warrantyEndDate < warrantyStartDate) {
-      fail('warrantyEnd', 'End date cannot be before start date');
-    }
-    if (customerNumber) {
-      if (Number(customerNumber) === 0) fail('customerNumber', 'Please Enter a Valid Number');
-      else if (isIndiaCountryDetailsId() ? !/^\d{10,12}$/.test(customerNumber) : customerNumber.length <= 6) {
-        fail('customerNumber', 'Please Enter a Valid Number');
-      }
-    }
-    if (warrantyMode === 'out') {
-      if (!amcAmount) fail('rate', 'Please Enter Rate');
-      else if (Number(amcAmount) === 0) fail('rate', 'Please Enter valid Amount');
-    }
+    const errors = validateTaskForm(
+      {
+        title: taskTitle,
+        customerName: taskCustomerName,
+        hasFieldworker: !!selectedFieldworker,
+        address: taskAddress,
+        landmark: taskLandmark,
+        date: taskDate,
+        time: taskTime,
+        specialInstructions: taskSpecialInstructions,
+        customerNumber: taskCustomerNumber.trim(),
+        state: taskState,
+        city: taskCity,
+        pinCode: taskPinCode,
+        hasTag: !!selectedAddTaskTag,
+        email: taskEmail,
+        warrantyStart: warrantyStartDate,
+        warrantyEnd: warrantyEndDate,
+        warrantyMode,
+        amcAmount,
+        isIndiaNumber: isIndiaCountryDetailsId(),
+      },
+      taskConfiguration,
+    );
     const errorMessages = Object.values(errors);
     if (errorMessages.length > 0) {
       setFieldErrors(errors);
@@ -2103,178 +2594,370 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
 
     setIsSubmittingTask(true);
 
-    let resolvedLatitude = taskLatitude;
-    let resolvedLongitude = taskLongitude;
-    if (!Number(resolvedLatitude) || !Number(resolvedLongitude)) {
-      const fullAddress = [
-        taskAddress.trim(),
-        taskCity.trim(),
-        taskState.trim(),
-        taskPinCode.trim(),
-      ]
-        .filter(Boolean)
-        .join(', ');
-      const geocoded = await geocodeAddress(fullAddress);
-      if (geocoded) {
-        resolvedLatitude = geocoded.latitude;
-        resolvedLongitude = geocoded.longitude;
-        setTaskLatitude(geocoded.latitude);
-        setTaskLongitude(geocoded.longitude);
-      }
+    const coordinates = await resolveCoordinates(
+      {latitude: taskLatitude, longitude: taskLongitude},
+      [taskAddress, taskCity, taskState, taskPinCode],
+      geocodeAddress,
+    );
+    if (coordinates.geocoded) {
+      setTaskLatitude(coordinates.latitude);
+      setTaskLongitude(coordinates.longitude);
     }
 
     // Java: no resolved lat/long -> "Please enter address correctly".
-    if (!resolvedLatitude || !resolvedLongitude || Number(resolvedLatitude) === 0 || Number(resolvedLongitude) === 0) {
+    if (!hasUsableCoordinates(coordinates)) {
       setIsSubmittingTask(false);
       showFailureMsg(t('please_enter_address_correctly'));
       return;
     }
 
-    const multipleItemAssigned: AddTaskMultipleItemAssigned[] = taskItemRows
-      .filter(row => row.itemId > 0 && Number(row.quantity) > 0)
-      .map(row => ({
-        ItemId: row.itemId,
-        ItemIssuedId: 0,
-        ItemName: row.itemName,
-        ItemQuantity: Number(row.quantity),
-        TempTechSrNo: 0,
-        UsedItemQty: 0,
-      }));
-
     // Java sends the recording inline as base64 (Base64AudioString) with an
     // empty AudioFilePath; a device-local path is meaningless to the server.
-    let instructionAudioBase64 = '';
-    if (instructionAudioPath) {
-      try {
-        instructionAudioBase64 = await RNFS.readFile(instructionAudioPath, 'base64');
-      } catch {
-        setIsSubmittingTask(false);
-        showFailureMsg(t('rn_unable_to_read_the_recorded_instruction'));
-        return;
-      }
+    const instructionAudioBase64 = await readInstructionAudio(instructionAudioPath);
+    if (instructionAudioBase64 === null) {
+      setIsSubmittingTask(false);
+      showFailureMsg(t('rn_unable_to_read_the_recorded_instruction'));
+      return;
     }
 
-    const payload: AddTaskResultData = {
-      AMCServiceDetailsId: taskAmcServiceDetailsId,
-      Address: taskAddress.trim(),
-      AudioFilePath: '',
-      Base64AudioString: instructionAudioBase64,
-      BrandName: taskProductBrand.trim(),
-      City: taskCity.trim(),
-      ContactNo: taskCustomerNumber.trim(),
-      CountryDetailsId: 0,
-      // Java: CreatedBy/UpdatedBy are the logged-in user (SharedPrefManager.getUserId()); only
-      // the lookups use the owner id.
-      CreatedBy: currentUserId,
-      CustomerDetailsid: taskCustomerId,
-      CustomerName: taskCustomerName.trim(),
-      CustomerTagId: 0,
-      Description: taskSpecialInstructions.trim(),
-      EnquiryId: 0,
-      FSRId: selectedFsr?.id || 0,
-      Id: 0,
-      IsActive: true,
-      IsModelError: true,
-      IsSuccessful: true,
-      ItemId: 0,
-      ItemQuantity: 0,
-      LeadId: initialValues?.leadId ?? 0,
-      LocDescription: taskLandmark.trim(),
-      LocIsActive: true,
-      LocName: '',
-      // existing customer -> that customer's location; new customer -> 0 (as Java)
-      LocationId: taskCustomerId ? taskLocationId : 0,
-      Longitude: resolvedLongitude,
-      ModelNumber: taskModelNumber.trim(),
-      Email: taskEmail.trim(),
-      SerialNo: taskSerialNo.trim(),
-      TaskWarrantyDetailsModelDto: {
-        BrandId: selectedBrand?.id ?? 0,
-        BrandName: selectedBrand?.label ?? taskProductBrand.trim(),
-        ModelId: selectedModel?.id ?? 0,
-        ModelName: selectedModel?.label ?? taskModelNumber.trim(),
-        SerialNoId: selectedSerial?.id ?? 0,
-        SerialNoName: selectedSerial?.label ?? taskSerialNo.trim(),
-        WarrantyTypeId: selectedWarrantyType?.id ?? 0,
-        WarrantyTypeName: selectedWarrantyType?.label ?? '',
-        StartDate: warrantyStartDate.trim(),
-        EndDate: warrantyEndDate.trim(),
-        UserId: currentUserId,
-        CreatedBy: currentUserId,
-      },
-      MultipleItemAssigned: multipleItemAssigned,
-      Name: taskTitle.trim(),
-      NewAddedTaskId: 0,
-      OnHoldTaskId: 0,
-      PaymentMode: warrantyMode === 'out' ? 'Rate' : 'AMC',
-      PaymentModeId: warrantyMode === 'out' ? 2 : 1,
-      PinCode: taskPinCode.trim(),
-      // Java's Add Task dialog never posts the quote id (addTask.setQuotationId is commented out);
-      // the quote's customer and location ids carry the link instead.
-      QuotationId: 0,
-      ServiceId: selectedTaskService?.id || 0,
-      State: taskState.trim(),
-      TaskDate: taskDate,
-      TaskStatus: 4,
-      TaskTagId: selectedAddTaskTag?.id || 0,
-      TaskType: 1,
-      Time: taskTime,
-      UpdatedBy: currentUserId,
-      UserId: selectedFieldworker?.id || currentUserId,
-      WagesPerHour: warrantyMode === 'out' ? Number(amcAmount) || 0 : 0,
-      latitude: resolvedLatitude,
-    };
+    const payload = buildAddTaskPayload({
+      amcServiceDetailsId: taskAmcServiceDetailsId,
+      address: taskAddress,
+      productBrand: taskProductBrand,
+      city: taskCity,
+      customerNumber: taskCustomerNumber,
+      currentUserId,
+      customerId: taskCustomerId,
+      customerName: taskCustomerName,
+      description: taskSpecialInstructions,
+      fsrId: selectedFsr?.id,
+      leadId: initialValues?.leadId,
+      landmark: taskLandmark,
+      locationId: taskLocationId,
+      longitude: coordinates.longitude,
+      latitude: coordinates.latitude,
+      modelNumber: taskModelNumber,
+      email: taskEmail,
+      serialNo: taskSerialNo,
+      brand: selectedBrand,
+      model: selectedModel,
+      serial: selectedSerial,
+      warrantyType: selectedWarrantyType,
+      warrantyStart: warrantyStartDate,
+      warrantyEnd: warrantyEndDate,
+      items: buildAssignedItems(taskItemRows),
+      audioBase64: instructionAudioBase64,
+      title: taskTitle,
+      warrantyMode,
+      pinCode: taskPinCode,
+      serviceId: selectedTaskService?.id,
+      state: taskState,
+      date: taskDate,
+      tagId: selectedAddTaskTag?.id,
+      time: taskTime,
+      fieldworkerId: selectedFieldworker?.id,
+      amcAmount,
+    });
 
-    const sourceTaskId = initialValues?.sourceTaskId ?? 0;
-    // Edit / re-assign keep the task's own location record (Java:
-    // setLocationId(mResultData.getLocationId())) and reset it to TaskStatus 4.
-    const existingTaskFields = {
-      Id: sourceTaskId,
-      LocationId: initialValues?.locationId || payload.LocationId,
-      TaskStatus: 4,
-    };
-
-    if (__DEV__) {
-      // development aid: the exact request body, to compare with Java when the server rejects it
-      console.log('[AddTask] payload', JSON.stringify(payload));
-    }
+    devLog('[AddTask] payload', JSON.stringify(payload));
     try {
-      let successMessage = '';
-      if (formMode === 'edit') {
-        ensureSuccess(
-          await updateTask({...payload, ...existingTaskFields} as unknown as Parameters<typeof updateTask>[0]),
-        );
-        successMessage = t('task_updated_successfully');
-      } else if (formMode === 'reassign') {
-        ensureSuccess(
-          await reassignTaskNew({
-            ...payload,
-            ...existingTaskFields,
-            NewTaskId: initialValues?.newTaskId ?? '',
-          } as unknown as Parameters<typeof reassignTaskNew>[0]),
-        );
-        successMessage = t('rn_task_re_assigned_successfully');
-      } else if (formMode === 'reassignCompleted') {
-        ensureSuccess(await addTask({...payload, Id: 0, OnHoldTaskId: sourceTaskId}));
-        successMessage = t('rn_task_re_assigned_successfully');
-      } else {
-        ensureSuccess(await addTask(payload));
-        successMessage = tr('Task Added Successfully');
-      }
+      const successMessage = await saveTaskForMode(formMode, payload, initialValues, {
+        updated: t('task_updated_successfully'),
+        reassigned: t('rn_task_re_assigned_successfully'),
+        added: tr('Task Added Successfully'),
+      });
       onSaved?.();
       onClose();
       notifySuccessAfterClose(successMessage);
     } catch (error) {
-      if (__DEV__) {
-        console.log('[AddTask] failed', (error as any)?.response?.data ?? error);
-      }
-      const message =
-        error instanceof Error
-          ? error.message
-          : 'Unable to save the task right now.';
-      showFailureMsg(message);
+      devLog('[AddTask] failed', (error as any)?.response?.data ?? error);
+      showFailureMsg(errorMessageOr(error, 'Unable to save the task right now.'));
     } finally {
       setIsSubmittingTask(false);
+    }
+  };
+
+  const renderCustomerTab = () => (
+        <>
+          <View
+            style={[styles.customerNameWrap, styles.customerFieldWrap]}
+            onTouchStart={() => {
+              // A deliberate tap opens the name dropdown.
+              setShowTaskCustomerSuggestions(true);
+              setShowTaskNumberSuggestions(false);
+            }}
+          >
+            <TextInput
+              style={[styles.pillInput, styles.pillInputMuted, errBorder('customerName')]}
+              placeholder={t('star_customer_name')}
+              placeholderTextColor={COLORS.lightGray}
+              editable={!initialValues?.leadId}
+              value={taskCustomerName}
+              onChangeText={text => {
+                setTaskCustomerName(text);
+                setShowTaskCustomerSuggestions(true);
+                setShowTaskNumberSuggestions(false);
+                if (!initialValues?.leadId && !initialValues?.customerId) {
+                  setTaskCustomerId(0);
+                  setTaskLocationId(0);
+                }
+              }}
+              onFocus={() => {
+                // Focus alone must not open the dropdown: selecting a customer moves
+                // focus to the next field, which would otherwise reopen this list.
+                setShowTaskNumberSuggestions(false);
+              }}
+            />
+            <CustomerSuggestionBox
+              show={showTaskCustomerSuggestions}
+              loading={isCustomerLoading}
+              options={taskCustomerSuggestions}
+              onSelect={handleTaskCustomerSelect}
+            />
+          </View>
+
+          <View style={[styles.fieldWrap, {zIndex: 25, elevation: 25}]}>
+            <View
+              onTouchStart={() => {
+                // A deliberate tap opens the number dropdown.
+                setShowTaskNumberSuggestions(true);
+                setShowTaskCustomerSuggestions(false);
+                ensureCustomerList();
+              }}
+            >
+              <OutlinedInput
+                style={[styles.pillInput, styles.pillInputMuted, {paddingRight: ms(52)}, errBorder('customerNumber')]}
+                placeholder={t('star_customer_number')}
+                placeholderTextColor={COLORS.lightGray}
+                value={taskCustomerNumber}
+                onChangeText={text => {
+                  setTaskCustomerNumber(text);
+                  setShowTaskNumberSuggestions(true);
+                  setShowTaskCustomerSuggestions(false);
+                  if (!initialValues?.leadId && !initialValues?.customerId) {
+                    setTaskCustomerId(0);
+                    setTaskLocationId(0);
+                  }
+                  // the customer list is fetched lazily; start it as soon as digits are typed
+                  if (text.replace(/\D/g, '').length >= 1) {
+                    ensureCustomerList();
+                  }
+                }}
+                onFocus={() => {
+                  // Focus alone must not open the dropdown (see name field).
+                  setShowTaskCustomerSuggestions(false);
+                  ensureCustomerList();
+                }}
+                keyboardType="number-pad"
+                inputAccessoryViewID={numpadAccessoryId("number-pad")}
+                maxLength={12}
+                editable={!initialValues?.leadId}
+              />
+              <ContactBookButton onPress={openContacts} style={styles.phonebookButton} />
+            </View>
+            <NumberSuggestionBox options={taskNumberSuggestions} onSelect={handleTaskCustomerSelect} />
+          </View>
+
+          <View style={styles.fieldWrap}>
+            <OutlinedInput
+              style={[styles.pillInput, errBorder('email')]}
+              placeholder={t('email_id')}
+              placeholderTextColor={COLORS.lightGray}
+              value={taskEmail}
+              onChangeText={setTaskEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+            />
+          </View>
+        </>
+  );
+
+  const renderServiceTab = () => (
+        <PickerPill
+          style={styles.dropdownPill}
+          label={selectedTaskService?.label}
+          placeholder={tr('Select Service')}
+          onPress={() => {
+            loadServiceTypes();
+            setIsTaskServiceModalOpen(true);
+          }}
+        />
+  );
+
+  const renderQuoteTab = () => (
+        <PickerPill
+          style={styles.dropdownPill}
+          label={selectedQuote?.label}
+          placeholder={tr('Select Quote')}
+          onPress={() => {
+            loadQuoteList();
+            setIsQuoteModalOpen(true);
+          }}
+        />
+  );
+
+  const renderFsrTab = () => (
+        <PickerPill
+          style={styles.dropdownPill}
+          label={selectedFsr?.label}
+          placeholder={tr('Select FSR')}
+          onPress={() => {
+            loadFsrList();
+            setIsFsrModalOpen(true);
+          }}
+        />
+  );
+
+  const renderItemsTab = () => (
+        <View>
+          {taskItemRows.map((row, index) => (
+            <View key={row.rowId} style={styles.itemRowCard}>
+              <View style={styles.itemRowHeader}>
+                <Text style={styles.itemRowTitle}>
+                  {t('item') + ' #'}{index + 1}
+                </Text>
+                <TouchableOpacity
+                  onPress={() => removeItemRow(row.rowId)}
+                >
+                  <Text style={styles.itemRowRemove}>✕</Text>
+                </TouchableOpacity>
+              </View>
+              <View style={styles.itemRowFieldsRow}>
+                <PickerPill
+                  style={[styles.dropdownPill, styles.itemNameDropdown]}
+                  label={row.itemName}
+                  placeholder={'Item Name'}
+                  onPress={() => openItemSearchModal(row.rowId)}
+                />
+                <View style={styles.itemAvailableQtyBox}>
+                  <Text style={styles.itemAvailableQtyText}>
+                    {row.itemId > 0 ? row.availableQuantity : ''}
+                  </Text>
+                </View>
+                <DecimalInput integer
+                  style={[styles.pillInput, styles.itemQuantityInput]}
+                  label={t('item_quantity')}
+                  placeholderTextColor="#9aa0a6"
+                  value={row.quantity}
+                  onChangeText={text =>
+                    updateItemRowQuantity(
+                      row.rowId,
+                      text,
+                    )
+                  }
+                />
+              </View>
+            </View>
+          ))}
+          {taskItemRows.length < MAX_TASK_ITEM_ROWS ? (
+            <TouchableOpacity onPress={addItemRow}>
+              <Text style={styles.addMoreText}>{t('add_more')}</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+  );
+
+  const renderInstructionsTab = () => (
+        <>
+          <View style={styles.instructionRecorderBox}>
+            <Text style={styles.instructionRecorderLabel}>
+              {t('rn_record_your_instructions_limit_up_to_30_se')}
+            </Text>
+            <View style={styles.instructionRecorderButtonsRow}>
+              <TouchableOpacity
+                style={[
+                  styles.instructionRecorderButton,
+                  !instructionAudioPath ||
+                  isRecordingInstruction ||
+                  isPlayingInstruction
+                    ? styles.instructionRecorderButtonDisabled
+                    : null,
+                ]}
+                onPress={playInstructionRecording}
+              >
+                <Text style={styles.instructionRecorderButtonIcon}>
+                  <Ionicons name="play-outline" size={24} />
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.instructionRecorderButton,
+                  styles.instructionRecorderMicButton,
+                  isRecordingInstruction || isPlayingInstruction
+                    ? styles.instructionRecorderButtonDisabled
+                    : null,
+                ]}
+                disabled={isRecordingInstruction || isPlayingInstruction}
+                onPress={startInstructionRecording}
+              >
+                <Text style={styles.instructionRecorderButtonIcon}>
+                  <Ionicons name="mic-outline" size={24} />
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.instructionRecorderButton,
+                  !isRecordingInstruction
+                    ? styles.instructionRecorderButtonDisabled
+                    : null,
+                ]}
+                disabled={!isRecordingInstruction}
+                onPress={stopInstructionRecording}
+              >
+                <Text style={styles.instructionRecorderButtonIcon}>
+                  <Ionicons name="stop-outline" size={24} />
+                </Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.instructionRecorderTimerText}>
+              {instructionTimerLabel}
+            </Text>
+          </View>
+
+          <View style={styles.fieldWrap}>
+            <TextInput
+              style={styles.instructionsInput}
+              placeholder={t('special_instructions')}
+              placeholderTextColor="#9aa0a6"
+              value={taskSpecialInstructions}
+              onChangeText={text =>
+                setTaskSpecialInstructions(text.slice(0, MAX_INSTRUCTION_CHARS))
+              }
+              multiline
+              textAlignVertical="top"
+              maxLength={MAX_INSTRUCTION_CHARS}
+            />
+            <Text style={styles.instructionsCharCount}>
+              {taskSpecialInstructions.length}/{MAX_INSTRUCTION_CHARS}
+            </Text>
+          </View>
+        </>
+  );
+
+  const renderEmptyTab = () => (
+        <View style={styles.tabContentPlaceholder}>
+          <Text style={styles.tabContentPlaceholderText}>
+            {t('rn_no_data_available')}
+          </Text>
+        </View>
+  );
+
+  const renderActiveTab = () => {
+    switch (activeTaskFormTab) {
+      case 'cust':
+        return renderCustomerTab();
+      case 'service':
+        return renderServiceTab();
+      case 'quote':
+        return renderQuoteTab();
+      case 'fsr':
+        return renderFsrTab();
+      case 'items':
+        return renderItemsTab();
+      case 'inst':
+        return renderInstructionsTab();
+      default:
+        return renderEmptyTab();
     }
   };
 
@@ -2297,7 +2980,7 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
 
             <KeyboardAvoidingView
               style={styles.modalFlex}
-              behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+              behavior={KEYBOARD_AVOIDING_BEHAVIOR}
             >
               <ScrollView
                 contentContainerStyle={styles.modalScrollContent}
@@ -2346,144 +3029,47 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
                   </TouchableOpacity>
                 </View>
 
-                <TouchableOpacity
+                <PickerPill
                   style={[styles.dropdownPill, styles.technicianPill, errBorder('fieldworker')]}
                   disabled={initialValues?.lockAssignedFieldworker}
+                  label={selectedFieldworker?.name}
+                  placeholder={tr('Select Fieldworkers*')}
                   onPress={() => {
                     loadFieldworkers();
                     setIsFieldworkerModalOpen(true);
                   }}
-                >
-                  <Text
-                    style={
-                      selectedFieldworker
-                        ? styles.dropdownPillTextValue
-                        : styles.dropdownPillTextPlaceholder
-                    }
-                    numberOfLines={1}
-                  >
-                    {selectedFieldworker
-                      ? selectedFieldworker.name
-                      : tr('Select Fieldworkers*')}
-                  </Text>
-                  <Ionicons name="chevron-down" style={styles.dropdownChevron} />
-                </TouchableOpacity>
+                />
 
-                <TouchableOpacity
+                <PickerPill
                   style={[styles.dropdownPill, styles.tagPill, errBorder('tag')]}
+                  label={selectedAddTaskTag?.label}
+                  placeholder={tr('Select Task Tag')}
                   onPress={() => {
                     loadTaskTags();
                     setIsAddTaskTagModalOpen(true);
                   }}
-                >
-                  <Text
-                    style={
-                      selectedAddTaskTag
-                        ? styles.dropdownPillTextValue
-                        : styles.dropdownPillTextPlaceholder
-                    }
-                    numberOfLines={1}
-                  >
-                    {selectedAddTaskTag
-                      ? selectedAddTaskTag.label
-                      : tr('Select Task Tag')}
-                  </Text>
-                  <Ionicons name="chevron-down" style={styles.dropdownChevron} />
-                </TouchableOpacity>
+                />
 
-                <View style={styles.warrantyRow}>
-                  <View style={styles.warrantyToggleGroup}>
-                    <TouchableOpacity
-                      style={[
-                        styles.warrantyToggleButton,
-                        styles.warrantyToggleButtonLeft,
-                        warrantyMode === 'in' &&
-                          styles.warrantyToggleButtonActive,
-                      ]}
-                      onPress={() => setWarrantyMode('in')}
-                    >
-                      <Text
-                        style={
-                          warrantyMode === 'in'
-                            ? styles.warrantyToggleTextActive
-                            : styles.warrantyToggleText
-                        }
-                      >
-                        {t('rn_in_warranty')}
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[
-                        styles.warrantyToggleButton,
-                        styles.warrantyToggleButtonRight,
-                        warrantyMode === 'out' &&
-                          styles.warrantyToggleButtonActive,
-                      ]}
-                      onPress={() => setWarrantyMode('out')}
-                    >
-                      <Text
-                        style={
-                          warrantyMode === 'out'
-                            ? styles.warrantyToggleTextActive
-                            : styles.warrantyToggleText
-                        }
-                      >
-                        {t('rn_out_of_warranty')}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                  <View style={styles.amcDisabledField}>
-                    <DecimalInput
-                      maxTotalDigits={10}
-                      maxIntDigits={10}
-                      style={[
-                        styles.amcDisabledInput,
-                          warrantyMode === 'out' ? styles.amcEnabledInput : null,
-                        errBorder('rate'),
-                      ]}
-                      value={warrantyMode === 'out' ? amcAmount : ''}
-                      onChangeText={text =>
-                        setAmcAmount(sanitizeDecimalInput(text))
-                      }
-                      editable={warrantyMode === 'out'}
-                      // in warranty the field is disabled and the overlay below explains why; when
-                      // it can be filled the 0.000 placeholder shows
-                      placeholder={warrantyMode === 'out' ? undefined : ''}
-                    />
-                    {/* TextInput's native placeholder just clips long text with no
-                        ellipsis -- overlay a Text with ellipsizeMode instead. */}
-                    {warrantyMode !== 'out' ? (
-                      <Text
-                        style={styles.amcPlaceholderOverlay}
-                        numberOfLines={1}
-                        ellipsizeMode="tail"
-                        pointerEvents="none"
-                      >
-                        {t('not_applicable_in_amc_mode')}
-                      </Text>
-                    ) : null}
-                  </View>
-                </View>
+                <WarrantyRow
+                  warrantyMode={warrantyMode}
+                  amcAmount={amcAmount}
+                  rateErrorStyle={errBorder('rate')}
+                  inWarrantyLabel={t('rn_in_warranty')}
+                  outOfWarrantyLabel={t('rn_out_of_warranty')}
+                  notApplicableLabel={t('not_applicable_in_amc_mode')}
+                  onModeChange={setWarrantyMode}
+                  onAmountChange={text => setAmcAmount(sanitizeDecimalInput(text))}
+                />
 
                 {/* Warranty type + dates sit right under the wages row, before
                     the address block -- same order as dialog_add_task_new.xml
                     (spinWarranty, taskWarrantyStartDate/EndDate). */}
-                <TouchableOpacity
+                <PickerPill
                   style={[styles.dropdownPill, styles.warrantyTypePill]}
+                  label={selectedWarrantyType?.label}
+                  placeholder={'Select'}
                   onPress={() => openProductPicker('warranty')}
-                >
-                  <Text
-                    style={
-                      selectedWarrantyType?.label
-                        ? styles.dropdownPillTextValue
-                        : styles.dropdownPillTextPlaceholder
-                    }
-                    numberOfLines={1}
-                  >
-                    {selectedWarrantyType?.label || 'Select'}
-                  </Text>
-                  <Ionicons name="chevron-down" style={styles.dropdownChevron} />
-                </TouchableOpacity>
+                />
 
                 <View style={[styles.fieldRow, styles.warrantyDatesRow]}>
                   <TouchableOpacity
@@ -2548,40 +3134,13 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
                         preloadTaskStates();
                       }}
                     />
-                    {showTaskStateSuggestions &&
-                    taskState.trim().length >= 2 &&
-                    (isStateLoading || taskStateSuggestions.length > 0) ? (
-                      <View style={styles.suggestionBox}>
-                        {isStateLoading ? (
-                          <ActivityIndicator
-                            color={THEME_PRIMARY}
-                            size="small"
-                            style={styles.suggestionLoader}
-                          />
-                        ) : (
-                          <ScrollView
-                            style={styles.suggestionScroll}
-                            nestedScrollEnabled
-                            keyboardShouldPersistTaps="handled"
-                          >
-                            {taskStateSuggestions.map(option => (
-                              <TouchableOpacity
-                                key={option.id}
-                                style={styles.suggestionItem}
-                                onPress={() => handleTaskStateSelect(option)}
-                              >
-                                <Text
-                                  numberOfLines={1}
-                                  style={styles.suggestionItemText}
-                                >
-                                  {option.name}
-                                </Text>
-                              </TouchableOpacity>
-                            ))}
-                          </ScrollView>
-                        )}
-                      </View>
-                    ) : null}
+                    <LookupSuggestionBox
+                      show={showTaskStateSuggestions}
+                      text={taskState}
+                      loading={isStateLoading}
+                      options={taskStateSuggestions}
+                      onSelect={handleTaskStateSelect}
+                    />
                   </View>
                   <View style={[styles.halfField, styles.cityFieldWrap]}>
                     <OutlinedInput
@@ -2603,40 +3162,13 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
                         preloadTaskCities();
                       }}
                     />
-                    {showTaskCitySuggestions &&
-                    taskCity.trim().length >= 2 &&
-                    (isTaskCityLoading || taskCitySuggestions.length > 0) ? (
-                      <View style={styles.suggestionBox}>
-                        {isTaskCityLoading ? (
-                          <ActivityIndicator
-                            color={THEME_PRIMARY}
-                            size="small"
-                            style={styles.suggestionLoader}
-                          />
-                        ) : (
-                          <ScrollView
-                            style={styles.suggestionScroll}
-                            nestedScrollEnabled
-                            keyboardShouldPersistTaps="handled"
-                          >
-                            {taskCitySuggestions.map(option => (
-                              <TouchableOpacity
-                                key={option.id}
-                                style={styles.suggestionItem}
-                                onPress={() => handleTaskCitySelect(option)}
-                              >
-                                <Text
-                                  numberOfLines={1}
-                                  style={styles.suggestionItemText}
-                                >
-                                  {option.name}
-                                </Text>
-                              </TouchableOpacity>
-                            ))}
-                          </ScrollView>
-                        )}
-                      </View>
-                    ) : null}
+                    <LookupSuggestionBox
+                      show={showTaskCitySuggestions}
+                      text={taskCity}
+                      loading={isTaskCityLoading}
+                      options={taskCitySuggestions}
+                      onSelect={handleTaskCitySelect}
+                    />
                   </View>
                 </View>
 
@@ -2671,61 +3203,31 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
 
                 <View style={styles.productRow}>
                   <View style={styles.pillFieldHalf}>
-                    <TouchableOpacity
+                    <PickerPill
                       style={[styles.dropdownPill, styles.productPill]}
+                      label={taskProductBrand}
+                      placeholder={'Brand Name'}
                       onPress={() => openProductPicker('brand')}
-                    >
-                      <Text
-                        style={
-                          taskProductBrand
-                            ? styles.dropdownPillTextValue
-                            : styles.dropdownPillTextPlaceholder
-                        }
-                        numberOfLines={1}
-                      >
-                        {taskProductBrand || 'Brand Name'}
-                      </Text>
-                      <Ionicons name="chevron-down" style={styles.dropdownChevron} />
-                    </TouchableOpacity>
+                    />
                   </View>
                   <View style={styles.pillFieldHalf}>
-                    <TouchableOpacity
+                    <PickerPill
                       style={[styles.dropdownPill, styles.productPill]}
+                      label={taskModelNumber}
+                      placeholder={'Model No'}
                       onPress={() => openProductPicker('model')}
-                    >
-                      <Text
-                        style={
-                          taskModelNumber
-                            ? styles.dropdownPillTextValue
-                            : styles.dropdownPillTextPlaceholder
-                        }
-                        numberOfLines={1}
-                      >
-                        {taskModelNumber || 'Model No'}
-                      </Text>
-                      <Ionicons name="chevron-down" style={styles.dropdownChevron} />
-                    </TouchableOpacity>
+                    />
                   </View>
                 </View>
 
                 <View style={[styles.productRow, styles.productSerialRow]}>
                   <View style={styles.pillFieldHalf}>
-                    <TouchableOpacity
+                    <PickerPill
                       style={[styles.dropdownPill, styles.productPill]}
+                      label={taskSerialNo}
+                      placeholder={'Serial No'}
                       onPress={() => openProductPicker('serial')}
-                    >
-                      <Text
-                        style={
-                          taskSerialNo
-                            ? styles.dropdownPillTextValue
-                            : styles.dropdownPillTextPlaceholder
-                        }
-                        numberOfLines={1}
-                      >
-                        {taskSerialNo || 'Serial No'}
-                      </Text>
-                      <Ionicons name="chevron-down" style={styles.dropdownChevron} />
-                    </TouchableOpacity>
+                    />
                   </View>
                   <View style={styles.pillFieldHalf} />
                 </View>
@@ -2756,363 +3258,14 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
                   ))}
                 </View>
 
-                {activeTaskFormTab === 'cust' ? (
-                  <>
-                    <View
-                      style={[styles.customerNameWrap, styles.customerFieldWrap]}
-                      onTouchStart={() => {
-                        // A deliberate tap opens the name dropdown.
-                        setShowTaskCustomerSuggestions(true);
-                        setShowTaskNumberSuggestions(false);
-                      }}
-                    >
-                      <TextInput
-                        style={[styles.pillInput, styles.pillInputMuted, errBorder('customerName')]}
-                        placeholder={t('star_customer_name')}
-                        placeholderTextColor={COLORS.lightGray}
-                        editable={!initialValues?.leadId}
-                        value={taskCustomerName}
-                        onChangeText={text => {
-                          setTaskCustomerName(text);
-                          setShowTaskCustomerSuggestions(true);
-                          setShowTaskNumberSuggestions(false);
-                          if (!initialValues?.leadId && !initialValues?.customerId) {
-                            setTaskCustomerId(0);
-                            setTaskLocationId(0);
-                          }
-                        }}
-                        onFocus={() => {
-                          // Focus alone must not open the dropdown: selecting a customer moves
-                          // focus to the next field, which would otherwise reopen this list.
-                          setShowTaskNumberSuggestions(false);
-                        }}
-                      />
-                      {showTaskCustomerSuggestions &&
-                      taskCustomerSuggestions.length > 0 ? (
-                        <View style={styles.suggestionBox}>
-                          {isCustomerLoading ? (
-                            <ActivityIndicator
-                              color={THEME_PRIMARY}
-                              size="small"
-                              style={styles.suggestionLoader}
-                            />
-                          ) : null}
-                          <ScrollView
-                            style={styles.suggestionScroll}
-                            nestedScrollEnabled
-                            keyboardShouldPersistTaps="handled"
-                          >
-                            {taskCustomerSuggestions.map(option => (
-                              <TouchableOpacity
-                                key={option.id}
-                                style={styles.suggestionItem}
-                                onPress={() => handleTaskCustomerSelect(option)}
-                              >
-                                <Text style={styles.suggestionItemText}>
-                                  {option.name}
-                                </Text>
-                                {option.phone ? (
-                                  <Text style={styles.suggestionItemSubText}>
-                                    {option.phone}
-                                  </Text>
-                                ) : null}
-                              </TouchableOpacity>
-                            ))}
-                          </ScrollView>
-                        </View>
-                      ) : null}
-                    </View>
-
-                    <View style={[styles.fieldWrap, {zIndex: 25, elevation: 25}]}>
-                      <View
-                        onTouchStart={() => {
-                          // A deliberate tap opens the number dropdown.
-                          setShowTaskNumberSuggestions(true);
-                          setShowTaskCustomerSuggestions(false);
-                          ensureCustomerList();
-                        }}
-                      >
-                        <OutlinedInput
-                          style={[styles.pillInput, styles.pillInputMuted, {paddingRight: ms(52)}, errBorder('customerNumber')]}
-                          placeholder={t('star_customer_number')}
-                          placeholderTextColor={COLORS.lightGray}
-                          value={taskCustomerNumber}
-                          onChangeText={text => {
-                            setTaskCustomerNumber(text);
-                            setShowTaskNumberSuggestions(true);
-                            setShowTaskCustomerSuggestions(false);
-                            if (!initialValues?.leadId && !initialValues?.customerId) {
-                              setTaskCustomerId(0);
-                              setTaskLocationId(0);
-                            }
-                            // the customer list is fetched lazily; start it as soon as digits are typed
-                            if (text.replace(/\D/g, '').length >= 1) {
-                              ensureCustomerList();
-                            }
-                          }}
-                          onFocus={() => {
-                            // Focus alone must not open the dropdown (see name field).
-                            setShowTaskCustomerSuggestions(false);
-                            ensureCustomerList();
-                          }}
-                          keyboardType="number-pad"
-                          inputAccessoryViewID={numpadAccessoryId("number-pad")}
-                          maxLength={12}
-                          editable={!initialValues?.leadId}
-                        />
-                        <ContactBookButton onPress={openContacts} style={styles.phonebookButton} />
-                      </View>
-                      {taskNumberSuggestions.length > 0 ? (
-                        <View style={styles.suggestionBox}>
-                          <ScrollView
-                            style={styles.suggestionScroll}
-                            nestedScrollEnabled
-                            keyboardShouldPersistTaps="handled"
-                          >
-                            {taskNumberSuggestions.map(option => (
-                              <TouchableOpacity
-                                key={`${option.id}-${option.phone}`}
-                                style={styles.suggestionItem}
-                                onPress={() => handleTaskCustomerSelect(option)}
-                              >
-                                <Text style={styles.suggestionItemText}>{option.phone}</Text>
-                                <Text style={styles.suggestionItemSubText}>{option.name}</Text>
-                              </TouchableOpacity>
-                            ))}
-                          </ScrollView>
-                        </View>
-                      ) : null}
-                    </View>
-
-                    <View style={styles.fieldWrap}>
-                      <OutlinedInput
-                        style={[styles.pillInput, errBorder('email')]}
-                        placeholder={t('email_id')}
-                        placeholderTextColor={COLORS.lightGray}
-                        value={taskEmail}
-                        onChangeText={setTaskEmail}
-                        keyboardType="email-address"
-                        autoCapitalize="none"
-                      />
-                    </View>
-                  </>
-                ) : activeTaskFormTab === 'service' ? (
-                  <TouchableOpacity
-                    style={styles.dropdownPill}
-                    onPress={() => {
-                      loadServiceTypes();
-                      setIsTaskServiceModalOpen(true);
-                    }}
-                  >
-                    <Text
-                      style={
-                        selectedTaskService
-                          ? styles.dropdownPillTextValue
-                          : styles.dropdownPillTextPlaceholder
-                      }
-                      numberOfLines={1}
-                    >
-                      {selectedTaskService
-                        ? selectedTaskService.label
-                        : tr('Select Service')}
-                    </Text>
-                    <Ionicons name="chevron-down" style={styles.dropdownChevron} />
-                  </TouchableOpacity>
-                ) : activeTaskFormTab === 'quote' ? (
-                  <TouchableOpacity
-                    style={styles.dropdownPill}
-                    onPress={() => {
-                      loadQuoteList();
-                      setIsQuoteModalOpen(true);
-                    }}
-                  >
-                    <Text
-                      style={
-                        selectedQuote
-                          ? styles.dropdownPillTextValue
-                          : styles.dropdownPillTextPlaceholder
-                      }
-                      numberOfLines={1}
-                    >
-                      {selectedQuote ? selectedQuote.label : tr('Select Quote')}
-                    </Text>
-                    <Ionicons name="chevron-down" style={styles.dropdownChevron} />
-                  </TouchableOpacity>
-                ) : activeTaskFormTab === 'fsr' ? (
-                  <TouchableOpacity
-                    style={styles.dropdownPill}
-                    onPress={() => {
-                      loadFsrList();
-                      setIsFsrModalOpen(true);
-                    }}
-                  >
-                    <Text
-                      style={
-                        selectedFsr
-                          ? styles.dropdownPillTextValue
-                          : styles.dropdownPillTextPlaceholder
-                      }
-                      numberOfLines={1}
-                    >
-                      {selectedFsr ? selectedFsr.label : tr('Select FSR')}
-                    </Text>
-                    <Ionicons name="chevron-down" style={styles.dropdownChevron} />
-                  </TouchableOpacity>
-                ) : activeTaskFormTab === 'items' ? (
-                  <View>
-                    {taskItemRows.map((row, index) => (
-                      <View key={row.rowId} style={styles.itemRowCard}>
-                        <View style={styles.itemRowHeader}>
-                          <Text style={styles.itemRowTitle}>
-                            {t('item') + ' #'}{index + 1}
-                          </Text>
-                          <TouchableOpacity
-                            onPress={() => removeItemRow(row.rowId)}
-                          >
-                            <Text style={styles.itemRowRemove}>✕</Text>
-                          </TouchableOpacity>
-                        </View>
-                        <View style={styles.itemRowFieldsRow}>
-                          <TouchableOpacity
-                            style={[styles.dropdownPill, styles.itemNameDropdown]}
-                            onPress={() => openItemSearchModal(row.rowId)}
-                          >
-                            <Text
-                              style={
-                                row.itemName
-                                  ? styles.dropdownPillTextValue
-                                  : styles.dropdownPillTextPlaceholder
-                              }
-                              numberOfLines={1}
-                            >
-                              {row.itemName || 'Item Name'}
-                            </Text>
-                            <Ionicons name="chevron-down" style={styles.dropdownChevron} />
-                          </TouchableOpacity>
-                          <View style={styles.itemAvailableQtyBox}>
-                            <Text style={styles.itemAvailableQtyText}>
-                              {row.itemId > 0 ? row.availableQuantity : ''}
-                            </Text>
-                          </View>
-                          <DecimalInput integer
-                            style={[styles.pillInput, styles.itemQuantityInput]}
-                            label={t('item_quantity')}
-                            placeholderTextColor="#9aa0a6"
-                            value={row.quantity}
-                            onChangeText={text =>
-                              updateItemRowQuantity(
-                                row.rowId,
-                                text,
-                              )
-                            }
-                          />
-                        </View>
-                      </View>
-                    ))}
-                    {taskItemRows.length < MAX_TASK_ITEM_ROWS ? (
-                      <TouchableOpacity onPress={addItemRow}>
-                        <Text style={styles.addMoreText}>{t('add_more')}</Text>
-                      </TouchableOpacity>
-                    ) : null}
-                  </View>
-                ) : activeTaskFormTab === 'inst' ? (
-                  <>
-                    <View style={styles.instructionRecorderBox}>
-                      <Text style={styles.instructionRecorderLabel}>
-                        {t('rn_record_your_instructions_limit_up_to_30_se')}
-                      </Text>
-                      <View style={styles.instructionRecorderButtonsRow}>
-                        <TouchableOpacity
-                          style={[
-                            styles.instructionRecorderButton,
-                            !instructionAudioPath ||
-                            isRecordingInstruction ||
-                            isPlayingInstruction
-                              ? styles.instructionRecorderButtonDisabled
-                              : null,
-                          ]}
-                          onPress={playInstructionRecording}
-                        >
-                          <Text style={styles.instructionRecorderButtonIcon}>
-                            <Ionicons name="play-outline" size={24} />
-                          </Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={[
-                            styles.instructionRecorderButton,
-                            styles.instructionRecorderMicButton,
-                            isRecordingInstruction || isPlayingInstruction
-                              ? styles.instructionRecorderButtonDisabled
-                              : null,
-                          ]}
-                          disabled={isRecordingInstruction || isPlayingInstruction}
-                          onPress={startInstructionRecording}
-                        >
-                          <Text style={styles.instructionRecorderButtonIcon}>
-                            <Ionicons name="mic-outline" size={24} />
-                          </Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={[
-                            styles.instructionRecorderButton,
-                            !isRecordingInstruction
-                              ? styles.instructionRecorderButtonDisabled
-                              : null,
-                          ]}
-                          disabled={!isRecordingInstruction}
-                          onPress={stopInstructionRecording}
-                        >
-                          <Text style={styles.instructionRecorderButtonIcon}>
-                            <Ionicons name="stop-outline" size={24} />
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-                      <Text style={styles.instructionRecorderTimerText}>
-                        {instructionTimerLabel}
-                      </Text>
-                    </View>
-
-                    <View style={styles.fieldWrap}>
-                      <TextInput
-                        style={styles.instructionsInput}
-                        placeholder={t('special_instructions')}
-                        placeholderTextColor="#9aa0a6"
-                        value={taskSpecialInstructions}
-                        onChangeText={text =>
-                          setTaskSpecialInstructions(text.slice(0, MAX_INSTRUCTION_CHARS))
-                        }
-                        multiline
-                        textAlignVertical="top"
-                        maxLength={MAX_INSTRUCTION_CHARS}
-                      />
-                      <Text style={styles.instructionsCharCount}>
-                        {taskSpecialInstructions.length}/{MAX_INSTRUCTION_CHARS}
-                      </Text>
-                    </View>
-                  </>
-                ) : (
-                  <View style={styles.tabContentPlaceholder}>
-                    <Text style={styles.tabContentPlaceholderText}>
-                      {t('rn_no_data_available')}
-                    </Text>
-                  </View>
-                )}
+                {renderActiveTab()}
 
                 <TouchableOpacity
                   style={styles.darkAddButton}
                   onPress={handleAddTaskSubmit}
                   disabled={isSubmittingTask}
                 >
-                  {isSubmittingTask ? (
-                    <ActivityIndicator color="#fff" />
-                  ) : (
-                    <>
-                      <View style={styles.addButtonIconWrap}>
-                        <InvoiceIcon size={ms(30)} color="#FFFFFF" />
-                      </View>
-                      <Text style={styles.darkAddButtonText}>{submitLabel}</Text>
-                    </>
-                  )}
+                  <SubmitTaskContent submitting={isSubmittingTask} label={submitLabel} />
                 </TouchableOpacity>
 
                 <TouchableOpacity onPress={onClose} disabled={isSubmittingTask}>
@@ -3139,15 +3292,9 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
       {/* Date / time picker: shared app picker (calendar for dates, wheel for time). */}
       <AppDateTimePicker
         visible={taskPicker !== null}
-        mode={taskPicker === 'time' ? 'time' : 'date'}
+        mode={getPickerMode(taskPicker)}
         value={taskPickerValue}
-        minimumDate={
-          taskPicker === 'time' || !taskPicker
-            ? undefined
-            : taskPicker === 'end' && warrantyStartDate
-              ? new Date(`${warrantyStartDate}T00:00:00`)
-              : new Date(Date.now() - 1000)
-        }
+        minimumDate={getPickerMinimumDate(taskPicker, warrantyStartDate)}
         onConfirm={picked => {
           if (taskPicker) applyTaskPicker(taskPicker, picked);
           setTaskPicker(null);
@@ -3175,15 +3322,7 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
 
       <SearchPickerModal
         visible={productPicker !== null}
-        title={
-          productPicker === 'brand'
-            ? tr('Select Brand')
-            : productPicker === 'model'
-            ? 'Select Model'
-            : productPicker === 'serial'
-            ? 'Select Serial No'
-            : 'Select Warranty Type'
-        }
+        title={getProductPickerTitle(productPicker)}
         options={productPickerOptions}
         loading={isProductPickerLoading}
         emptyText="No results found."

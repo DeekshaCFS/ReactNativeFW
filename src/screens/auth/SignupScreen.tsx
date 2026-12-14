@@ -60,17 +60,6 @@ GoogleSignin.configure({
 
 const CENTER_CONTENT = { justifyContent: 'center' as const };
 
-// Google sign-ups use the Google email; otherwise the email or mobile the user typed in.
-const pickSignupContact = (
-  googleEmail: string | undefined,
-  useEmail: boolean,
-  email: string,
-  mobile: string,
-): string => {
-  if (typeof googleEmail === 'string') return googleEmail;
-  return useEmail ? email.trim() : mobile;
-};
-
 export default function SignupScreen() {
   const {t} = useTranslation();
   const navigation = useNavigation<NativeStackNavigationProp<AuthStackParamList>>();
@@ -176,48 +165,59 @@ export default function SignupScreen() {
     return { OTP: result.OTP, TouchlessSignupId: result.TouchlessSignupId ?? 0 };
   };
 
-  // Shows the validation message for typed input; returns false when the form cannot submit.
-  const passesValidation = (): boolean => {
-    const problem = validate();
-    setError(problem ?? '');
-    return !problem;
+  // Mobile / typed e-mail / Google e-mail — whichever identifies this sign-up.
+  const resolveContact = (googleEmail?: string) => {
+    if (typeof googleEmail === 'string') return googleEmail;
+    return useEmail ? email.trim() : mobile;
+  };
+
+  // Moves on once the OTP request succeeded: Google / biometric sign-ups skip the OTP screen.
+  const continueAfterOtpRequest = (
+    result: { OTP: number; TouchlessSignupId: number },
+    contact: string,
+    country: NonNullable<typeof selectedCountry>,
+    skipOtp: boolean,
+    googleName?: string,
+  ) => {
+    if (skipOtp) {
+      // Java navigateToWelcome(): Google / biometric sign-ups skip OTP verification.
+      navigation.navigate('CompanyDetails', {
+        emailOrContactNo: contact,
+        touchlessSignupId: result.TouchlessSignupId,
+        countryDetailsId: country.CountryDetailsId ?? 0,
+        displayName: googleName,
+      });
+      return;
+    }
+    navigation.navigate('Otp', {
+      mobile: contact,
+      countryCode: country.CountryCode ?? '',
+      countryDetailsId: country.CountryDetailsId,
+      touchlessSignupId: result.TouchlessSignupId,
+      serverOtp: result.OTP,
+      token: '', userId: 0, role: '',
+      flow: 'signup',
+    });
   };
 
   const signup = async (googleEmail?: string, googleName?: string, skipOtp = false) => {
     if (loading) return; // guard against double-fire from keyboard submit + button tap
     const fromGoogle = typeof googleEmail === 'string';
-    if (!fromGoogle && !passesValidation()) return;
+    if (!fromGoogle) {
+      const problem = validate();
+      setError(problem ?? '');
+      if (problem) return;
+    }
     if (!selectedCountry) {
       showFailureMsg(t('rn_please_select_your_country'));
       return;
     }
-    const sendEmail = fromGoogle || useEmail;
-    const contact = pickSignupContact(googleEmail, useEmail, email, mobile);
+    const contact = resolveContact(googleEmail);
     try {
       setLoading(true);
-      const result = await requestSignupOtp(contact, sendEmail, selectedCountry.CountryDetailsId ?? 0);
+      const result = await requestSignupOtp(contact, fromGoogle || useEmail, selectedCountry.CountryDetailsId ?? 0);
       if (!result) return;
-
-      if (fromGoogle || skipOtp) {
-        // Java navigateToWelcome(): Google / biometric sign-ups skip OTP verification.
-        navigation.navigate('CompanyDetails', {
-          emailOrContactNo: contact,
-          touchlessSignupId: result.TouchlessSignupId,
-          countryDetailsId: selectedCountry.CountryDetailsId ?? 0,
-          displayName: googleName,
-        });
-        return;
-      }
-
-      navigation.navigate('Otp', {
-        mobile: contact,
-        countryCode: selectedCountry.CountryCode ?? '',
-        countryDetailsId: selectedCountry.CountryDetailsId,
-        touchlessSignupId: result.TouchlessSignupId,
-        serverOtp: result.OTP,
-        token: '', userId: 0, role: '',
-        flow: 'signup',
-      });
+      continueAfterOtpRequest(result, contact, selectedCountry, fromGoogle || skipOtp, googleName);
     } catch (err: any) {
       showFailureMsg(err?.message || 'Something went wrong');
     } finally {

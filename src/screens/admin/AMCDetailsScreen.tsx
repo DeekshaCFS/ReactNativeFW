@@ -555,6 +555,335 @@ const DetailRow = ({label, value, first}: {label: string; value?: string | numbe
   </View>
 );
 
+const getNestedValue = (obj: Record<string, unknown>, path: string): unknown => {
+  return path.split('.').reduce((current: any, part) => current?.[part], obj);
+};
+
+const getFirstValue = (obj: Record<string, unknown>, paths: string[]): unknown => {
+  for (const path of paths) {
+    const value = getNestedValue(obj, path);
+    if (value !== null && value !== undefined && String(value).trim() !== '') {
+      return value;
+    }
+  }
+  return undefined;
+};
+
+const formatDate = (rawDate: unknown): string => {
+  if (!rawDate) return 'NA';
+  const dateStr = String(rawDate);
+  try {
+    const date = new Date(dateStr);
+    if (Number.isNaN(date.getTime())) return dateStr;
+    // en-GB gives DD/MM/YYYY; the rest of the app (EmployeeManagementScreen,
+    // profile screens, etc.) normalizes this to DD-MM-YYYY, so match that.
+    return date.toLocaleDateString('en-GB').replace(/\//g, '-');
+  } catch {
+    return dateStr;
+  }
+};
+
+const toDateInputValue = (rawDate: unknown): string => {
+  if (!rawDate) return '';
+  const dateText = String(rawDate);
+  if (/^\d{4}-\d{2}-\d{2}/.test(dateText)) {
+    return dateText.slice(0, 10);
+  }
+
+  const date = new Date(dateText);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+const toApiDateValue = (dateText: string, fallback: unknown): string => {
+  const trimmedDate = dateText.trim();
+  const normalizedDate = trimmedDate
+    ? toDateInputValue(trimmedDate) || trimmedDate.slice(0, 10)
+    : toDateInputValue(fallback);
+  if (!normalizedDate) {
+    return new Date().toISOString();
+  }
+
+  return `${normalizedDate}T00:00:00`;
+};
+
+const toNumberValue = (value: unknown, fallback = 0): number => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+};
+
+const toRecord = (value: unknown): Record<string, unknown> => {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+};
+
+const toEditableText = (value: string): string => {
+  const trimmed = value.trim();
+  return trimmed.toUpperCase() === 'NA' ? '' : trimmed;
+};
+
+const getNumberFromPaths = (
+  obj: Record<string, unknown>,
+  paths: string[],
+  fallback = 0,
+): number => toNumberValue(getFirstValue(obj, paths), fallback);
+
+const readText = (obj: Record<string, unknown>, path: string): string =>
+  String(getFirstValue(obj, [path]) ?? '');
+
+const readNumber = (obj: Record<string, unknown>, path: string): number =>
+  toNumberValue(getFirstValue(obj, [path]));
+
+const errorMessageOr = (error: unknown, fallback: string): string =>
+  error instanceof Error ? error.message : fallback;
+
+
+// RenewAMC request body, copied from the AMC being renewed plus the new dates.
+const buildRenewPayload = (
+  sourceData: Record<string, unknown>,
+  opts: { ownerId: number; amcsId: any; activationDate: string; contractDate: string; expiryDate: string },
+): Parameters<typeof renewAmcDetails>[0] => {
+  const productDetail = toRecord(getFirstValue(sourceData, ['ProductDetail', 'productDetail']));
+  const customerDetail = toRecord(getFirstValue(productDetail, ['CustomerDetail', 'customerDetail']));
+  const locationDetail = toRecord(getFirstValue(productDetail, ['Location', 'location']));
+  return {
+    AMCsId: 0,
+    RenewalAMCsId: opts.amcsId,
+    RootAMCsId: opts.amcsId,
+    AMCName: readText(sourceData, 'AMCName'),
+    AMCAmount: readNumber(sourceData, 'AMCAmount'),
+    ReceivedAmount: 0,
+    AMCNotes: readText(sourceData, 'AMCNotes'),
+    AMCSetReminderId: readNumber(sourceData, 'AMCSetReminderId'),
+    ServiceOccuranceId: readNumber(sourceData, 'ServiceOccuranceId'),
+    TotalServices: readNumber(sourceData, 'TotalServices'),
+    ActivationDate: opts.activationDate.trim(),
+    ContractDate: opts.contractDate.trim(),
+    ExpiryDate: opts.expiryDate.trim() || undefined,
+    CreatedBy: opts.ownerId,
+    UpdatedBy: opts.ownerId,
+    UserId: opts.ownerId,
+    CustomerId: readNumber(productDetail, 'CustomerId'),
+    CustomerDetailsid: readNumber(customerDetail, 'CustomerDetailsid'),
+    CustomerName: readText(customerDetail, 'CustomerName'),
+    MobileNumber: readText(customerDetail, 'MobileNumber'),
+    EmailId: readText(customerDetail, 'EmailId'),
+    Address: readText(locationDetail, 'Address'),
+    PinCode: readText(locationDetail, 'PinCode'),
+    LocationId: readNumber(locationDetail, 'Id'),
+    ProductDetailsId: readNumber(productDetail, 'ProductDetailsId'),
+    ProductName: readText(productDetail, 'ProductName'),
+    ProductBrand: readText(productDetail, 'ProductBrand'),
+    ProductSerialNo: readText(productDetail, 'ProductSerialNo'),
+    UnderWarranty: Boolean(getFirstValue(productDetail, ['UnderWarranty'])),
+  };
+};
+
+// Ids and nested records the AMC update needs, resolved from the loaded AMC and the edit form.
+const resolveAmcEditContext = (
+  sourceData: Record<string, unknown>,
+  form: EditFormData,
+  opts: { ownerId: number; amcsId: unknown },
+) => {
+  const sourceRecord = sourceData as Record<string, unknown>;
+  const productDetail = toRecord(getNestedValue(sourceRecord, 'ProductDetail'));
+  const customerDetail = toRecord(
+    getFirstValue(sourceData, [
+      'ProductDetail.CustomerDetail',
+      'ProductDetail.CustomerDetailInfoDto',
+      'CustomerDetail',
+      'CustomerDetailInfoDto',
+    ]),
+  );
+  const locationDetail = toRecord(
+    getFirstValue(sourceData, [
+      'ProductDetail.Location',
+      'ProductDetail.CustomerLocationInfoDto',
+      'Location',
+      'CustomerLocationInfoDto',
+    ]),
+  );
+  const userId = opts.ownerId || toNumberValue(getFirstValue(sourceData, ['UserId', 'ProductDetail.UserId']));
+  const amcId = getNumberFromPaths(sourceRecord, ['AMCsId', 'amCsId', 'Id', 'id'], toNumberValue(opts.amcsId));
+  const customerId = getNumberFromPaths(sourceRecord, [
+    'ProductDetail.CustomerId',
+    'ProductDetail.CustomerDetail.CustomerDetailsid',
+    'ProductDetail.CustomerDetail.CustomerDetailsId',
+    'ProductDetail.CustomerDetailInfoDto.CustomerDetailsid',
+    'ProductDetail.CustomerDetailInfoDto.CustomerDetailsId',
+  ]);
+  const customerLocationId = getNumberFromPaths(sourceRecord, [
+    'ProductDetail.CustomerLocationId',
+    'ProductDetail.Location.Id',
+    'ProductDetail.Location.LocationId',
+    'ProductDetail.CustomerLocationInfoDto.Id',
+    'ProductDetail.CustomerLocationInfoDto.LocationId',
+    'ProductDetail.CustomerLocationInfoDto.CustomerLocationId',
+  ]);
+  const productId = getNumberFromPaths(sourceRecord, [
+    'ProductId',
+    'ProductDetail.ProductDetailsId',
+    'ProductDetail.ProductId',
+  ]);
+  const reminderId = form.reminderId || getNumberFromPaths(sourceRecord, REMINDER_ID_PATHS);
+  const occurrenceId = form.occurrenceId || getNumberFromPaths(sourceRecord, OCCURRENCE_ID_PATHS);
+  return {
+    sourceRecord,
+    productDetail,
+    customerDetail,
+    locationDetail,
+    userId,
+    amcId,
+    customerId,
+    customerLocationId,
+    productId,
+    reminderId,
+    occurrenceId,
+  };
+};
+
+type AmcEditContext = ReturnType<typeof resolveAmcEditContext>;
+
+// PutAMC request body: the edited fields from the form, everything else carried over from the loaded AMC.
+const buildAmcUpdatePayload = (
+  form: EditFormData,
+  sourceData: Record<string, unknown>,
+  ctx: AmcEditContext,
+): Partial<EditAMCDTOResultData> => {
+  const { productDetail, customerDetail, locationDetail, userId, amcId, customerId, customerLocationId, productId, reminderId, occurrenceId } = ctx;
+  return {
+    AMCAmount: toNumberValue(form.amcAmount),
+    AMCName: toEditableText(form.amcName),
+    AMCNotes: toEditableText(form.note),
+    AMCSetReminderId: reminderId,
+    AMCsId: amcId,
+    ActivationDate: toApiDateValue(form.activationDate, getFirstValue(sourceData, ['ActivationDate'])),
+    ActivationTime: form.activationTime.trim() || String(getFirstValue(sourceData, ['ActivationTime']) || '00:00'),
+    ContractDate: toApiDateValue(form.contractDate, getFirstValue(sourceData, ['ContractDate'])),
+    CreatedBy: toNumberValue(getFirstValue(sourceData, ['CreatedBy'])),
+    CreatedDate: toApiDateValue(String(getFirstValue(sourceData, ['CreatedDate']) || ''), new Date().toISOString()),
+    ExpiryDate: toApiDateValue(form.expiryDate, getFirstValue(sourceData, ['ExpiryDate'])),
+    ProductDetail: {
+      CreatedBy: toNumberValue(productDetail.CreatedBy),
+      CustomerId: customerId,
+      CustomerLocationId: customerLocationId,
+      CustomerDetail: {
+        CreatedBy: toNumberValue(customerDetail.CreatedBy),
+        CreatedDate: toApiDateValue(String(customerDetail.CreatedDate || getFirstValue(sourceData, ['CreatedDate']) || ''), new Date().toISOString()),
+        CustomerDetailsid: customerId,
+        CustomerName: toEditableText(form.customerName),
+        EmailId: toEditableText(form.customerEmail),
+        IsActive: true,
+        LocationId: toNumberValue(customerDetail.LocationId),
+        MobileNumber: toEditableText(form.customerNumber),
+        OwnerId: toNumberValue(customerDetail.OwnerId),
+        UpdatedBy: toNumberValue(customerDetail.UpdatedBy),
+        UserId: toNumberValue(customerDetail.UserId, userId),
+      },
+      Location: {
+        Address: toEditableText(form.address),
+        CreatedBy: toNumberValue(locationDetail.CreatedBy),
+        Description: toEditableText(String(locationDetail.Description || form.landmark)),
+        Id: customerLocationId,
+        IsActive: true,
+        Longitude: String(form.longitude ?? (locationDetail.Longitude || '')),
+        Name: '',
+        PinCode: form.pinCode.trim(),
+        UpdatedBy: toNumberValue(locationDetail.UpdatedBy),
+        latitude: String(form.latitude ?? (locationDetail.latitude || locationDetail.Latitude || '')),
+      },
+      ProductBrand: toEditableText(form.productBrand),
+      ProductDetailsId: productId,
+      ProductName: toEditableText(form.productName),
+      ProductSerialNo: toEditableText(form.serialNumber),
+      UnderWarranty: form.underWarranty,
+      UpdatedBy: toNumberValue(productDetail.UpdatedBy),
+      UserId: toNumberValue(productDetail.UserId),
+    },
+    ProductId: productId,
+    ReceivedAmount: toNumberValue(form.receivedAmount),
+    ServiceOccuranceId: occurrenceId,
+    TotalServices: parseInt(form.totalServices, 10) || 0,
+    UpdatedBy: userId,
+    UserId: userId,
+  };
+};
+
+// Only the server's "allow to task assing" answer (code 200) opens Add Task.
+const isAddTaskAllowed = (validation?: { Code?: unknown; Message?: unknown } | null): boolean =>
+  validation?.Code === '200' && String(validation?.Message ?? '').toLowerCase() === 'allow to task assing';
+
+type AmcSummary = Partial<Record<'amcName' | 'address' | 'landmark' | 'customerName' | 'customerNumber' | 'productBrand' | 'serialNumber', string>>;
+
+const buildAddTaskInitialValues = (
+  sourceRecord: Record<string, unknown>,
+  details: AmcSummary | null | undefined,
+  customerId: number,
+  amcServiceDetailsId: unknown,
+) => ({
+  title: String(getFirstValue(sourceRecord, ['AMCName', 'ProductDetail.ProductName']) || details?.amcName || ''),
+  address: String(details?.address || ''),
+  state: '',
+  city: String(details?.landmark || ''),
+  pinCode: '',
+  landmark: String(details?.landmark || 'NA'),
+  customerName: String(details?.customerName || ''),
+  customerNumber: String(details?.customerNumber || ''),
+  taskTagId: 0,
+  taskTagName: '',
+  customerId,
+  productBrand: String(details?.productBrand || ''),
+  modelNumber: String(details?.serialNumber || ''),
+  amcServiceDetailsId: toNumberValue(amcServiceDetailsId),
+});
+
+type EditPickerKey = 'services' | 'occurrence' | 'reminder';
+
+// The picker modal's title and options for whichever picker is open (null when none is).
+function getEditPickerConfig<C>(picker: EditPickerKey | null, configs: Record<EditPickerKey, C>): C | null {
+  return picker ? configs[picker] : null;
+}
+
+// Current text of the date field being edited (empty when no field is open).
+const getEditFieldText = (
+  form: EditFormData | null,
+  field: 'activationDate' | 'activationTime' | 'contractDate' | 'expiryDate' | null,
+): string => (form && field ? form[field] : '');
+
+// "Under warranty" No / Yes switch of the edit-AMC form.
+const WarrantyToggle = ({ label, yesLabel, noLabel, underWarranty, onChange }: {
+  label: string;
+  yesLabel: string;
+  noLabel: string;
+  underWarranty: boolean;
+  onChange: (value: boolean) => void;
+}) => (
+  <View style={styles.editToggleRow}>
+    <Text style={styles.editWarrantyLabel}>{label}</Text>
+    <View style={styles.editToggle}>
+      <Pressable
+        style={[styles.editToggleOption, !underWarranty ? styles.editToggleOptionActive : null]}
+        onPress={() => onChange(false)}
+      >
+        <Text style={[styles.editToggleText, !underWarranty ? styles.editToggleTextActive : null]}>{noLabel}</Text>
+      </Pressable>
+      <Pressable
+        style={[styles.editToggleOption, underWarranty ? styles.editToggleOptionActive : null]}
+        onPress={() => onChange(true)}
+      >
+        <Text style={[styles.editToggleText, underWarranty ? styles.editToggleTextActive : null]}>{yesLabel}</Text>
+      </Pressable>
+    </View>
+  </View>
+);
+
 const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }) => {
   const {t} = useTranslation();
   const { amcItem, amcServiceDetailsId, amcsId, ownerId } = route.params || {};
@@ -631,86 +960,6 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
     }
   };
 
-  const getNestedValue = (obj: Record<string, unknown>, path: string): unknown => {
-    return path.split('.').reduce((current: any, part) => current?.[part], obj);
-  };
-
-  const getFirstValue = (obj: Record<string, unknown>, paths: string[]): unknown => {
-    for (const path of paths) {
-      const value = getNestedValue(obj, path);
-      if (value !== null && value !== undefined && String(value).trim() !== '') {
-        return value;
-      }
-    }
-    return undefined;
-  };
-
-  const formatDate = (rawDate: unknown): string => {
-    if (!rawDate) return 'NA';
-    const dateStr = String(rawDate);
-    try {
-      const date = new Date(dateStr);
-      if (Number.isNaN(date.getTime())) return dateStr;
-      // en-GB gives DD/MM/YYYY; the rest of the app (EmployeeManagementScreen,
-      // profile screens, etc.) normalizes this to DD-MM-YYYY, so match that.
-      return date.toLocaleDateString('en-GB').replace(/\//g, '-');
-    } catch {
-      return dateStr;
-    }
-  };
-
-  const toDateInputValue = (rawDate: unknown): string => {
-    if (!rawDate) return '';
-    const dateText = String(rawDate);
-    if (/^\d{4}-\d{2}-\d{2}/.test(dateText)) {
-      return dateText.slice(0, 10);
-    }
-
-    const date = new Date(dateText);
-    if (Number.isNaN(date.getTime())) {
-      return '';
-    }
-
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  };
-
-  const toApiDateValue = (dateText: string, fallback: unknown): string => {
-    const trimmedDate = dateText.trim();
-    const normalizedDate = trimmedDate
-      ? toDateInputValue(trimmedDate) || trimmedDate.slice(0, 10)
-      : toDateInputValue(fallback);
-    if (!normalizedDate) {
-      return new Date().toISOString();
-    }
-
-    return `${normalizedDate}T00:00:00`;
-  };
-
-  const toNumberValue = (value: unknown, fallback = 0): number => {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ?parsed  : fallback;
-  };
-
-  const toRecord = (value: unknown): Record<string, unknown> => {
-    return value && typeof value === 'object' && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : {};
-  };
-
-  const toEditableText = (value: string): string => {
-    const trimmed = value.trim();
-    return trimmed.toUpperCase() === 'NA' ? '' : trimmed;
-  };
-
-  const getNumberFromPaths = (
-    obj: Record<string, unknown>,
-    paths: string[],
-    fallback = 0,
-  ): number => toNumberValue(getFirstValue(obj, paths), fallback);
-
   const buildEditFormData = (data: Record<string, unknown>): EditFormData => ({
     amcName: String(getFirstValue(data, ['AMCName', 'amcName']) || ''),
     customerName: String(getFirstValue(data, [
@@ -774,49 +1023,18 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
       return;
     }
     const sourceData = (amcData || amcItem || {}) as Record<string, unknown>;
-    const productDetail = toRecord(getFirstValue(sourceData, ['ProductDetail', 'productDetail']));
-    const customerDetail = toRecord(getFirstValue(productDetail, ['CustomerDetail', 'customerDetail']));
-    const locationDetail = toRecord(getFirstValue(productDetail, ['Location', 'location']));
     setIsRenewing(true);
     try {
       ensureSuccess(
-        await renewAmcDetails({
-          AMCsId: 0,
-          RenewalAMCsId: amcsId,
-          RootAMCsId: amcsId,
-          AMCName: String(getFirstValue(sourceData, ['AMCName']) ?? ''),
-          AMCAmount: toNumberValue(getFirstValue(sourceData, ['AMCAmount'])),
-          ReceivedAmount: 0,
-          AMCNotes: String(getFirstValue(sourceData, ['AMCNotes']) ?? ''),
-          AMCSetReminderId: toNumberValue(getFirstValue(sourceData, ['AMCSetReminderId'])),
-          ServiceOccuranceId: toNumberValue(getFirstValue(sourceData, ['ServiceOccuranceId'])),
-          TotalServices: toNumberValue(getFirstValue(sourceData, ['TotalServices'])),
-          ActivationDate: renewActivationDate.trim(),
-          ContractDate: renewContractDate.trim(),
-          ExpiryDate: renewExpiryDate.trim() || undefined,
-          CreatedBy: ownerId,
-          UpdatedBy: ownerId,
-          UserId: ownerId,
-          CustomerId: toNumberValue(getFirstValue(productDetail, ['CustomerId'])),
-          CustomerDetailsid: toNumberValue(getFirstValue(customerDetail, ['CustomerDetailsid'])),
-          CustomerName: String(getFirstValue(customerDetail, ['CustomerName']) ?? ''),
-          MobileNumber: String(getFirstValue(customerDetail, ['MobileNumber']) ?? ''),
-          EmailId: String(getFirstValue(customerDetail, ['EmailId']) ?? ''),
-          Address: String(getFirstValue(locationDetail, ['Address']) ?? ''),
-          PinCode: String(getFirstValue(locationDetail, ['PinCode']) ?? ''),
-          LocationId: toNumberValue(getFirstValue(locationDetail, ['Id'])),
-          ProductDetailsId: toNumberValue(getFirstValue(productDetail, ['ProductDetailsId'])),
-          ProductName: String(getFirstValue(productDetail, ['ProductName']) ?? ''),
-          ProductBrand: String(getFirstValue(productDetail, ['ProductBrand']) ?? ''),
-          ProductSerialNo: String(getFirstValue(productDetail, ['ProductSerialNo']) ?? ''),
-          UnderWarranty: Boolean(getFirstValue(productDetail, ['UnderWarranty'])),
-        }),
+        await renewAmcDetails(
+          buildRenewPayload(sourceData, { ownerId, amcsId, activationDate: renewActivationDate, contractDate: renewContractDate, expiryDate: renewExpiryDate }),
+        ),
       );
       showSuccessMsg(t('rn_amc_renewed_successfully'));
       setRenewModalVisible(false);
       fetchAMCDetails();
     } catch (error) {
-      showFailureMsg(error instanceof Error ? error.message : tr('Unable to renew AMC.'));
+      showFailureMsg(errorMessageOr(error, tr('Unable to renew AMC.')));
     } finally {
       setIsRenewing(false);
     }
@@ -885,48 +1103,8 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
 
     setEditLoading(true);
     try {
-      const sourceRecord = sourceData as Record<string, unknown>;
-      const productDetail = toRecord(getNestedValue(sourceRecord, 'ProductDetail'));
-      const customerDetail = toRecord(
-        getFirstValue(sourceData, [
-          'ProductDetail.CustomerDetail',
-          'ProductDetail.CustomerDetailInfoDto',
-          'CustomerDetail',
-          'CustomerDetailInfoDto',
-        ]),
-      );
-      const locationDetail = toRecord(
-        getFirstValue(sourceData, [
-          'ProductDetail.Location',
-          'ProductDetail.CustomerLocationInfoDto',
-          'Location',
-          'CustomerLocationInfoDto',
-        ]),
-      );
-      const userId = ownerId || toNumberValue(getFirstValue(sourceData, ['UserId', 'ProductDetail.UserId']));
-      const amcId = getNumberFromPaths(sourceRecord, ['AMCsId', 'amCsId', 'Id', 'id'], toNumberValue(amcsId));
-      const customerId = getNumberFromPaths(sourceRecord, [
-        'ProductDetail.CustomerId',
-        'ProductDetail.CustomerDetail.CustomerDetailsid',
-        'ProductDetail.CustomerDetail.CustomerDetailsId',
-        'ProductDetail.CustomerDetailInfoDto.CustomerDetailsid',
-        'ProductDetail.CustomerDetailInfoDto.CustomerDetailsId',
-      ]);
-      const customerLocationId = getNumberFromPaths(sourceRecord, [
-        'ProductDetail.CustomerLocationId',
-        'ProductDetail.Location.Id',
-        'ProductDetail.Location.LocationId',
-        'ProductDetail.CustomerLocationInfoDto.Id',
-        'ProductDetail.CustomerLocationInfoDto.LocationId',
-        'ProductDetail.CustomerLocationInfoDto.CustomerLocationId',
-      ]);
-      const productId = getNumberFromPaths(sourceRecord, [
-        'ProductId',
-        'ProductDetail.ProductDetailsId',
-        'ProductDetail.ProductId',
-      ]);
-      const reminderId = editFormData.reminderId || getNumberFromPaths(sourceRecord, REMINDER_ID_PATHS);
-      const occurrenceId = editFormData.occurrenceId || getNumberFromPaths(sourceRecord, OCCURRENCE_ID_PATHS);
+      const ctx = resolveAmcEditContext(sourceData, editFormData, { ownerId, amcsId });
+      const { amcId, customerId, customerLocationId, productId, reminderId, occurrenceId } = ctx;
 
       if (toNumberValue(editFormData.receivedAmount) > toNumberValue(editFormData.amcAmount)) {
         showFailureMsg(t('rn_received_amount_cannot_be_greater_than_ser'));
@@ -934,75 +1112,20 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
       }
 
       const missingFields = [
-        !amcId ? 'AMC id' : '',
-        !customerId ? 'Customer id' : '',
-        !customerLocationId ? 'Customer location id' : '',
-        !productId ? 'Product id' : '',
-        !reminderId ? 'Reminder id' : '',
-        !occurrenceId ? 'Occurrence id' : '',
-      ].filter(Boolean);
+        [amcId, 'AMC id'],
+        [customerId, 'Customer id'],
+        [customerLocationId, 'Customer location id'],
+        [productId, 'Product id'],
+        [reminderId, 'Reminder id'],
+        [occurrenceId, 'Occurrence id'],
+      ].filter(([id]) => !id).map(([, name]) => name);
 
       if (missingFields.length > 0) {
         showFailureMsg(trf('Unable to update AMC. Missing {{field}}.', { field: missingFields.join(', ') }));
         return;
       }
 
-      const payload: Partial<EditAMCDTOResultData> = {
-        AMCAmount: toNumberValue(editFormData.amcAmount),
-        AMCName: toEditableText(editFormData.amcName),
-        AMCNotes: toEditableText(editFormData.note),
-        AMCSetReminderId: reminderId,
-        AMCsId: amcId,
-        ActivationDate: toApiDateValue(editFormData.activationDate, getFirstValue(sourceData, ['ActivationDate'])),
-        ActivationTime: editFormData.activationTime.trim() || String(getFirstValue(sourceData, ['ActivationTime']) || '00:00'),
-        ContractDate: toApiDateValue(editFormData.contractDate, getFirstValue(sourceData, ['ContractDate'])),
-        CreatedBy: toNumberValue(getFirstValue(sourceData, ['CreatedBy'])),
-        CreatedDate: toApiDateValue(String(getFirstValue(sourceData, ['CreatedDate']) || ''), new Date().toISOString()),
-        ExpiryDate: toApiDateValue(editFormData.expiryDate, getFirstValue(sourceData, ['ExpiryDate'])),
-        ProductDetail: {
-          CreatedBy: toNumberValue(productDetail.CreatedBy),
-          CustomerId: customerId,
-          CustomerLocationId: customerLocationId,
-          CustomerDetail: {
-            CreatedBy: toNumberValue(customerDetail.CreatedBy),
-            CreatedDate: toApiDateValue(String(customerDetail.CreatedDate || getFirstValue(sourceData, ['CreatedDate']) || ''), new Date().toISOString()),
-            CustomerDetailsid: customerId,
-            CustomerName: toEditableText(editFormData.customerName),
-            EmailId: toEditableText(editFormData.customerEmail),
-            IsActive: true,
-            LocationId: toNumberValue(customerDetail.LocationId),
-            MobileNumber: toEditableText(editFormData.customerNumber),
-            OwnerId: toNumberValue(customerDetail.OwnerId),
-            UpdatedBy: toNumberValue(customerDetail.UpdatedBy),
-            UserId: toNumberValue(customerDetail.UserId, userId),
-          },
-          Location: {
-            Address: toEditableText(editFormData.address),
-            CreatedBy: toNumberValue(locationDetail.CreatedBy),
-            Description: toEditableText(String(locationDetail.Description || editFormData.landmark)),
-            Id: customerLocationId,
-            IsActive: true,
-            Longitude: String(editFormData.longitude ?? (locationDetail.Longitude || '')),
-            Name: '',
-            PinCode: editFormData.pinCode.trim(),
-            UpdatedBy: toNumberValue(locationDetail.UpdatedBy),
-            latitude: String(editFormData.latitude ?? (locationDetail.latitude || locationDetail.Latitude || '')),
-          },
-          ProductBrand: toEditableText(editFormData.productBrand),
-          ProductDetailsId: productId,
-          ProductName: toEditableText(editFormData.productName),
-          ProductSerialNo: toEditableText(editFormData.serialNumber),
-          UnderWarranty: editFormData.underWarranty,
-          UpdatedBy: toNumberValue(productDetail.UpdatedBy),
-          UserId: toNumberValue(productDetail.UserId),
-        },
-        ProductId: productId,
-        ReceivedAmount: toNumberValue(editFormData.receivedAmount),
-        ServiceOccuranceId: occurrenceId,
-        TotalServices: parseInt(editFormData.totalServices, 10) || 0,
-        UpdatedBy: userId,
-        UserId: userId,
-      };
+      const payload = buildAmcUpdatePayload(editFormData, sourceData, ctx);
 
       ensureSuccess(await putAmcDetails(payload));
 
@@ -1012,9 +1135,8 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
       // Refresh the details
       fetchAMCDetails();
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to update AMC';
       console.warn('[AMC Update Error]', err);
-      showFailureMsg(message || 'Error');
+      showFailureMsg(errorMessageOr(err, 'Failed to update AMC') || 'Error');
     } finally {
       setEditLoading(false);
     }
@@ -1264,13 +1386,12 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
     );
     try {
       const validation = await getAmcUpcomingValidation({OwnerId: ownerId, AMCId: validationAmcId});
-      const message = String(validation?.Message ?? '');
-      if (validation?.Code !== '200' || message.toLowerCase() !== 'allow to task assing') {
-        showFailureMsg(message || 'Can not add task at this moment');
+      if (!isAddTaskAllowed(validation)) {
+        showFailureMsg(String(validation?.Message ?? '') || 'Can not add task at this moment');
         return;
       }
     } catch (err) {
-      showFailureMsg(err instanceof Error ? err.message : tr('Can not add task at this moment'));
+      showFailureMsg(errorMessageOr(err, tr('Can not add task at this moment')));
       return;
     }
 
@@ -1282,22 +1403,7 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
       'ProductDetail.CustomerDetail.CustomerDetailsId',
     ]);
 
-    setAddTaskInitialValues({
-      title: String(getFirstValue(sourceRecord, ['AMCName', 'ProductDetail.ProductName']) || details?.amcName || ''),
-      address: String(details?.address || ''),
-      state: '',
-      city: String(details?.landmark || ''),
-      pinCode: '',
-      landmark: String(details?.landmark || 'NA'),
-      customerName: String(details?.customerName || ''),
-      customerNumber: String(details?.customerNumber || ''),
-      taskTagId: 0,
-      taskTagName: '',
-      customerId,
-      productBrand: String(details?.productBrand || ''),
-      modelNumber: String(details?.serialNumber || ''),
-      amcServiceDetailsId: toNumberValue(amcServiceDetailsId),
-    });
+    setAddTaskInitialValues(buildAddTaskInitialValues(sourceRecord, details, customerId, amcServiceDetailsId));
     setIsAddTaskModalOpen(true);
   };
 
@@ -1356,14 +1462,153 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
     </View>
   );
 
-  const editPickerConfig =
-    editPicker === 'services'
-      ? {title: t('no_of_services'), options: SERVICE_COUNT_OPTIONS}
-      : editPicker === 'occurrence'
-        ? {title: t('service_occurrence'), options: occurrenceOptions}
-        : editPicker === 'reminder'
-          ? {title: t('reminder'), options: reminderOptions}
-          : null;
+  const editPickerConfig = getEditPickerConfig(editPicker, {
+    services: {title: t('no_of_services'), options: SERVICE_COUNT_OPTIONS},
+    occurrence: {title: t('service_occurrence'), options: occurrenceOptions},
+    reminder: {title: t('reminder'), options: reminderOptions},
+  });
+
+  const renderHistoryBody = () => (
+isHistoryLoading ? (
+            <ActivityIndicator color={THEME_PRIMARY} style={{marginVertical: 24}} />
+          ) : historyRows.length === 0 ? (
+            <Text style={styles.modalEmptyText}>{t('rn_no_renewal_history_found')}</Text>
+          ) : (
+            <ScrollView>
+              <View style={styles.histTable}>
+                <View style={styles.histHeadCol}>
+                  {['Sr.No', 'AMC ID', 'AMC Name', 'Created Date', 'Activation Date', 'Expiry Date', 'Services', 'Rs.Amount', 'Rs.Received'].map(h => (
+                    <Text key={h} style={styles.histHeadCell}>{h}</Text>
+                  ))}
+                </View>
+                <ScrollView horizontal>
+                  {historyRows.map((row: any, index: number) => {
+                    const day = (v: unknown) => String(v ?? '').split('T')[0];
+                    const cells = [
+                      String(index + 1),
+                      'AMC' + String(row.AMCsId ?? row.amcsId ?? ''),
+                      String(row.AMCName ?? row.amcName ?? ''),
+                      day(row.CreatedDate ?? row.createdDate),
+                      day(row.ActivationDate ?? row.activationDate),
+                      day(row.ExpiryDate ?? row.expiryDate),
+                      String(row.TotalServices ?? row.totalServices ?? ''),
+                      formatAmount(row.AMCAmount ?? row.amcAmount),
+                      formatAmount(row.ReceivedAmount ?? row.receivedAmount),
+                    ];
+                    return (
+                      <View key={index} style={styles.histDataCol}>
+                        {cells.map((c, i) => (
+                          <Text
+                            key={i}
+                            numberOfLines={1}
+                            style={[
+                              styles.histDataCell,
+                              i === 0 && {textAlign: 'center'},
+                              i === 1 && {color: COLORS.primary, fontWeight: 'bold'},
+                            ]}
+                          >
+                            {c}
+                          </Text>
+                        ))}
+                      </View>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            </ScrollView>
+          )
+  );
+
+  const renderEditForm = () => (
+    editFormData ? (
+              <ScrollView
+                style={styles.editFormScroll}
+                contentContainerStyle={styles.editFormContent}
+                keyboardShouldPersistTaps="handled"
+              >
+                {/* Same field order as dialog_add_amc_new.xml (AMCDialog.editAMC). */}
+                {renderEditInput('AMC Name *', editFormData.amcName, value => updateEditField('amcName', value))}
+                {renderEditInput('Customer Name *', editFormData.customerName, value => updateEditField('customerName', value))}
+                {renderEditInput('Customer Number *', editFormData.customerNumber, value => updateEditField('customerNumber', value), { keyboardType: 'phone-pad' })}
+                {renderEditInput('Email ID', editFormData.customerEmail, value => updateEditField('customerEmail', value), { keyboardType: 'email-address' })}
+                {/* Java: address is not focusable -- tapping opens Google Places search. */}
+                <Pressable onPress={() => setPlaceSearchOpen(true)}>
+                  <View pointerEvents="none">
+                    {renderEditInput('Address *', editFormData.address, () => {}, { multiline: true, editable: false })}
+                  </View>
+                </Pressable>
+                {renderEditInput('Landmark *', editFormData.landmark, value => updateEditField('landmark', value))}
+                {renderEditInput('Brand Name *', editFormData.productBrand, value => updateEditField('productBrand', value))}
+                {renderEditInput('Model Name *', editFormData.productName, value => updateEditField('productName', value))}
+                {renderEditInput('Serial No. *', editFormData.serialNumber, value => updateEditField('serialNumber', value))}
+
+                <WarrantyToggle
+                  label={t('under_warranty')}
+                  yesLabel={t('yes')}
+                  noLabel={t('no')}
+                  underWarranty={editFormData.underWarranty}
+                  onChange={value => updateEditField('underWarranty', value)}
+                />
+
+                <View style={styles.editRow}>
+                  {renderEditSelect('Activation Date *', editFormData.activationDate, () => setEditDateTimeField('activationDate'), true)}
+                  {renderEditSelect('Time *', editFormData.activationTime, () => setEditDateTimeField('activationTime'), true)}
+                </View>
+                <View style={styles.editRow}>
+                  {renderEditSelect('Contract Date *', editFormData.contractDate, () => setEditDateTimeField('contractDate'), true)}
+                  {renderEditSelect('No. of Services', editFormData.totalServices, () => setEditPicker('services'), true)}
+                </View>
+                <View style={styles.editRow}>
+                  {renderEditSelect(
+                    'Occurrence',
+                    occurrenceOptions.find(o => o.id === editFormData.occurrenceId)?.label ?? '',
+                    () => setEditPicker('occurrence'),
+                    true,
+                  )}
+                  {editFormData.underWarranty
+                    ? null
+                    : renderEditInput('Service Amount *', editFormData.amcAmount, value => updateEditField('amcAmount', sanitizeDecimalInput(value)), { keyboardType: 'decimal-pad', half: true, maxTotalDigits: 10 })}
+                </View>
+                <View style={styles.editRow}>
+                  {renderEditSelect('Expiry Date', editFormData.expiryDate, () => setEditDateTimeField('expiryDate'), true)}
+                  {renderEditSelect(
+                    'Reminder',
+                    reminderOptions.find(o => o.id === editFormData.reminderId)?.label ?? '',
+                    () => setEditPicker('reminder'),
+                    true,
+                  )}
+                </View>
+                {editFormData.underWarranty
+                  ? null
+                  : renderEditInput('Received Amount', editFormData.receivedAmount, value => updateEditField('receivedAmount', sanitizeDecimalInput(value)), { keyboardType: 'decimal-pad' })}
+                {renderEditInput('Note', editFormData.note, value => updateEditField('note', value), { multiline: true })}
+
+                <Pressable
+                  style={[styles.editSaveButton, editLoading ? styles.editSaveButtonDisabled : null]}
+                  onPress={saveAMCChanges}
+                  disabled={editLoading}
+                >
+                  {editLoading ? (
+                    <ActivityIndicator color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.editSaveButtonText}>{t('update').toUpperCase()}</Text>
+                  )}
+                </Pressable>
+
+                <Pressable
+                  style={styles.editCancelButton}
+                  onPress={() => setEditModalVisible(false)}
+                  disabled={editLoading}
+                >
+                  <Text style={styles.editCancelButtonText}>{t('cancel')}</Text>
+                </Pressable>
+              </ScrollView>
+            ) : (
+              <View style={styles.editLoadingPanel}>
+                <ActivityIndicator color={THEME_PRIMARY} />
+              </View>
+            )
+  );
 
   if (loading) {
     return (
@@ -1502,54 +1747,7 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
           <Text style={styles.histAmcName}>{details?.amcName}</Text>
           <View style={styles.histDivider} />
           <Text style={styles.histSubTitle}>{t('rn_renewal_history_details')}</Text>
-          {isHistoryLoading ? (
-            <ActivityIndicator color={THEME_PRIMARY} style={{marginVertical: 24}} />
-          ) : historyRows.length === 0 ? (
-            <Text style={styles.modalEmptyText}>{t('rn_no_renewal_history_found')}</Text>
-          ) : (
-            <ScrollView>
-              <View style={styles.histTable}>
-                <View style={styles.histHeadCol}>
-                  {['Sr.No', 'AMC ID', 'AMC Name', 'Created Date', 'Activation Date', 'Expiry Date', 'Services', 'Rs.Amount', 'Rs.Received'].map(h => (
-                    <Text key={h} style={styles.histHeadCell}>{h}</Text>
-                  ))}
-                </View>
-                <ScrollView horizontal>
-                  {historyRows.map((row: any, index: number) => {
-                    const day = (v: unknown) => String(v ?? '').split('T')[0];
-                    const cells = [
-                      String(index + 1),
-                      'AMC' + String(row.AMCsId ?? row.amcsId ?? ''),
-                      String(row.AMCName ?? row.amcName ?? ''),
-                      day(row.CreatedDate ?? row.createdDate),
-                      day(row.ActivationDate ?? row.activationDate),
-                      day(row.ExpiryDate ?? row.expiryDate),
-                      String(row.TotalServices ?? row.totalServices ?? ''),
-                      formatAmount(row.AMCAmount ?? row.amcAmount),
-                      formatAmount(row.ReceivedAmount ?? row.receivedAmount),
-                    ];
-                    return (
-                      <View key={index} style={styles.histDataCol}>
-                        {cells.map((c, i) => (
-                          <Text
-                            key={i}
-                            numberOfLines={1}
-                            style={[
-                              styles.histDataCell,
-                              i === 0 && {textAlign: 'center'},
-                              i === 1 && {color: COLORS.primary, fontWeight: 'bold'},
-                            ]}
-                          >
-                            {c}
-                          </Text>
-                        ))}
-                      </View>
-                    );
-                  })}
-                </ScrollView>
-              </View>
-            </ScrollView>
-          )}
+          {renderHistoryBody()}
         </SafeAreaView>
       </Modal>
 
@@ -1643,104 +1841,7 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
               </Pressable>
             </View>
 
-            {editFormData ? (
-              <ScrollView
-                style={styles.editFormScroll}
-                contentContainerStyle={styles.editFormContent}
-                keyboardShouldPersistTaps="handled"
-              >
-                {/* Same field order as dialog_add_amc_new.xml (AMCDialog.editAMC). */}
-                {renderEditInput('AMC Name *', editFormData.amcName, value => updateEditField('amcName', value))}
-                {renderEditInput('Customer Name *', editFormData.customerName, value => updateEditField('customerName', value))}
-                {renderEditInput('Customer Number *', editFormData.customerNumber, value => updateEditField('customerNumber', value), { keyboardType: 'phone-pad' })}
-                {renderEditInput('Email ID', editFormData.customerEmail, value => updateEditField('customerEmail', value), { keyboardType: 'email-address' })}
-                {/* Java: address is not focusable -- tapping opens Google Places search. */}
-                <Pressable onPress={() => setPlaceSearchOpen(true)}>
-                  <View pointerEvents="none">
-                    {renderEditInput('Address *', editFormData.address, () => {}, { multiline: true, editable: false })}
-                  </View>
-                </Pressable>
-                {renderEditInput('Landmark *', editFormData.landmark, value => updateEditField('landmark', value))}
-                {renderEditInput('Brand Name *', editFormData.productBrand, value => updateEditField('productBrand', value))}
-                {renderEditInput('Model Name *', editFormData.productName, value => updateEditField('productName', value))}
-                {renderEditInput('Serial No. *', editFormData.serialNumber, value => updateEditField('serialNumber', value))}
-
-                <View style={styles.editToggleRow}>
-                  <Text style={styles.editWarrantyLabel}>{t('under_warranty')}</Text>
-                  <View style={styles.editToggle}>
-                    <Pressable
-                      style={[styles.editToggleOption, !editFormData.underWarranty ? styles.editToggleOptionActive : null]}
-                      onPress={() => updateEditField('underWarranty', false)}
-                    >
-                      <Text style={[styles.editToggleText, !editFormData.underWarranty ? styles.editToggleTextActive : null]}>{t('no')}</Text>
-                    </Pressable>
-                    <Pressable
-                      style={[styles.editToggleOption, editFormData.underWarranty ? styles.editToggleOptionActive : null]}
-                      onPress={() => updateEditField('underWarranty', true)}
-                    >
-                      <Text style={[styles.editToggleText, editFormData.underWarranty ? styles.editToggleTextActive : null]}>{t('yes')}</Text>
-                    </Pressable>
-                  </View>
-                </View>
-
-                <View style={styles.editRow}>
-                  {renderEditSelect('Activation Date *', editFormData.activationDate, () => setEditDateTimeField('activationDate'), true)}
-                  {renderEditSelect('Time *', editFormData.activationTime, () => setEditDateTimeField('activationTime'), true)}
-                </View>
-                <View style={styles.editRow}>
-                  {renderEditSelect('Contract Date *', editFormData.contractDate, () => setEditDateTimeField('contractDate'), true)}
-                  {renderEditSelect('No. of Services', editFormData.totalServices, () => setEditPicker('services'), true)}
-                </View>
-                <View style={styles.editRow}>
-                  {renderEditSelect(
-                    'Occurrence',
-                    occurrenceOptions.find(o => o.id === editFormData.occurrenceId)?.label ?? '',
-                    () => setEditPicker('occurrence'),
-                    true,
-                  )}
-                  {editFormData.underWarranty
-                    ? null
-                    : renderEditInput('Service Amount *', editFormData.amcAmount, value => updateEditField('amcAmount', sanitizeDecimalInput(value)), { keyboardType: 'decimal-pad', half: true, maxTotalDigits: 10 })}
-                </View>
-                <View style={styles.editRow}>
-                  {renderEditSelect('Expiry Date', editFormData.expiryDate, () => setEditDateTimeField('expiryDate'), true)}
-                  {renderEditSelect(
-                    'Reminder',
-                    reminderOptions.find(o => o.id === editFormData.reminderId)?.label ?? '',
-                    () => setEditPicker('reminder'),
-                    true,
-                  )}
-                </View>
-                {editFormData.underWarranty
-                  ? null
-                  : renderEditInput('Received Amount', editFormData.receivedAmount, value => updateEditField('receivedAmount', sanitizeDecimalInput(value)), { keyboardType: 'decimal-pad' })}
-                {renderEditInput('Note', editFormData.note, value => updateEditField('note', value), { multiline: true })}
-
-                <Pressable
-                  style={[styles.editSaveButton, editLoading ? styles.editSaveButtonDisabled : null]}
-                  onPress={saveAMCChanges}
-                  disabled={editLoading}
-                >
-                  {editLoading ? (
-                    <ActivityIndicator color="#FFFFFF" />
-                  ) : (
-                    <Text style={styles.editSaveButtonText}>{t('update').toUpperCase()}</Text>
-                  )}
-                </Pressable>
-
-                <Pressable
-                  style={styles.editCancelButton}
-                  onPress={() => setEditModalVisible(false)}
-                  disabled={editLoading}
-                >
-                  <Text style={styles.editCancelButtonText}>{t('cancel')}</Text>
-                </Pressable>
-              </ScrollView>
-            ) : (
-              <View style={styles.editLoadingPanel}>
-                <ActivityIndicator color={THEME_PRIMARY} />
-              </View>
-            )}
+            {renderEditForm()}
             <PlaceSearchModal
               visible={placeSearchOpen}
               onClose={() => setPlaceSearchOpen(false)}
@@ -1759,7 +1860,7 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
               value={
                 editDateTimeField === 'activationTime'
                   ? timeFromText(editFormData?.activationTime ?? '')
-                  : dateFromText(editFormData && editDateTimeField ? editFormData[editDateTimeField] : '')
+                  : dateFromText(getEditFieldText(editFormData, editDateTimeField))
               }
               onConfirm={picked => {
                 if (editDateTimeField === 'activationTime') {

@@ -207,12 +207,21 @@ const getLeaveEmployeeName = (item: LeaveListItem) =>
     .trim()
     .replace(/\s+/g, ' ') || `Employee ${item.UserID ?? '-'}`;
 
-const getBatteryColor = (percent: number) => {
-  if (percent >= 51) return COLORS.success;
-  return percent >= 21 ? COLORS.statusOngoing : COLORS.primary;
+const errorMessageOr = (error: unknown, fallback: string): string =>
+  error instanceof Error ? error.message : fallback;
+
+// Empty string for missing / "NA" values so the card can hide them.
+const cleanDisplayValue = (v: unknown): string => {
+  const text = String(v ?? '').trim();
+  return text && text !== 'NA' ? text : '';
 };
 
-const ATTENDANCE_COLORS: Record<string, string> = {
+const getBatteryColor = (batteryValue: number): string => {
+  if (batteryValue >= 51) return COLORS.success;
+  return batteryValue >= 21 ? COLORS.statusOngoing : COLORS.primary;
+};
+
+const ATTENDANCE_PILL_COLORS: Record<string, string> = {
   present: COLORS.success,
   absent: COLORS.statusRejected,
   idle: COLORS.statusOngoing,
@@ -220,7 +229,8 @@ const ATTENDANCE_COLORS: Record<string, string> = {
   onleave: COLORS.attLeave,
 };
 
-const getAttendanceColor = (attendanceLower: string) => ATTENDANCE_COLORS[attendanceLower] ?? COLORS.darkGray;
+const getAttendancePillColor = (attendanceLower: string): string =>
+  ATTENDANCE_PILL_COLORS[attendanceLower] ?? COLORS.darkGray;
 
 const EmployeeManagementScreen = ({
   ownerId,
@@ -537,11 +547,7 @@ const EmployeeManagementScreen = ({
           return;
         }
 
-        const message =
-          error instanceof Error
-            ? error.message
-            : 'Unable to load leave requests right now.';
-        setLeaveErrorMessage(message);
+        setLeaveErrorMessage(errorMessageOr(error, 'Unable to load leave requests right now.'));
         if (replace) {
           setLeaves([]);
           setIsLeaveLastPage(true);
@@ -753,18 +759,13 @@ const EmployeeManagementScreen = ({
     const gpsOn = item.GPSOnOrOff === true;
     const attendance = String(item.AttendenceTypeName ?? 'Absent').trim();
     const attendanceLower = attendance.toLowerCase();
-    const isPresent = attendanceLower === 'present';
     // Java hides each of these when the value is NA or missing.
-    const clean = (v: unknown) => {
-      const t = String(v ?? '').trim();
-      return t && t !== 'NA' ? t : '';
-    };
+    const clean = cleanDisplayValue;
     const role = clean(item.UserGroupName);
     const designation = clean(item.DesignationName);
     const zone = clean(item.ZoneName);
-    const batteryValue = Number(battery ?? 0);
-    const batteryColor = getBatteryColor(batteryValue);
-    const pillColor = getAttendanceColor(attendanceLower);
+    const batteryColor = getBatteryColor(Number(battery ?? 0));
+    const pillColor = getAttendancePillColor(attendanceLower);
 
     return (
       <Pressable

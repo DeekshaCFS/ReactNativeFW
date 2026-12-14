@@ -176,12 +176,41 @@ const EMPTY_FORM = {
   modelNumber: '',
 };
 
-// The suggestion box shows once 2+ characters are typed and there is something to show (or loading).
-const shouldShowSuggestions = (visible: boolean, text: string, loading: boolean, suggestions: unknown[]) =>
-  visible && text.trim().length >= 2 && (loading || suggestions.length > 0);
+type LookupOption = { id: number; name: string };
 
-// First missing required field as a translation key, or null when the form is complete.
-const firstMissingRequiredKey = (form: typeof EMPTY_FORM): string | null => {
+// Drop-down under the State / City field: spinner while loading, else the matching options.
+const SuggestionBox = ({ visible, loading, options, onSelect }: {
+  visible: boolean;
+  loading: boolean;
+  options: LookupOption[];
+  onSelect: (option: any) => void;
+}) => {
+  if (!visible || (!loading && options.length === 0)) return null;
+  return (
+    <View style={styles.suggestionBox}>
+      {loading ? (
+        <ActivityIndicator color={THEME_PRIMARY} size="small" style={styles.suggestionLoader} />
+      ) : (
+        <ScrollView style={styles.suggestionScroll} nestedScrollEnabled>
+          {options.map(option => (
+            <TouchableOpacity
+              key={option.id}
+              style={styles.suggestionItem}
+              onPress={() => onSelect(option)}
+            >
+              <Text numberOfLines={1} style={styles.suggestionItemText}>
+                {option.name}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      )}
+    </View>
+  );
+};
+
+// Translation key of the first required field that is still empty, or null when the form is complete.
+const findMissingRequiredField = (form: typeof EMPTY_FORM): string | null => {
   if (!form.customerName.trim()) return 'rn_customer_name_is_required';
   if (!form.address.trim()) return 'rn_primary_address_is_required';
   if (!form.state.trim() || !form.city.trim() || !form.pinCode.trim()) {
@@ -191,59 +220,59 @@ const firstMissingRequiredKey = (form: typeof EMPTY_FORM): string | null => {
   return null;
 };
 
-// Body of the customer-tag picker: spinner, empty message, or the tag list.
-const CustomerTagOptions = ({
-  loading,
-  tags,
-  emptyText,
-  onSelect,
-}: {
-  loading: boolean;
-  tags: CustomerTagOption[];
-  emptyText: string;
-  onSelect: (option: CustomerTagOption) => void;
-}) => {
-  if (loading) {
-    return <ActivityIndicator color={THEME_PRIMARY} style={styles.tagModalLoader} />;
-  }
-  if (tags.length === 0) {
-    return <Text style={styles.tagModalEmptyText}>{emptyText}</Text>;
-  }
-  return (
-    <ScrollView style={styles.tagModalScroll}>
-      {tags.map(option => (
-        <TouchableOpacity
-          key={option.id}
-          style={styles.tagModalItem}
-          onPress={() => onSelect(option)}
-        >
-          <Text style={styles.tagModalItemText}>{option.name}</Text>
-        </TouchableOpacity>
-      ))}
-    </ScrollView>
-  );
+// The API answers with either camelCase or PascalCase keys.
+const readResponseCode = (response: unknown): string => {
+  const record = (response ?? {}) as Record<string, unknown>;
+  return String(record.code ?? record.Code ?? '');
 };
 
-// The form fields a picked phone contact can fill. All are strings in EMPTY_FORM.
-type ContactFormPatch = Partial<
-  Pick<typeof EMPTY_FORM, 'mobileNumber' | 'secondaryMobileNumber' | 'customerName'>
->;
-
-// Which form fields a picked phone contact fills: the secondary number, or the primary
-// number plus the name when the name is still empty (as in the other customer forms).
-const fieldsForPickedContact = (
-  target: 'mobile' | 'secondary',
-  contact: {name: string; phone: string},
-  currentName: string,
-): ContactFormPatch => {
-  if (target === 'secondary') {
-    return {secondaryMobileNumber: contact.phone};
-  }
-  return {
-    mobileNumber: contact.phone.replace(/\D/g, '').slice(0, 12),
-    ...(currentName.trim() ? {} : {customerName: contact.name}),
-  };
+const readResponseMessage = (response: unknown): string => {
+  const record = (response ?? {}) as Record<string, unknown>;
+  return String(record.message ?? record.Message ?? '').trim();
 };
+
+// Java (EnquiryDialogNew add-customer): same fields as update, plus
+// Telephone_Number and an AddressList entry carrying the representative.
+const buildAddCustomerPayload = (
+  payload: UpdateCustomerDetailsRequest,
+  form: typeof EMPTY_FORM,
+  extra: { ownerId: number; customerTagId: number; customerTagName: string },
+) => ({
+  Address: payload.Address,
+  BrandName: payload.BrandName,
+  BuildingNumber: payload.BuildingNumber,
+  City: payload.City,
+  CreatedBy: extra.ownerId,
+  CustomerName: payload.CustomerName,
+  CustomerTagId: extra.customerTagId,
+  CustomerTagName: extra.customerTagName,
+  Description: payload.Description,
+  EmailId: payload.EmailId,
+  Instructions: payload.Instructions,
+  IsActive: true,
+  MobileNumber: payload.MobileNumber,
+  ModelNumber: payload.ModelNumber,
+  PinCode: payload.PinCode,
+  SecondaryAddress: payload.SecondaryAddress,
+  SecondaryDescription: payload.SecondaryDescription,
+  SecondaryEmailId: payload.SecondaryEmailId,
+  SecondaryInstructions: payload.SecondaryInstructions,
+  SecondaryMobileNumber: payload.SecondaryMobileNumber,
+  State: payload.State,
+  Telephone_Number: form.telephoneNumber.trim(),
+  AddressList: [
+    {
+      AddressId: 0,
+      Address: payload.Address,
+      State: payload.State,
+      City: payload.City,
+      PinCode: payload.PinCode,
+      LandMarkPACI: form.secondaryDescription.trim(),
+      RepName: form.representativeName.trim(),
+      RepNo: form.representativeNumber.trim(),
+    },
+  ],
+});
 
 const EditCustomerModal = ({
   visible,
@@ -359,10 +388,14 @@ const EditCustomerModal = ({
   // Fills the phone field that opened the picker. The primary number also fills the name
   // when it is still empty, matching the other customer forms.
   const {openContacts, contactPickerModal} = useContactPicker(contact => {
-    setForm(previous => ({
-      ...previous,
-      ...fieldsForPickedContact(contactTarget, contact, previous.customerName),
-    }));
+    if (contactTarget === 'secondary') {
+      setField('secondaryMobileNumber', contact.phone);
+    } else {
+      setField('mobileNumber', contact.phone.replace(/\D/g, '').slice(0, 12));
+      if (!form.customerName.trim()) {
+        setField('customerName', contact.name);
+      }
+    }
   });
 
   const openContactsFor = (target: 'mobile' | 'secondary') => {
@@ -461,9 +494,9 @@ const EditCustomerModal = ({
   };
 
   const handleUpdate = async () => {
-    const missingKey = firstMissingRequiredKey(form);
-    if (missingKey) {
-      showFailureMsg(t(missingKey));
+    const missingFieldKey = findMissingRequiredField(form);
+    if (missingFieldKey) {
+      showFailureMsg(t(missingFieldKey));
       return;
     }
 
@@ -504,47 +537,11 @@ const EditCustomerModal = ({
       if (isAddMode) {
         // Java (EnquiryDialogNew add-customer): same fields as update, plus
         // Telephone_Number and an AddressList entry carrying the representative.
-        const addPayload = {
-          Address: payload.Address,
-          BrandName: payload.BrandName,
-          BuildingNumber: payload.BuildingNumber,
-          City: payload.City,
-          CreatedBy: ownerId,
-          CustomerName: payload.CustomerName,
-          CustomerTagId: customerTagId,
-          CustomerTagName: customerTagName,
-          Description: payload.Description,
-          EmailId: payload.EmailId,
-          Instructions: payload.Instructions,
-          IsActive: true,
-          MobileNumber: payload.MobileNumber,
-          ModelNumber: payload.ModelNumber,
-          PinCode: payload.PinCode,
-          SecondaryAddress: payload.SecondaryAddress,
-          SecondaryDescription: payload.SecondaryDescription,
-          SecondaryEmailId: payload.SecondaryEmailId,
-          SecondaryInstructions: payload.SecondaryInstructions,
-          SecondaryMobileNumber: payload.SecondaryMobileNumber,
-          State: payload.State,
-          Telephone_Number: form.telephoneNumber.trim(),
-          AddressList: [
-            {
-              AddressId: 0,
-              Address: payload.Address,
-              State: payload.State,
-              City: payload.City,
-              PinCode: payload.PinCode,
-              LandMarkPACI: form.secondaryDescription.trim(),
-              RepName: form.representativeName.trim(),
-              RepNo: form.representativeNumber.trim(),
-            },
-          ],
-        };
+        const addPayload = buildAddCustomerPayload(payload, form, { ownerId, customerTagId, customerTagName });
         const addResponse = ensureSuccess(
           await addCustomer(addPayload as unknown as Parameters<typeof addCustomer>[0]),
         );
-        const addRecord = (addResponse ?? {}) as unknown as Record<string, unknown>;
-        showSuccessMsg(String(addRecord.Message ?? addRecord.message ?? '').trim() || 'Customer added successfully.');
+        showSuccessMsg(readResponseMessage(addResponse) || 'Customer added successfully.');
         onUpdated({...addPayload});
         return;
       }
@@ -552,11 +549,10 @@ const EditCustomerModal = ({
       const response = await updateCustomerDetails(
         payload as unknown as Parameters<typeof updateCustomerDetails>[0],
       );
-      const responseRecord = (response ?? {}) as Record<string, unknown>;
-      const code = String(responseRecord.code ?? responseRecord.Code ?? '');
-      const message = String(responseRecord.message ?? responseRecord.Message ?? '').trim();
+      const code = readResponseCode(response);
+      const message = readResponseMessage(response);
 
-      if (code && code !== '200' && code !== '') {
+      if (code && code !== '200') {
         throw new Error(message || 'Unable to update customer details.');
       }
 
@@ -566,9 +562,7 @@ const EditCustomerModal = ({
         ...payload,
       });
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : 'Unable to update customer details.';
-      showFailureMsg(message);
+      showFailureMsg(error instanceof Error ? error.message : 'Unable to update customer details.');
     } finally {
       setIsSubmitting(false);
     }
@@ -640,31 +634,12 @@ const EditCustomerModal = ({
                     }}
                     onFocus={() => setShowStateSuggestions(true)}
                   />
-                  {shouldShowSuggestions(showStateSuggestions, form.state, isStateLoading, stateSuggestions) ? (
-                    <View style={styles.suggestionBox}>
-                      {isStateLoading ? (
-                        <ActivityIndicator
-                          color={THEME_PRIMARY}
-                          size="small"
-                          style={styles.suggestionLoader}
-                        />
-                      ) : (
-                        <ScrollView style={styles.suggestionScroll} nestedScrollEnabled>
-                          {stateSuggestions.map(option => (
-                            <TouchableOpacity
-                              key={option.id}
-                              style={styles.suggestionItem}
-                              onPress={() => handleStateSelect(option)}
-                            >
-                              <Text numberOfLines={1} style={styles.suggestionItemText}>
-                                {option.name}
-                              </Text>
-                            </TouchableOpacity>
-                          ))}
-                        </ScrollView>
-                      )}
-                    </View>
-                  ) : null}
+                  <SuggestionBox
+                    visible={showStateSuggestions && form.state.trim().length >= 2}
+                    loading={isStateLoading}
+                    options={stateSuggestions}
+                    onSelect={handleStateSelect}
+                  />
                 </View>
                 <View style={styles.halfWrap}>
                   <LabeledField
@@ -683,31 +658,12 @@ const EditCustomerModal = ({
                     }}
                     onFocus={() => setShowCitySuggestions(true)}
                   />
-                  {shouldShowSuggestions(showCitySuggestions, form.city, isCityLoading, citySuggestions) ? (
-                    <View style={styles.suggestionBox}>
-                      {isCityLoading ? (
-                        <ActivityIndicator
-                          color={THEME_PRIMARY}
-                          size="small"
-                          style={styles.suggestionLoader}
-                        />
-                      ) : (
-                        <ScrollView style={styles.suggestionScroll} nestedScrollEnabled>
-                          {citySuggestions.map(option => (
-                            <TouchableOpacity
-                              key={option.id}
-                              style={styles.suggestionItem}
-                              onPress={() => handleCitySelect(option)}
-                            >
-                              <Text numberOfLines={1} style={styles.suggestionItemText}>
-                                {option.name}
-                              </Text>
-                            </TouchableOpacity>
-                          ))}
-                        </ScrollView>
-                      )}
-                    </View>
-                  ) : null}
+                  <SuggestionBox
+                    visible={showCitySuggestions && form.city.trim().length >= 2}
+                    loading={isCityLoading}
+                    options={citySuggestions}
+                    onSelect={handleCitySelect}
+                  />
                 </View>
               </View>
 
@@ -921,12 +877,23 @@ const EditCustomerModal = ({
         >
           <View style={styles.tagModalSheet}>
             <Text style={styles.tagModalTitle}>{t('rn_select_customer_tag')}</Text>
-            <CustomerTagOptions
-              loading={isTagLoading}
-              tags={customerTags}
-              emptyText={t('rn_no_customer_tags_available')}
-              onSelect={handleTagSelect}
-            />
+            {isTagLoading ? (
+              <ActivityIndicator color={THEME_PRIMARY} style={styles.tagModalLoader} />
+            ) : customerTags.length === 0 ? (
+              <Text style={styles.tagModalEmptyText}>{t('rn_no_customer_tags_available')}</Text>
+            ) : (
+              <ScrollView style={styles.tagModalScroll}>
+                {customerTags.map(option => (
+                  <TouchableOpacity
+                    key={option.id}
+                    style={styles.tagModalItem}
+                    onPress={() => handleTagSelect(option)}
+                  >
+                    <Text style={styles.tagModalItemText}>{option.name}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            )}
           </View>
         </TouchableOpacity>
       </Modal>

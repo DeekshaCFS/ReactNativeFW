@@ -709,6 +709,77 @@ const CustomerDetailsScreen = ({
 
   const monthLabel = `${MONTH_NAMES[monthYear.month - 1]?.slice(0, 3)} ${monthYear.year}`;
 
+  // Spinner while loading, the error message if loading failed, else the list.
+  const renderStatusOrList = (
+    isLoading: boolean,
+    errorText: string | null | undefined,
+    renderList: () => React.ReactElement,
+  ) => {
+    if (isLoading) {
+      return (
+        <View style={styles.centerBox}>
+          <ActivityIndicator color={THEME_PRIMARY} size="large" />
+        </View>
+      );
+    }
+    return errorText ? renderEmpty(errorText) : renderList();
+  };
+
+  const renderTabContent = () => {
+    if (activeTab === 'task') {
+      return renderStatusOrList(isLoadingTasks, taskError, () => (
+        <FlatList
+          data={tasks}
+          keyExtractor={(item, index) => String(getTaskId(item) || index)}
+          renderItem={renderTaskCard}
+          contentContainerStyle={styles.listContent}
+          ListEmptyComponent={() => renderEmpty('No tasks found.')}
+        />
+      ));
+    }
+    if (activeTab === 'amc') {
+      return renderStatusOrList(isLoadingAmc, amcError, () => (
+        <FlatList
+          data={amcItems}
+          keyExtractor={(item, index) => getAMCId(item, index)}
+          renderItem={renderAmcCard}
+          contentContainerStyle={styles.docListContent}
+          ListEmptyComponent={() => renderEmpty('No AMC records found.')}
+        />
+      ));
+    }
+    if (activeTab === 'enquiry') {
+      return renderStatusOrList(isLoadingEnquiries, enquiryError, () => (
+        <FlatList
+          data={enquiries}
+          keyExtractor={(item, index) => String(getEnquiryId(item) || index)}
+          renderItem={renderEnquiryCard}
+          contentContainerStyle={styles.enquiryListContent}
+          ListEmptyComponent={() => renderEmpty('No enquiries found.')}
+        />
+      ));
+    }
+    return renderStatusOrList(isLoadingDocs, docsError, () =>
+      activeTab === 'quotation' ? (
+        <FlatList
+          data={quotations}
+          keyExtractor={(item, index) => String(getNumberField(item, ['id', 'Id']) || index)}
+          renderItem={renderQuotationCard}
+          contentContainerStyle={styles.docListContent}
+          ListEmptyComponent={() => renderEmpty('No quotations found.')}
+        />
+      ) : (
+        <FlatList
+          data={invoices}
+          keyExtractor={(item, index) => String(getNumberField(item, ['id', 'Id']) || index)}
+          renderItem={renderInvoiceCard}
+          contentContainerStyle={styles.docListContent}
+          ListEmptyComponent={() => renderEmpty('No invoices found.')}
+        />
+      ),
+    );
+  };
+
   if (selectedQuotation) {
     return (
       <QuotationDetailsScreen
@@ -823,77 +894,7 @@ const CustomerDetailsScreen = ({
         </View>
       ) : null}
 
-      {activeTab === 'task' ? (
-        isLoadingTasks ? (
-          <View style={styles.centerBox}>
-            <ActivityIndicator color={THEME_PRIMARY} size="large" />
-          </View>
-        ) : taskError ? (
-          renderEmpty(taskError)
-        ) : (
-          <FlatList
-            data={tasks}
-            keyExtractor={(item, index) => String(getTaskId(item) || index)}
-            renderItem={renderTaskCard}
-            contentContainerStyle={styles.listContent}
-            ListEmptyComponent={() => renderEmpty('No tasks found.')}
-          />
-        )
-      ) : activeTab === 'amc' ? (
-        isLoadingAmc ? (
-          <View style={styles.centerBox}>
-            <ActivityIndicator color={THEME_PRIMARY} size="large" />
-          </View>
-        ) : amcError ? (
-          renderEmpty(amcError)
-        ) : (
-          <FlatList
-            data={amcItems}
-            keyExtractor={(item, index) => getAMCId(item, index)}
-            renderItem={renderAmcCard}
-            contentContainerStyle={styles.docListContent}
-            ListEmptyComponent={() => renderEmpty('No AMC records found.')}
-          />
-        )
-      ) : activeTab === 'enquiry' ? (
-        isLoadingEnquiries ? (
-          <View style={styles.centerBox}>
-            <ActivityIndicator color={THEME_PRIMARY} size="large" />
-          </View>
-        ) : enquiryError ? (
-          renderEmpty(enquiryError)
-        ) : (
-          <FlatList
-            data={enquiries}
-            keyExtractor={(item, index) => String(getEnquiryId(item) || index)}
-            renderItem={renderEnquiryCard}
-            contentContainerStyle={styles.enquiryListContent}
-            ListEmptyComponent={() => renderEmpty('No enquiries found.')}
-          />
-        )
-      ) : isLoadingDocs ? (
-        <View style={styles.centerBox}>
-          <ActivityIndicator color={THEME_PRIMARY} size="large" />
-        </View>
-      ) : docsError ? (
-        renderEmpty(docsError)
-      ) : activeTab === 'quotation' ? (
-        <FlatList
-          data={quotations}
-          keyExtractor={(item, index) => String(getNumberField(item, ['id', 'Id']) || index)}
-          renderItem={renderQuotationCard}
-          contentContainerStyle={styles.docListContent}
-          ListEmptyComponent={() => renderEmpty('No quotations found.')}
-        />
-      ) : (
-        <FlatList
-          data={invoices}
-          keyExtractor={(item, index) => String(getNumberField(item, ['id', 'Id']) || index)}
-          renderItem={renderInvoiceCard}
-          contentContainerStyle={styles.docListContent}
-          ListEmptyComponent={() => renderEmpty('No invoices found.')}
-        />
-      )}
+      {renderTabContent()}
 
       <Modal
         visible={statusModalVisible}
