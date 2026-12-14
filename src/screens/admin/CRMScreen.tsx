@@ -47,11 +47,8 @@ import {getAdvanceServiceList} from '../../api/services/servicesService';
 import type {ServiceTypeListDTOResultData} from '../../api/services/services.types';
 import {getTaskTagList} from '../../api/task/taskService';
 import type {TagListResultData} from '../../api/task/task.types';
-import {BASE_URL} from '../../api/apiClient';
+import {getEnquiryFormUrl, getEnquiryQrImageUrl} from '../../config/urls';
 import {getCurrentCountryCode} from '../../state/session';
-// TODO(temp): inlined from URLConstant.Base.GET_LINK before URLConstant.ts was deleted.
-// Was: `${PROTOCOL}${SERVICE_IP}/EnquiryForm/EnquiryForm?Node=` where PROTOCOL='http://', SERVICE_IP='192.169.3.8'.
-const ENQUIRY_FORM_LINK = 'http://192.169.3.8/EnquiryForm/EnquiryForm?Node=';
 
 type AddEnquiryRequest = {
   CustomerDetailsid?: number;
@@ -1441,8 +1438,7 @@ const CRMScreen = ({
     setIsAddTaskModalOpen(true);
   };
 
-  const getEnquiryFormShareUrl = () =>
-    `${ENQUIRY_FORM_LINK}${encryptUserId(ownerId)}`;
+  const getEnquiryFormShareUrl = () => getEnquiryFormUrl(encryptUserId(ownerId));
 
   const openShareEnquiryModal = () => {
     setIsShareEnquiryModalOpen(true);
@@ -1468,11 +1464,7 @@ const CRMScreen = ({
     if (isDownloadingQrCode) {
       return;
     }
-    const qrUrl =
-      'https://quickchart.io/qr?text=' +
-      ENQUIRY_FORM_LINK +
-      encryptUserId(ownerId) +
-      '=&centerImageUrl=https://play-lh.googleusercontent.com/y7A-hlJPYg9k_b1eSAkZlsIyxKIwjIkuDXK5k4CKblLhzTGPSr42algKOaNECMOdJ84&size=500';
+    const qrUrl = getEnquiryQrImageUrl(encryptUserId(ownerId));
 
     setIsDownloadingQrCode(true);
     try {
@@ -1498,7 +1490,7 @@ const CRMScreen = ({
       }
     } catch {
       if (Platform.OS === 'android') {
-        showToast(t('sownload_failed'));
+        showToast(t('rn_download_failed'));
       } else {
         showFailureMsg(t('rn_unable_to_download_qr_code_right_now'));
       }

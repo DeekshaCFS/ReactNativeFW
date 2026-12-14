@@ -2,6 +2,10 @@
 #
 .DS_Store
 
+#Environment files with real keys
+.env*
+!.env.example
+
 # Xcode
 #
 build/
@@ -76,14 +80,8 @@ yarn-error.log
 !.yarn/sdks
 !.yarn/versions
 
+
 #Dev testing Payment keys
 src/payments/devPgKeys.ts
 
 android/app/src/main/assets/
-
-#Google maps
-src/config/env.ts
-
-#Environment files with real keys
-.env*
-!.env.example
