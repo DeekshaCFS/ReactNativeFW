@@ -176,6 +176,10 @@ const EMPTY_FORM = {
   modelNumber: '',
 };
 
+// The suggestion box shows once 2+ characters are typed and there is something to show (or loading).
+const shouldShowSuggestions = (visible: boolean, text: string, loading: boolean, suggestions: unknown[]) =>
+  visible && text.trim().length >= 2 && (loading || suggestions.length > 0);
+
 const EditCustomerModal = ({
   visible,
   ownerId,
@@ -586,9 +590,7 @@ const EditCustomerModal = ({
                     }}
                     onFocus={() => setShowStateSuggestions(true)}
                   />
-                  {showStateSuggestions &&
-                  form.state.trim().length >= 2 &&
-                  (isStateLoading || stateSuggestions.length > 0) ? (
+                  {shouldShowSuggestions(showStateSuggestions, form.state, isStateLoading, stateSuggestions) ? (
                     <View style={styles.suggestionBox}>
                       {isStateLoading ? (
                         <ActivityIndicator
@@ -631,9 +633,7 @@ const EditCustomerModal = ({
                     }}
                     onFocus={() => setShowCitySuggestions(true)}
                   />
-                  {showCitySuggestions &&
-                  form.city.trim().length >= 2 &&
-                  (isCityLoading || citySuggestions.length > 0) ? (
+                  {shouldShowSuggestions(showCitySuggestions, form.city, isCityLoading, citySuggestions) ? (
                     <View style={styles.suggestionBox}>
                       {isCityLoading ? (
                         <ActivityIndicator

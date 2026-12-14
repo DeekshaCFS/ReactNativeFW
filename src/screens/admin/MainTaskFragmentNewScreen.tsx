@@ -304,6 +304,19 @@ const normalizeTag = (tag: TagListResultData) => {
   };
 };
 
+const isDownloadable = (item: TasksListResultData, status: string) =>
+  status.toLowerCase() === 'completed' && item.TaskState === 3 && item.TaskClosureStatus === true;
+
+const TASK_STATUS_COLORS: Record<string, string> = {
+  completed: COLORS.statusCompleted,
+  onhold: COLORS.statusOnHold,
+  ongoing: COLORS.statusOngoing,
+  inactive: COLORS.statusInactive,
+};
+
+// Rejected, and any other status, stays red.
+const getTaskStatusColor = (status: string) => TASK_STATUS_COLORS[status.toLowerCase()] ?? COLORS.statusRejected;
+
 const MainTaskFragmentNewScreen = ({
   userId,
   month: controlledMonth,
@@ -642,22 +655,12 @@ const MainTaskFragmentNewScreen = ({
     const rowAction = getTaskRowAction(status);
     // Java: TasksListAdapter's per-status color switch (R.color.green/red/onhold/orange/light_gray).
     // Matches the technician TaskScreen's ribbon colors for consistency across the app.
-    const statusColor =
-      status.toLowerCase() === 'completed'
-        ? COLORS.statusCompleted
-        : status.toLowerCase() === 'onhold'
-          ? COLORS.statusOnHold
-          : status.toLowerCase() === 'ongoing'
-            ? COLORS.statusOngoing
-            : status.toLowerCase() === 'inactive'
-              ? COLORS.statusInactive
-              : COLORS.statusRejected; // Rejected, and any other status, stays red
+    const statusColor = getTaskStatusColor(status);
+    const isEditAction = rowAction === 'edit';
+    const showTag = !!tagName && tagName.toUpperCase() !== 'NA';
     // Java (TasksListAdapter): owners get the PDF download icon on a Completed
     // task once payment is received and the closure is done.
-    const showDownload =
-      status.toLowerCase() === 'completed' &&
-      item.TaskState === 3 &&
-      item.TaskClosureStatus === true;
+    const showDownload = isDownloadable(item, status);
 
     return (
       <View style={styles.taskCard}>
@@ -666,7 +669,7 @@ const MainTaskFragmentNewScreen = ({
             {status.toUpperCase()}
           </Text>
         </View>
-        {tagName && tagName.toUpperCase() !== 'NA' ? (
+        {showTag ? (
           <View style={styles.tagRibbon}>
             <Text numberOfLines={1} style={styles.ribbonText}>
               {tagName.toUpperCase()}
@@ -733,12 +736,8 @@ const MainTaskFragmentNewScreen = ({
             hitSlop={10}
             onPress={() => setTaskFormValues(buildTaskFormValues(item, rowAction))}>
             <Ionicons
-              name={rowAction === 'edit' ? 'create-outline' : 'refresh'}
-              style={
-                rowAction === 'edit'
-                  ? [styles.rowActionIcon, styles.rowEditIcon]
-                  : styles.rowActionIcon
-              }
+              name={isEditAction ? 'create-outline' : 'refresh'}
+              style={isEditAction ? [styles.rowActionIcon, styles.rowEditIcon] : styles.rowActionIcon}
             />
           </TouchableOpacity>
         ) : null}

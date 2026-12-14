@@ -207,6 +207,21 @@ const getLeaveEmployeeName = (item: LeaveListItem) =>
     .trim()
     .replace(/\s+/g, ' ') || `Employee ${item.UserID ?? '-'}`;
 
+const getBatteryColor = (percent: number) => {
+  if (percent >= 51) return COLORS.success;
+  return percent >= 21 ? COLORS.statusOngoing : COLORS.primary;
+};
+
+const ATTENDANCE_COLORS: Record<string, string> = {
+  present: COLORS.success,
+  absent: COLORS.statusRejected,
+  idle: COLORS.statusOngoing,
+  'on leave': COLORS.attLeave,
+  onleave: COLORS.attLeave,
+};
+
+const getAttendanceColor = (attendanceLower: string) => ATTENDANCE_COLORS[attendanceLower] ?? COLORS.darkGray;
+
 const EmployeeManagementScreen = ({
   ownerId,
   contentTopOffset = 0,
@@ -748,21 +763,8 @@ const EmployeeManagementScreen = ({
     const designation = clean(item.DesignationName);
     const zone = clean(item.ZoneName);
     const batteryValue = Number(battery ?? 0);
-    const batteryColor =
-      batteryValue >= 51
-        ? COLORS.success
-        : batteryValue >= 21
-        ? COLORS.statusOngoing
-        : COLORS.primary;
-    const pillColor = isPresent
-      ? COLORS.success
-      : attendanceLower === 'absent'
-      ? COLORS.statusRejected
-      : attendanceLower === 'idle'
-      ? COLORS.statusOngoing
-      : attendanceLower === 'on leave' || attendanceLower === 'onleave'
-      ? COLORS.attLeave
-      : COLORS.darkGray;
+    const batteryColor = getBatteryColor(batteryValue);
+    const pillColor = getAttendanceColor(attendanceLower);
 
     return (
       <Pressable

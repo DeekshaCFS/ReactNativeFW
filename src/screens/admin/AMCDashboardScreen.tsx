@@ -732,6 +732,18 @@ const getTotalServiceCount = (item: AMCListItem) => {
   return total > 0 ? total : 12;
 };
 
+const getAmcAmountErrorKey = (
+  underWarranty: boolean,
+  amcAmount: string,
+  amcAmountValue: number,
+  receivedAmountValue: number,
+): string | null => {
+  if (!underWarranty && !amcAmount.trim()) return 'rn_please_enter_service_amount';
+  return receivedAmountValue > amcAmountValue ? 'rn_received_amount_cannot_be_greater_than_ser' : null;
+};
+
+const getErrorText = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback);
+
 const AMCDashboardScreen = ({
   ownerId,
   openAddAmcTrigger,
@@ -1035,82 +1047,38 @@ const AMCDashboardScreen = ({
 
     const owner = ownerId || getCurrentUserId();
 
-    if (!amcName.trim()) {
-      showFailureMsg(t('please_enter_amc_name'));
+    // Required fields, in form order; the first one that is empty is reported.
+    const requiredChecks: [boolean, string][] = [
+      [!amcName.trim(), 'please_enter_amc_name'],
+      [!customerName.trim(), 'please_enter_cust_name'],
+      [!customerNumber.trim(), 'please_enter_cust_number'],
+      [!customerAddress.trim(), 'please_enter_address'],
+      [!customerLandmark.trim(), 'please_enter_landmark'],
+      [!brandName.trim(), 'rn_please_enter_brand_name'],
+      [!modelName.trim(), 'rn_please_enter_model_name'],
+      [!serialNo.trim(), 'rn_please_enter_serial_no'],
+      [!activationDate, 'rn_please_select_activation_date'],
+      [!contractDate, 'rn_please_select_contract_date'],
+      [!serviceTime, 'rn_please_select_service_time'],
+      [!selectedServiceCount, 'rn_please_select_number_of_services'],
+      [!selectedOccurrence, 'rn_please_select_occurrence'],
+    ];
+    const missingKey = requiredChecks.find(([missing]) => missing)?.[1];
+    if (missingKey) {
+      showFailureMsg(t(missingKey));
       return;
     }
-
-    if (!customerName.trim()) {
-      showFailureMsg(t('please_enter_cust_name'));
-      return;
-    }
-
-    if (!customerNumber.trim()) {
-      showFailureMsg(t('please_enter_cust_number'));
-      return;
-    }
-
-    if (!customerAddress.trim()) {
-      showFailureMsg(t('please_enter_address'));
-      return;
-    }
-
-    if (!customerLandmark.trim()) {
-      showFailureMsg(t('please_enter_landmark'));
-      return;
-    }
-
-    if (!brandName.trim()) {
-      showFailureMsg(t('rn_please_enter_brand_name'));
-      return;
-    }
-
-    if (!modelName.trim()) {
-      showFailureMsg(t('rn_please_enter_model_name'));
-      return;
-    }
-
-    if (!serialNo.trim()) {
-      showFailureMsg(t('rn_please_enter_serial_no'));
-      return;
-    }
-
-    if (!activationDate) {
-      showFailureMsg(t('rn_please_select_activation_date'));
-      return;
-    }
-
-    if (!contractDate) {
-      showFailureMsg(t('rn_please_select_contract_date'));
-      return;
-    }
-
-    if (!serviceTime) {
-      showFailureMsg(t('rn_please_select_service_time'));
-      return;
-    }
-
-    if (!selectedServiceCount) {
-      showFailureMsg(t('rn_please_select_number_of_services'));
-      return;
-    }
-
-    if (!selectedOccurrence) {
-      showFailureMsg(t('rn_please_select_occurrence'));
-      return;
-    }
+    // Already covered by the table above; this keeps the narrowed types for the code below.
+    if (!activationDate || !contractDate || !serviceTime || !selectedOccurrence || !selectedServiceCount) return;
 
     // Same rules as Java's AMCDialog: amount is required when the product is
     // out of warranty, and the received amount can't exceed it.
     // Amount fields are hidden under warranty, so don't send stale values.
     const amcAmountValue = underWarranty ? 0 : Number(amcAmount) || 0;
     const receivedAmountValue = showReceivedAmount ? Number(receivedAmount) || 0 : 0;
-    if (!underWarranty && !amcAmount.trim()) {
-      showFailureMsg(t('rn_please_enter_service_amount'));
-      return;
-    }
-    if (receivedAmountValue > amcAmountValue) {
-      showFailureMsg(t('rn_received_amount_cannot_be_greater_than_ser'));
+    const amountErrorKey = getAmcAmountErrorKey(underWarranty, amcAmount, amcAmountValue, receivedAmountValue);
+    if (amountErrorKey) {
+      showFailureMsg(t(amountErrorKey));
       return;
     }
 
@@ -1191,9 +1159,7 @@ const AMCDashboardScreen = ({
       resetAddAMCForm();
       loadAMCList(true);
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : 'Unable to add AMC.';
-      showFailureMsg(message || 'AMC Error');
+      showFailureMsg(getErrorText(error, 'Unable to add AMC.') || 'AMC Error');
     } finally {
       setIsSubmitting(false);
     }
