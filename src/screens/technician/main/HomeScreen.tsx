@@ -40,6 +40,7 @@ import { prefetchFsrForTasks } from '../../../offline/offlineCache';
 import {usePdfDownload} from '../../../hooks/usePdfDownload';
 import {useTranslation} from 'react-i18next';
 
+import { withKeys } from '../../../utils/listKeys';
 // ── helpers ──────────────────────────────────────────────────────────────────
 
 // ── component ─────────────────────────────────────────────────────────────────
@@ -55,7 +56,7 @@ export default function HomeScreen({ navigation }: any) {
 
   const [token,   setToken]   = useState<string | null>(null);
   const [userId,  setUserId]  = useState<number | null>(null);
-  const [ownerId, setOwnerId] = useState<number | null>(null);
+  const [, setOwnerId] = useState<number | null>(null);
   const [name,    setName]    = useState<string | null>(null);
 
   const [taskStatusCounts, setTaskStatusCounts] = useState({
@@ -424,8 +425,8 @@ export default function HomeScreen({ navigation }: any) {
       <View style={styles.circleWrapper}>
         <Svg width={ARC_SIZE} height={ARC_SIZE}>
           <Circle cx={ARC_CX} cy={ARC_CY} r={ARC_RADIUS} fill="none" stroke={COLORS.tagBlue} strokeWidth={ARC_STROKE} />
-          {arcs.map((arc, i) => arc ? (
-            <Path key={i} d={arc.path} fill="none" stroke={arc.color} strokeWidth={ARC_STROKE} strokeLinecap="round" />
+          {withKeys(arcs).map(({ item: arc, key: iKey }) => arc ? (
+            <Path key={iKey} d={arc.path} fill="none" stroke={arc.color} strokeWidth={ARC_STROKE} strokeLinecap="round" />
           ) : null)}
         </Svg>
         <View style={styles.circleLabelBox} pointerEvents="none">

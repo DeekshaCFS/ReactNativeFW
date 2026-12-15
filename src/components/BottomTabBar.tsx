@@ -14,6 +14,8 @@ import { ms, sp, scale } from '../utils/responsive';
 import TourTarget from '../tour/TourTarget';
 import RippleTouchable from './RippleTouchable';
 
+const TOUR_KEY_BY_TAB: Record<string, string> = { Task: 'taskTab', CRM: 'crmTab', Employee: 'employeeTab' };
+
 const TAB_ICONS: Record<string, string> = {
   Home: 'home-outline',
   Task: 'document-text-outline',
@@ -119,7 +121,7 @@ const BottomTabBar = ({ state, navigation, quickActions = [], visibleTabs, activ
     );
     // On-demand App Tours (Java TapTargetSequence) spotlight these tabs; wrapping is inert
     // without an active tour.
-    const tourKey = name === 'Task' ? 'taskTab' : name === 'CRM' ? 'crmTab' : name === 'Employee' ? 'employeeTab' : null;
+    const tourKey = TOUR_KEY_BY_TAB[name] ?? null;
     return tourKey ? (
       <TourTarget key={name} tourKey={tourKey} style={styles.tourSlot}>
         {button}

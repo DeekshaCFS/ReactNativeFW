@@ -9,6 +9,7 @@ import { COLORS } from '../../../theme/theme';
 import { scale, vs, sp, ms } from '../../../utils/responsive';
 import { tr } from '../../../i18n/tr';
 
+import { withKeys } from '../../../utils/listKeys';
 // ─── Static data ──────────────────────────────────────────────────────────────
 
 type Answer = 'pass' | 'fail' | 'na';
@@ -188,8 +189,8 @@ function ChecklistForm({ checklist }: { checklist: Checklist }) {
         </Text>
         <View style={styles.formDivider} />
 
-        {checklist.sections.map((section, sIdx) => (
-          <View key={`section-${sIdx}`} style={styles.sectionCard}>
+        {withKeys(checklist.sections).map(({ item: section, key: sIdxKey }, sIdx) => (
+          <View key={sIdxKey} style={styles.sectionCard}>
             <Text style={styles.sectionTitle}>{section.title}</Text>
 
             {section.kind === 'fields' &&

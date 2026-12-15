@@ -3,8 +3,12 @@ const RAW_ERROR_PATTERN =
   /(https?:\/\/|\b\d{1,3}(\.\d{1,3}){3}\b|:\d{2,5}\b|failed to connect|unable to resolve|network request failed|timeout|econnrefused|enotfound)/i;
 
 export const toUserMessage = (error: unknown, fallback: string): string => {
-  const raw =
-    error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+  let raw = '';
+  if (error instanceof Error) {
+    raw = error.message;
+  } else if (typeof error === 'string') {
+    raw = error;
+  }
 
   if (__DEV__ && raw) {
     console.warn('[UserError]', raw);

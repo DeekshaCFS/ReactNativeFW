@@ -43,6 +43,7 @@ import {showFailureMsg, showToast} from '../../utils/toast';
 import {usePdfDownload} from '../../hooks/usePdfDownload';
 import {useTranslation} from 'react-i18next';
 
+import { withKeys } from '../../utils/listKeys';
 const THEME_PRIMARY = '#c3002f';
 
 // Matches Java's Quotation/UpdateQuotationStatus flow: the only status a quotation can be
@@ -274,16 +275,12 @@ const QuotationDetailsScreen = ({
   const status = details?.Status;
   const statusName = String(status?.StatusName ?? '').trim();
   // Java setData(): task_ongoing_dark / completed / colorPrimaryDark / green.
-  const statusColor =
-    statusName === 'Assigned'
-      ? '#FBC02D'
-      : statusName === 'Not Assigned'
-        ? '#6e41bf'
-        : statusName === 'Lost'
-          ? THEME_PRIMARY
-          : statusName === 'Task Completed'
-            ? '#03de73'
-            : '#6e41bf';
+  const statusColors: Record<string, string> = {
+    Assigned: '#FBC02D',
+    Lost: THEME_PRIMARY,
+    'Task Completed': '#03de73',
+  };
+  const statusColor = statusColors[statusName] ?? '#6e41bf';
   const statusLabel = statusName || initialStatusLabel || 'Not Assigned';
   // Java hides update / delete / add-task / add-AMC (INVISIBLE, space kept) once Assigned or Task Completed.
   const actionsHidden = statusName === 'Assigned' || statusName === 'Task Completed';
@@ -371,8 +368,8 @@ const QuotationDetailsScreen = ({
                 <Text style={[styles.tableHeaderCell, styles.eq]}>{t('rn_unit_price')}</Text>
                 <Text style={[styles.tableHeaderCell, styles.eq]}>{t('rn_total_price')}</Text>
               </View>
-              {itemList.map((line, index) => (
-                <View key={`item-${index}`} style={styles.listRow}>
+              {withKeys(itemList).map(({ item: line, key: indexKey }) => (
+                <View key={indexKey} style={styles.listRow}>
                   <Text style={[styles.rowCell, styles.eq, {textAlign: 'left'}]}>
                     {line.ItemName ?? ''}
                   </Text>
@@ -389,8 +386,8 @@ const QuotationDetailsScreen = ({
                 <Text style={[styles.tableHeaderCell, {flex: 0.3}]}>{t('rn_qty')}</Text>
                 <Text style={[styles.tableHeaderCell, {flex: 0.3}]}>{t('rn_service_price_2')}</Text>
               </View>
-              {serviceList.map((line, index) => (
-                <View key={`service-${index}`} style={styles.listRow}>
+              {withKeys(serviceList).map(({ item: line, key: indexKey }) => (
+                <View key={indexKey} style={styles.listRow}>
                   <Text style={[styles.rowCell, {flex: 0.42, textAlign: 'left'}]}>
                     {line.ServiceName ?? ''}
                   </Text>

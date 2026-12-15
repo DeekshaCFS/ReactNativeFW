@@ -57,6 +57,8 @@ type ViewState =
   | {level: 'model'; brand: BrandItem}
   | {level: 'serial'; brand: BrandItem; model: ModelItem};
 
+const LEVEL_TITLES: Record<string, string> = { brand: 'Brand Config', model: 'Model Config' };
+
 const BrandModelInner: React.FC<Props> = ({ownerId}) => {
   const { t } = useTranslation();
   const {askDelete, deleteDialog} = useConfirmDelete();
@@ -121,7 +123,7 @@ const BrandModelInner: React.FC<Props> = ({ownerId}) => {
   const navigation = useNavigation<any>();
   useEffect(() => {
     navigation.setParams({
-      currentSectionTitle: view.level === 'brand' ? 'Brand Config' : view.level === 'model' ? 'Model Config' : 'Serial Config',
+      currentSectionTitle: LEVEL_TITLES[view.level] ?? 'Serial Config',
     });
   }, [view.level, navigation]);
 
@@ -167,8 +169,8 @@ const BrandModelInner: React.FC<Props> = ({ownerId}) => {
       void fetchBrands();
     } else if (view.level === 'model') {
       if (view.brand.BrandId) void fetchModels(view.brand.BrandId);
-    } else {
-      if (view.brand.BrandId && view.model.ModelId) void fetchSerials(view.brand.BrandId, view.model.ModelId);
+    } else if (view.brand.BrandId && view.model.ModelId) {
+      void fetchSerials(view.brand.BrandId, view.model.ModelId);
     }
   };
 

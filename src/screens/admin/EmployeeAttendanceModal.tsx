@@ -31,6 +31,7 @@ import { showToast } from '../../utils/toast';
 
 import { useTranslation } from 'react-i18next';
 import { tr } from '../../i18n/tr';
+import { withKeys } from '../../utils/listKeys';
 type Props = {
   visible: boolean;
   employee: EmployeeListItem | null;
@@ -58,13 +59,8 @@ const getDotColor = (record: TechMonthlyAttendanceResultData | undefined, cellDa
 
 const statusColor = (record: TechMonthlyAttendanceResultData | undefined) => {
   if (!record) return '#f87171';
-  return record.Attendance === 'Present'
-    ? '#22c55e'
-    : record.Attendance === 'Idle'
-    ? '#f59e0b'
-    : record.Attendance === 'OnLeave'
-    ? '#000'
-    : '#f87171';
+  const colors: Record<string, string> = { Present: '#22c55e', Idle: '#f59e0b', OnLeave: '#000' };
+  return colors[record.Attendance ?? ''] ?? '#f87171';
 };
 
 const formatTime = (dateStr?: string) => {
@@ -243,8 +239,8 @@ const EmployeeAttendanceModal: React.FC<Props> = ({visible, employee, onClose}) 
               </View>
 
               <View style={styles.weekRow}>
-                {DAYS.map((d, i) => (
-                  <Text key={i} style={styles.weekText}>
+                {withKeys(DAYS).map(({ item: d, key: iKey }) => (
+                  <Text key={iKey} style={styles.weekText}>
                     {d}
                   </Text>
                 ))}

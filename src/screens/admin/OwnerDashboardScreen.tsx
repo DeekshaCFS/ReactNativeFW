@@ -23,6 +23,7 @@ import { showFailureMsg } from '../../utils/toast';
 import {useTranslation} from 'react-i18next';
 import { tr } from '../../i18n/tr';
 import TourTarget from '../../tour/TourTarget';
+import { withKeys } from '../../utils/listKeys';
 export type DayFilter = 'Today' | 'Week' | 'Month' | 'Year';
 
 const RING_SIZE = ms(170);
@@ -368,9 +369,9 @@ const OwnerDashboardScreen = ({
         <View style={styles.taskChartRow}>
           <View style={styles.taskChartLeft}>
             <View style={styles.taskChartRing}>
-              {ringSegments.map((color, index) => (
+              {withKeys(ringSegments).map(({ item: color, key: indexKey }, index) => (
                 <View
-                  key={index}
+                  key={indexKey}
                   style={[
                     styles.taskChartRingSegment,
                     {
@@ -451,8 +452,8 @@ const OwnerDashboardScreen = ({
             <View style={styles.ratingRow}>
               <Text style={styles.ratingValue}>{avgRating.toFixed(2)}</Text>
               <View style={styles.starsRow}>
-                {ratingStars.map((name, index) => (
-                  <Ionicons key={index} name={name} size={ms(16)} color={COLORS.primary} />
+                {withKeys(ratingStars).map(({ item: name, key: indexKey }) => (
+                  <Ionicons key={indexKey} name={name} size={ms(16)} color={COLORS.primary} />
                 ))}
               </View>
             </View>

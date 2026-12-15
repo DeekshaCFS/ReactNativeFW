@@ -11,6 +11,7 @@ import { COLORS } from '../theme/theme';
 import { scale, sp, vs } from '../utils/responsive';
 
 import {useTranslation} from 'react-i18next';
+import { withKeys } from '../utils/listKeys';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const ITEM_H = vs(60);
 const WHEEL_W = scale(64);
@@ -58,8 +59,8 @@ function Wheel({ labels, index, onChange }: WheelProps) {
         }}
         contentContainerStyle={{ paddingVertical: ITEM_H }}
       >
-        {labels.map((label, i) => (
-          <View key={label + i} style={styles.item}>
+        {withKeys(labels).map(({ item: label, key: iKey }, i) => (
+          <View key={iKey} style={styles.item}>
             <Text style={[styles.itemText, i === live ? styles.itemTextOn : styles.itemTextOff]}>{label}</Text>
           </View>
         ))}

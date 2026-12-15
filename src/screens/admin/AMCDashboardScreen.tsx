@@ -1646,8 +1646,12 @@ const AMCDashboardScreen = ({
   const openTimePicker = () => setTimePickerVisible(true);
 
   const dateValueFor = (field: AMCDateField | null): Date => {
-    const current =
-      field === 'activation' ? activationDate : field === 'contract' ? contractDate : field === 'expiry' ? expiryDate : null;
+    const currentByField: Record<string, Date | null | undefined> = {
+      activation: activationDate,
+      contract: contractDate,
+      expiry: expiryDate,
+    };
+    const current = field ? currentByField[field] ?? null : null;
     return current ?? new Date();
   };
 

@@ -193,9 +193,13 @@ const AccountsScreen = ({ownerId}: AccountsScreenProps) => {
   const navigation = useNavigation<any>();
   // Java toolbar titles on the detail pages.
   useEffect(() => {
-    navigation.setParams({
-      currentSectionTitle: selectedQuotationId !== null ? 'Quotation Details' : selectedInvoiceId !== null ? 'Invoice Details' : 'Accounts',
-    });
+    let sectionTitle = 'Accounts';
+    if (selectedQuotationId !== null) {
+      sectionTitle = 'Quotation Details';
+    } else if (selectedInvoiceId !== null) {
+      sectionTitle = 'Invoice Details';
+    }
+    navigation.setParams({ currentSectionTitle: sectionTitle });
   }, [selectedQuotationId, selectedInvoiceId, navigation]);
 
   // Back walks up one level: status picker -> list, details -> list. On the list itself
@@ -293,10 +297,6 @@ const AccountsScreen = ({ownerId}: AccountsScreenProps) => {
     setSubmittedSearch(searchText.trim());
   };
 
-  const clearSearch = () => {
-    setSearchText('');
-    setSubmittedSearch('');
-  };
 
   // quotation_list.xml / invoice_list.xml: 8dp-margin card radius 10, flush top-left status ribbon (9sp),
   // centred bold blue id, bold date at the right, 16sp bold title, 12dp detail rows.

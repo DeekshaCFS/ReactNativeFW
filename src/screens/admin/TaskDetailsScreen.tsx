@@ -46,6 +46,7 @@ import {useTranslation} from 'react-i18next';
 import {tr} from '../../i18n/tr';
 import { toUserMessage } from '../../utils/userErrorMessage';
 
+import { withKeys } from '../../utils/listKeys';
 type TaskDetailsTask = TasksListResultData | TaskListItem;
 
 type TaskDetailsScreenProps = {
@@ -328,7 +329,7 @@ const TaskDetailsScreen = ({
   const insets = useSafeAreaInsets();
   // With the shared (absolute) AppHeader above and no back bar, push the whole screen below it.
   const headerOffset = getHeaderOffset(hideBackBar, underAppHeader, insets.top);
-  const [closureLoaded, setClosureLoaded] = useState(false);
+  const [, setClosureLoaded] = useState(false);
   const [hasQrScans, setHasQrScans] = useState(false);
   const [task, setTask] = useState<TaskDetailsTask | null>(fallbackTask ?? null);
   const [reassignValues, setReassignValues] = useState<AddTaskInitialValues | null>(null);
@@ -605,7 +606,6 @@ const TaskDetailsScreen = ({
         <Text style={styles.fieldValue}>{value}</Text>
       </View>
     ));
-  const paymentModeId = getNumberField(record, ['paymentModeId', 'PaymentModeId']);
   const onHold = pickRecord(record, ['OnHoldTaskDtos', 'onHoldTaskDtos']);
   const onHoldDateTime = formatJavaDateTime(firstDefined(onHold.CreatedDate, onHold.createdDate), false);
   const onHoldReason = getStringField(onHold, ['onHoldNotes', 'OnHoldNotes']);
@@ -695,8 +695,8 @@ const TaskDetailsScreen = ({
         <Text style={styles.itemColumnHeading}>{t('issued_qty')}</Text>
         <Text style={styles.itemColumnHeading}>{t('used_qty')}</Text>
       </View>
-      {itemDetails.map((item, index) => (
-        <View key={index} style={styles.itemDetailsRow}>
+      {withKeys(itemDetails).map(({ item, key: indexKey }) => (
+        <View key={indexKey} style={styles.itemDetailsRow}>
           <Text style={styles.itemName} numberOfLines={1}>{getItemName(item)}</Text>
           <Text style={styles.itemQty}>{getIssuedQty(item)}</Text>
           <Text style={styles.itemQty}>{getUsedQty(item)}</Text>
@@ -806,8 +806,8 @@ const TaskDetailsScreen = ({
         <Text style={styles.itemColumnHeading}>{t('issued_qty')}</Text>
         <Text style={styles.itemColumnHeading}>{t('used_qty')}</Text>
       </View>
-      {itemDetails.map((item, index) => (
-        <View key={index} style={styles.itemDetailsRow}>
+      {withKeys(itemDetails).map(({ item, key: indexKey }) => (
+        <View key={indexKey} style={styles.itemDetailsRow}>
           <Text style={styles.itemName} numberOfLines={1}>{getItemName(item)}</Text>
           <Text style={styles.itemQty}>{getIssuedQty(item)}</Text>
           <Text style={styles.itemQty}>{getUsedQty(item)}</Text>
@@ -977,8 +977,8 @@ const TaskDetailsScreen = ({
         <Text style={styles.itemColumnHeading}>{t('used_qty')}</Text>
       </View>
       {itemDetails.length > 0 ? (
-        itemDetails.map((item, index) => (
-          <View key={index} style={styles.itemDetailsRow}>
+        withKeys(itemDetails).map(({ item, key: indexKey }) => (
+          <View key={indexKey} style={styles.itemDetailsRow}>
             <Text style={styles.itemName} numberOfLines={1}>
               {getItemName(item)}
             </Text>

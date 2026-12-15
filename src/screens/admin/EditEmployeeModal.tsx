@@ -73,7 +73,7 @@ const toApiDate = (value: string): string | undefined => {
   return match ? `${match[3]}-${match[2]}-${match[1]}T00:00:00` : undefined;
 };
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 
 type FormValues = {
   firstName: string;
@@ -146,10 +146,13 @@ const getPickerTitle = (picker: PickerKind | null): string => {
   }
 };
 
-const getAttachmentLabel = (attachment: {name: string; ext: string} | null): string =>
-  attachment
-    ? `${attachment.name}${attachment.ext ? `.${attachment.ext}` : ''}`
-    : tr('Choose .pdf, .jpeg, .jpg, .png, .xlsx, .txt, .zip, etc. max file size is 6 MB');
+const getAttachmentLabel = (attachment: {name: string; ext: string} | null): string => {
+  if (!attachment) {
+    return tr('Choose .pdf, .jpeg, .jpg, .png, .xlsx, .txt, .zip, etc. max file size is 6 MB');
+  }
+  const extension = attachment.ext ? `.${attachment.ext}` : '';
+  return `${attachment.name}${extension}`;
+};
 
 const optionOrNull = (id: unknown, label: string): PickerOption | null => (Number(id) ? {id: Number(id), label} : null);
 

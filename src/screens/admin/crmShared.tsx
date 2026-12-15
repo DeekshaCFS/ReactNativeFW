@@ -800,6 +800,19 @@ export const getServiceChildArray = (
   return [];
 };
 
+const getOwnIdKeys = (record: Record<string, unknown>): string[] => {
+  if (record.ServiceName != null) {
+    return ['Id'];
+  }
+  if (record.ServiceTypeSubCategoryName != null) {
+    return ['ServiceTypeSubCategoryId'];
+  }
+  if (record.ServiceTypeCategoryName != null) {
+    return ['ServiceTypeCategoryId'];
+  }
+  return [];
+};
+
 export const buildServiceTree = (
   items: AdvanceServiceItem[],
   depth = 0,
@@ -809,14 +822,7 @@ export const buildServiceTree = (
     .map((item, index) => {
       const record = item as Record<string, unknown>;
       const label = getStringField(record, SERVICE_LABEL_KEYS);
-      const ownIdKeys =
-        record.ServiceName != null
-          ? ['Id']
-          : record.ServiceTypeSubCategoryName != null
-            ? ['ServiceTypeSubCategoryId']
-            : record.ServiceTypeCategoryName != null
-              ? ['ServiceTypeCategoryId']
-              : [];
+      const ownIdKeys = getOwnIdKeys(record);
       const id =
         (ownIdKeys.length ? getNumberField(record, ownIdKeys) : 0) ||
         getNumberField(record, SERVICE_ID_KEYS) ||

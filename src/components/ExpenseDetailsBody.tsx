@@ -17,6 +17,7 @@ import type {
 } from '../api/expenditure/expenditure.types';
 
 import {useTranslation} from 'react-i18next';
+import { withKeys } from '../utils/listKeys';
 export const EXPENSE_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 // Java: mDate = year + "-" + (month + 1) + "-" + day (no zero padding).
 export const toExpenseApiDate = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
@@ -89,8 +90,8 @@ const ExpenseDetailsBody = ({details, loading, onAdd, showCurrency = false}: Pro
           <Text style={styles.naText}>{t('na')}</Text>
         </View>
       ) : (
-        expenses.map((item, index) => (
-          <View key={index} style={styles.expenseCard}>
+        withKeys(expenses).map(({ item, key: indexKey }) => (
+          <View key={indexKey} style={styles.expenseCard}>
             <View style={{flex: 1}}>
               <Text style={styles.expenseName} numberOfLines={1}>
                 {item.ExpenseName}

@@ -47,7 +47,7 @@ type AuthStackParamList = {
   };
 };
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 
 export default function LoginScreen() {
   const {t} = useTranslation();

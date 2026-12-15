@@ -12,6 +12,7 @@ import { ms, sp } from '../utils/responsive';
 import type { GetPostedTaskDocFile } from '../api/taskList/taskList.types';
 
 import {useTranslation} from 'react-i18next';
+import { withKeys } from '../utils/listKeys';
 // FileListAdapter: DocumnetTypeId -> label.
 const DOC_TYPE_LABEL: Record<number, string> = {
   0: 'NA',
@@ -44,11 +45,11 @@ export default function TaskAttachmentsSheet({ visible, taskName, files, onClose
         <Text style={styles.title} numberOfLines={1}>{taskName || 'Files'}</Text>
 
         <ScrollView style={styles.list} showsVerticalScrollIndicator>
-          {files.map((file, index) => {
+          {withKeys(files).map(({ item: file, key: indexKey }, index) => {
             const name = file.OriginalFileName ?? '';
             const url = file.FilePath ?? '';
             return (
-              <View key={file.FileId ?? index} style={styles.row}>
+              <View key={indexKey} style={styles.row}>
                 <Text style={styles.srNo}>{index + 1}</Text>
                 {isImage(name) && url ? (
                   <Image source={{ uri: url }} style={styles.fileIcon} />

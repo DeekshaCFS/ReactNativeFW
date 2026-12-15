@@ -25,6 +25,7 @@ import { showFailureMsg } from '../../../utils/toast';
 
 import {useTranslation} from 'react-i18next';
 import { tr } from '../../../i18n/tr';
+import { withKeys } from '../../../utils/listKeys';
 // ── Screen-local UI helpers (not Java DTOs — kept inline) ──────────────────
 const LeaveStatusId = { PENDING: 1, APPROVED: 2, DECLINED: 3 } as const;
 const LEAVE_STATUS_OPTIONS = ['Status', 'Approved', 'Declined', 'Pending'] as const;
@@ -538,11 +539,11 @@ export default function LeaveScreen({ onSwitchTab }: { onSwitchTab?: () => void 
             >
             {sheetMode === 'request' && (
               <View style={styles.balanceCard}>
-                {([
+                {withKeys(([
                   [['Half Day', 1], ['Full Day', 2]],
                   [['Casual Leave', 4], ['Sick Leave', 5]],
-                ] as [string, number][][]).map((pair, rowIndex) => (
-                  <View key={rowIndex} style={styles.balanceGridRow}>
+                ] as [string, number][][])).map(({ item: pair, key: rowIndexKey }) => (
+                  <View key={rowIndexKey} style={styles.balanceGridRow}>
                     {pair.map(([label, id]) => {
                       const bal = balanceFor(id);
                       return (

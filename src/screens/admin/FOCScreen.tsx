@@ -532,12 +532,14 @@ const FOCScreen: React.FC<FOCScreenProps> = ({
           />
         }
         ListEmptyComponent={
-          isFocInitialLoading ? null : focErrorMessage ? (
+          <>
+{!isFocInitialLoading && !!focErrorMessage && (
             <View style={styles.emptyState}>
               <Text style={styles.emptyTitle}>{t('rn_unable_to_load_requests')}</Text>
               <Text style={styles.emptyText}>{focErrorMessage}</Text>
             </View>
-          ) : (
+          )}
+{!isFocInitialLoading && !focErrorMessage && (
             <View style={styles.emptyState}>
               <Image
                 source={require('../../../assets/images/noresultfound.png')}
@@ -545,7 +547,8 @@ const FOCScreen: React.FC<FOCScreenProps> = ({
                 resizeMode="contain"
               />
             </View>
-          )
+          )}
+          </>
         }
         ListFooterComponent={
           isFocLoadingMore ? (

@@ -40,6 +40,7 @@ import {usePdfDownload} from '../../hooks/usePdfDownload';
 import {useTranslation} from 'react-i18next';
 import {trf, tr} from '../../i18n/tr';
 import { toUserMessage } from '../../utils/userErrorMessage';
+import { withKeys } from '../../utils/listKeys';
 type AMCDetailsScreenProps = NativeStackScreenProps<AdminStackParamList, 'AMCDetails'>;
 
 const THEME_PRIMARY = '#d30035';
@@ -900,8 +901,8 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
   // Server refusal of the delete (Java shows it as a toast; here it stays in the sheet).
   const [deleteRefusal, setDeleteRefusal] = useState<string | null>(null);
   const [placeSearchOpen, setPlaceSearchOpen] = useState(false);
-  const [historyRows, setHistoryRows] = useState<Record<string, unknown>[]>([]);
-  const [isHistoryLoading, setIsHistoryLoading] = useState(false);
+  const [historyRows] = useState<Record<string, unknown>[]>([]);
+  const [isHistoryLoading] = useState(false);
   const [renewModalVisible, setRenewModalVisible] = useState(false);
   const [renewActivationDate, setRenewActivationDate] = useState('');
   const [renewContractDate, setRenewContractDate] = useState('');
@@ -1232,8 +1233,12 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
     // Rs., else the raw symbol) -- see AMCDetailsFragment.setData().
     const currencySymbol = getCurrentCurrencySymbol();
     const amountPrefix = currencySymbol === 'Rs.' ? '₹' : currencySymbol;
-    const formatCurrencyAmount = (value: string) =>
-      value === 'NA' ? value : amountPrefix ? `${amountPrefix} ${value}` : value;
+    const formatCurrencyAmount = (value: string) => {
+      if (value === 'NA' || !amountPrefix) {
+        return value;
+      }
+      return `${amountPrefix} ${value}`;
+    };
 
     // Calculate remaining amount
     let remainingAmt = 'NA';
@@ -1468,12 +1473,14 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
     reminder: {title: t('reminder'), options: reminderOptions},
   });
 
-  const renderHistoryBody = () => (
-isHistoryLoading ? (
-            <ActivityIndicator color={THEME_PRIMARY} style={{marginVertical: 24}} />
-          ) : historyRows.length === 0 ? (
-            <Text style={styles.modalEmptyText}>{t('rn_no_renewal_history_found')}</Text>
-          ) : (
+  const renderHistoryBody = () => {
+    if (isHistoryLoading) {
+      return <ActivityIndicator color={THEME_PRIMARY} style={{marginVertical: 24}} />;
+    }
+    if (historyRows.length === 0) {
+      return <Text style={styles.modalEmptyText}>{t('rn_no_renewal_history_found')}</Text>;
+    }
+    return (
             <ScrollView>
               <View style={styles.histTable}>
                 <View style={styles.histHeadCol}>
@@ -1482,7 +1489,7 @@ isHistoryLoading ? (
                   ))}
                 </View>
                 <ScrollView horizontal>
-                  {historyRows.map((row: any, index: number) => {
+                  {withKeys(historyRows).map(({ item: row, key: indexKey }, index: number) => {
                     const day = (v: unknown) => String(v ?? '').split('T')[0];
                     const cells = [
                       String(index + 1),
@@ -1496,10 +1503,10 @@ isHistoryLoading ? (
                       formatAmount(row.ReceivedAmount ?? row.receivedAmount),
                     ];
                     return (
-                      <View key={index} style={styles.histDataCol}>
-                        {cells.map((c, i) => (
+                      <View key={indexKey} style={styles.histDataCol}>
+                        {withKeys(cells).map(({ item: c, key: iKey }, i) => (
                           <Text
-                            key={i}
+                            key={iKey}
                             numberOfLines={1}
                             style={[
                               styles.histDataCell,
@@ -1516,8 +1523,8 @@ isHistoryLoading ? (
                 </ScrollView>
               </View>
             </ScrollView>
-          )
-  );
+    );
+  };
 
   const renderEditForm = () => (
     editFormData ? (
@@ -1724,8 +1731,8 @@ isHistoryLoading ? (
         <Text style={[styles.sectionTitle, {marginTop: 20}]}>
           {details.serviceTasks.length ? tr('Services Details') : tr('Services Details : NA')}
         </Text>
-        {details.serviceTasks.map((task, index) => (
-          <View key={index} style={styles.serviceBlock}>
+        {withKeys(details.serviceTasks).map(({ item: task, key: indexKey }, index) => (
+          <View key={indexKey} style={styles.serviceBlock}>
             <Text style={styles.serviceTitle}>{trf('Service {{n}}', { n: index + 1 })}</Text>
             <DetailRow label={t('tech_name')} value={task.TechnicianName || 'NA'} first />
             <DetailRow label={t('date')} value={String(task.TaskDate ?? '').split('T')[0] || 'NA'} />
@@ -1802,11 +1809,12 @@ isHistoryLoading ? (
           visible={renewDatePicker !== null}
           mode="date"
           value={(() => {
-            const current =
-              renewDatePicker === 'activation' ? renewActivationDate
-              : renewDatePicker === 'contract' ? renewContractDate
-              : renewDatePicker === 'expiry' ? renewExpiryDate
-              : '';
+            const renewDateByPicker: Record<string, string> = {
+              activation: renewActivationDate,
+              contract: renewContractDate,
+              expiry: renewExpiryDate,
+            };
+            const current = (renewDatePicker && renewDateByPicker[renewDatePicker]) || '';
             const d = new Date(`${current.trim()}T00:00:00`);
             return isNaN(d.getTime()) ? new Date() : d;
           })()}

@@ -73,7 +73,7 @@ export default function DecimalInput({
   // Decimals allowed after a given whole part. With maxTotalDigits the decimal point also
   // counts toward the limit, so the whole part plus '.' plus decimals fits in maxTotalDigits.
   const decimalsFor = (whole: string) => decimalsAfterWhole(whole, maxTotalDigits, decimals);
-  const shown = integer ? raw : focused ? raw : padDecimal(raw, decimalsFor(raw.split('.')[0] ?? ''));
+  const shown = integer || focused ? raw : padDecimal(raw, decimalsFor(raw.split('.')[0] ?? ''));
 
   const input = (
     <TextInput

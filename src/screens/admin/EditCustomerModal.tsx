@@ -877,11 +877,13 @@ const EditCustomerModal = ({
         >
           <View style={styles.tagModalSheet}>
             <Text style={styles.tagModalTitle}>{t('rn_select_customer_tag')}</Text>
-            {isTagLoading ? (
+            {isTagLoading && (
               <ActivityIndicator color={THEME_PRIMARY} style={styles.tagModalLoader} />
-            ) : customerTags.length === 0 ? (
+            )}
+            {!isTagLoading && customerTags.length === 0 && (
               <Text style={styles.tagModalEmptyText}>{t('rn_no_customer_tags_available')}</Text>
-            ) : (
+            )}
+            {!isTagLoading && customerTags.length > 0 && (
               <ScrollView style={styles.tagModalScroll}>
                 {customerTags.map(option => (
                   <TouchableOpacity

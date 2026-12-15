@@ -31,6 +31,7 @@ import DecimalInput from '../../../components/DecimalInput';
 
 import {useTranslation} from 'react-i18next';
 import { tr } from '../../../i18n/tr';
+import { withKeys } from '../../../utils/listKeys';
 const FIELD_TYPE = {
   NUMBER: 1,
   TEXT: 2,
@@ -373,9 +374,9 @@ export default function TaskInputScreen({ navigation, route }: any) {
               ]}
             >
               <ScrollView style={{ maxHeight: ms(250) }} showsVerticalScrollIndicator={false}>
-                {['Select', ...(dropdown.field.DropdownValue ?? [])].map((item, idx) => (
+                {withKeys(['Select', ...(dropdown.field.DropdownValue ?? [])]).map(({ item, key: idxKey }) => (
                   <Pressable
-                    key={`${item}-${idx}`}
+                    key={idxKey}
                     style={styles.popupItem}
                     onPress={() => handleDropdownSelect(dropdown.field.FieldId, item)}
                   >

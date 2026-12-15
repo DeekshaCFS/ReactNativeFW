@@ -49,6 +49,7 @@ import TaskChecklistModal from './TaskChecklistScreen';
 
 import {useTranslation} from 'react-i18next';
 import { tr } from '../../../i18n/tr';
+import { withKeys } from '../../../utils/listKeys';
 // ─── Local Types ──────────────────────────────────────────────────────────────
 
 interface PhotoAsset {
@@ -286,9 +287,9 @@ function SignaturePad({ paths, onPathsChange, height = 160, onSizeChange, onDraw
       {/* pointerEvents none: touches must land on the container View, otherwise iOS reports
           locationX/Y relative to the Svg's child nodes and the stroke jumps around. */}
       <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
-        {paths.map((path, idx) => (
+        {withKeys(paths).map(({ item: path, key: idxKey }) => (
           <Path
-            key={idx}
+            key={idxKey}
             d={buildPathD(path.points)}
             stroke="#1C1C1E"
             strokeWidth={2.2}
@@ -374,9 +375,9 @@ const SignatureSnapshot = React.forwardRef<any, { paths: SignaturePath[]; size: 
   ({ paths, size }, ref) => (
     <Svg ref={ref} width={size.width} height={size.height}>
       <Rect x={0} y={0} width={size.width} height={size.height} fill="#FFFFFF" />
-      {paths.map((path, idx) => (
+      {withKeys(paths).map(({ item: path, key: idxKey }) => (
         <Path
-          key={idx}
+          key={idxKey}
           d={buildPathD(path.points)}
           stroke="#1C1C1E"
           strokeWidth={2.2}
@@ -604,8 +605,8 @@ export default function TaskClosure({ navigation, route }: any) {
   // before/after task photos; that caption-stamping step still needs to be
   // wired up here once the photo-caption UI exists — for now this captures
   // the permission + coordinates + address so that follow-up isn't blocked.
-  const [closureLocation, setClosureLocation] = useState<Coordinates | null>(null);
-  const [closureAddress, setClosureAddress] = useState<string | null>(null);
+  const [, setClosureLocation] = useState<Coordinates | null>(null);
+  const [, setClosureAddress] = useState<string | null>(null);
 
   useEffect(() => {
     void (async () => {
@@ -710,7 +711,7 @@ export default function TaskClosure({ navigation, route }: any) {
   const hasFSR = !!routeTask.FSRName;
   const [showFSRSheet, setShowFSRSheet] = useState(false);
   const [fsrLoading, setFsrLoading] = useState(false);
-  const [fsrName, setFsrName] = useState(fsrNameOf(routeTask));
+  const [fsrName] = useState(fsrNameOf(routeTask));
   const [fsrCategories, setFsrCategories] = useState<FSRCategory[]>([]);
   const [fsrStatusOptions, setFsrStatusOptions] = useState<FSRStatusOption[]>([]);
   // checkpointId -> chosen CheckpointStatusId
@@ -1384,9 +1385,9 @@ export default function TaskClosure({ navigation, route }: any) {
               {t('rn_please_fill_the_existing_note_before_addin')}
             </Text>
           )}
-          {technicalNotes.map((note, idx) => (
+          {withKeys(technicalNotes).map(({ item: note, key: idxKey }, idx) => (
             <Pressable
-              key={`note-${idx}`}
+              key={idxKey}
               style={styles.noteChip}
               onPress={() => {
                 setActiveNoteIndex(idx);
@@ -1493,10 +1494,10 @@ export default function TaskClosure({ navigation, route }: any) {
               {t('rn_please_fill_the_existing_device_before_add')}
             </Text>
           )}
-          {devices.map((device, idx) => {
+          {withKeys(devices).map(({ item: device, key: idxKey }, idx) => {
             const isExpanded = expandedDeviceIndex === idx;
             return (
-              <View key={`device-${idx}`} style={styles.deviceChipWrapper}>
+              <View key={idxKey} style={styles.deviceChipWrapper}>
                 <Pressable
                   style={styles.deviceHeader}
                   onPress={() => setExpandedDeviceIndex(isExpanded ? null : idx)}
@@ -1600,10 +1601,13 @@ export default function TaskClosure({ navigation, route }: any) {
                                   style={styles.photoPreview}
                                   resizeMode="cover"
                                 />
-                              ) : pIdx === 0 ? (
-                                <Ionicons name="camera-outline" size={ms(64)} color={COLORS.lightGray} style={{ opacity: 0.7 }} />
                               ) : (
-                                <Ionicons name="add-circle-outline" size={ms(34)} color={COLORS.lightGray} style={{ opacity: 0.7 }} />
+                                <Ionicons
+                                  name={pIdx === 0 ? 'camera-outline' : 'add-circle-outline'}
+                                  size={ms(pIdx === 0 ? 64 : 34)}
+                                  color={COLORS.lightGray}
+                                  style={{ opacity: 0.7 }}
+                                />
                               )}
                             </Pressable>
                           </View>
@@ -1671,9 +1675,9 @@ export default function TaskClosure({ navigation, route }: any) {
           >
             {customerSignPaths.length > 0 ? (
               <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
-                {customerSignPaths.map((path, idx) => (
+                {withKeys(customerSignPaths).map(({ item: path, key: idxKey }) => (
                   <Path
-                    key={idx}
+                    key={idxKey}
                     d={buildPathD(path.points)}
                     stroke="#1C1C1E"
                     strokeWidth={2.2}
@@ -1962,8 +1966,8 @@ export default function TaskClosure({ navigation, route }: any) {
               ) : (
                 <>
                   {/* ── Assigned items (Task.MultipleItemAssigned) ── */}
-                  {assignedSlots.map((slot, idx) => (
-                    <View key={`assigned-${idx}`} style={usedItemStyles.itemRow}>
+                  {withKeys(assignedSlots).map(({ item: slot, key: idxKey }, idx) => (
+                    <View key={idxKey} style={usedItemStyles.itemRow}>
                       <Text style={usedItemStyles.itemName} numberOfLines={2}>
                         {idx + 1}. {slot.ItemName}
                       </Text>
@@ -1993,10 +1997,10 @@ export default function TaskClosure({ navigation, route }: any) {
                   )}
 
                   {/* ── Ad-hoc "Add More" slots (max 10) ── */}
-                  {Array.from({ length: visibleSlotCount }).map((_, idx) => {
+                  {withKeys(Array.from({ length: visibleSlotCount })).map(({ item: _, key: idxKey }, idx) => {
                     const slot = adHocSlots[idx];
                     return (
-                      <View key={`adhoc-${idx}`} style={usedItemStyles.adHocBlock}>
+                      <View key={idxKey} style={usedItemStyles.adHocBlock}>
                         {/* Header row: # Item1 + red X */}
                         <View style={usedItemStyles.slotHeaderRow}>
                           <Text style={usedItemStyles.slotLabel}>{t('item')}{idx + 1}</Text>
@@ -2115,11 +2119,13 @@ export default function TaskClosure({ navigation, route }: any) {
               contentContainerStyle={fsrStyles.listContent}
               showsVerticalScrollIndicator={false}
             >
-              {fsrLoading ? (
+              {fsrLoading && (
                 <ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: vs(30) }} />
-              ) : fsrCategories.length === 0 ? (
+              )}
+              {!fsrLoading && fsrCategories.length === 0 && (
                 <Text style={fsrStyles.emptyText}>{t('rn_no_checkpoints_found_for_this_fsr')}</Text>
-              ) : (
+              )}
+              {!fsrLoading && fsrCategories.length > 0 && (
                 fsrCategories.map(category => (
                   <View key={category.CategoryId} style={fsrStyles.categoryBlock}>
                     <Text style={fsrStyles.categoryName}>{category.CategoryName}</Text>

@@ -876,10 +876,15 @@ const EmployeeManagementScreen = ({
     // string's actual API value doesn't reliably say "Declined" (it can come
     // back as "Rejected"), so matching on it silently missed the red case.
     const statusId = Number(item.LeaveStatusId) || 0;
-    const status =
-      statusId === 2 ? 'Approved' : statusId === 3 ? 'Declined' : 'Pending';
-    const statusColor =
-      statusId === 2 ? '#00C900' : statusId === 3 ? COLORS.primary : '#0000FF';
+    let status = 'Pending';
+    let statusColor = '#0000FF';
+    if (statusId === 2) {
+      status = 'Approved';
+      statusColor = '#00C900';
+    } else if (statusId === 3) {
+      status = 'Declined';
+      statusColor = COLORS.primary;
+    }
     const leaveType = String(item.LeaveType ?? 'Full Day').trim();
     const isHalfDay = leaveType.toLowerCase().includes('half');
     const employeeName = getLeaveEmployeeName(item);

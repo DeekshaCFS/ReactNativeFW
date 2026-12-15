@@ -56,6 +56,7 @@ import { showFailureMsg, showSuccessMsg } from '../../utils/toast';
 import { useTranslation } from 'react-i18next';
 import {tr} from '../../i18n/tr';
 import {setHeaderBack} from '../../state/headerBack';
+import { withKeys } from '../../utils/listKeys';
 type Props = {
   ownerId: number;
 };
@@ -136,7 +137,7 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
     void fetchTree();
   }, [fetchTree]);
 
-  const subCategoryId = view.level === 'subcategory' ? view.category.ServiceTypeCategoryId : view.level === 'service' ? view.category.ServiceTypeCategoryId : null;
+  const subCategoryId = view.level === 'subcategory' || view.level === 'service' ? view.category.ServiceTypeCategoryId : null;
   const serviceSubId = view.level === 'service' ? view.subcategory.ServiceTypeSubCategoryId : null;
 
   useEffect(() => {
@@ -547,9 +548,9 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
               showsHorizontalScrollIndicator={false}
               onMomentumScrollEnd={e => setPhotoIndex(Math.round(e.nativeEvent.contentOffset.x / slideW))}
             >
-              {photos.map((p, i) => (
+              {withKeys(photos).map(({ item: p, key: iKey }) => (
                 <ServiceThumb
-                  key={i}
+                  key={iKey}
                   uri={p && String(p).trim().toUpperCase() !== 'NA' ? p : null}
                   style={{width: slideW, height: ms(150), resizeMode: 'cover'}}
                   fallback={require('../../../assets/images/service1.png')}
@@ -558,8 +559,8 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
             </ScrollView>
           </View>
           <View style={styles.dots}>
-            {photos.map((_, i) => (
-              <View key={i} style={[styles.dot, i === photoIndex && styles.dotActive]} />
+            {withKeys(photos).map(({ item: _, key: iKey }, i) => (
+              <View key={iKey} style={[styles.dot, i === photoIndex && styles.dotActive]} />
             ))}
           </View>
 

@@ -11,6 +11,7 @@ import Modal from './AppModal';
 import {ms, sp} from '../utils/responsive';
 import {useTranslation} from 'react-i18next';
 
+import { withKeys } from '../utils/listKeys';
 type Props = {
   visible: boolean;
   mode: 'date' | 'time';
@@ -97,12 +98,12 @@ const AppDateTimePicker: React.FC<Props> = ({
           </View>
 
           <View style={styles.calendarGrid}>
-            {DAY_NAMES.map((dayName, index) => (
-              <Text key={`${dayName}-${index}`} style={styles.weekdayText}>
+            {withKeys(DAY_NAMES).map(({ item: dayName, key: indexKey }) => (
+              <Text key={indexKey} style={styles.weekdayText}>
                 {dayName}
               </Text>
             ))}
-            {days.map((day, index) => {
+            {withKeys(days).map(({ item: day, key: indexKey }) => {
               const isSelected =
                 day > 0 &&
                 selected.getDate() === day &&
@@ -111,7 +112,7 @@ const AppDateTimePicker: React.FC<Props> = ({
               const disabled = day > 0 && isDisabled(day);
               return (
                 <Pressable
-                  key={`${day}-${index}`}
+                  key={indexKey}
                   disabled={!day || disabled}
                   style={[styles.calendarDay, disabled ? {opacity: 0.35} : null]}
                   onPress={() => setSelected(new Date(year, month, day))}>

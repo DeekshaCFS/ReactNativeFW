@@ -227,6 +227,7 @@ import { showFailureMsg, showSuccessMsg, showToast } from '../../utils/toast';
 import {useTranslation} from 'react-i18next';
 import { showImageSourceDialog } from '../../components/ImageSourceHost';
 import { tr } from '../../i18n/tr';
+import { withKeys } from '../../utils/listKeys';
 // Enquiry form: same Java dialog sheet / header / outlined-field metrics as the Add Task form
 // (dialog_enquiry_new), layered over the CRM-wide styles.
 const eq = {...styles, ...taskStyles};
@@ -795,7 +796,7 @@ const CRMScreen = ({
   const [showNumberSuggestions, setShowNumberSuggestions] = useState(false);
 
   const [stateId, setStateId] = useState(0);
-  const [cityId, setCityId] = useState(0);
+  const [, setCityId] = useState(0);
   const [allStateOptions, setAllStateOptions] = useState<StateOption[]>([]);
   const [stateSuggestions, setStateSuggestions] = useState<StateOption[]>([]);
   const [isStateLoading, setIsStateLoading] = useState(false);
@@ -1922,17 +1923,23 @@ const CRMScreen = ({
       ) : null
   );
 
-  const renderList = () => (
-    activeTab === 'enquiries' ? (
-        isLoadingEnquiries ? (
+  const renderList = () => {
+    if (activeTab === 'enquiries') {
+      if (isLoadingEnquiries) {
+        return (
           <View style={styles.centerBox}>
             <ActivityIndicator color={THEME_PRIMARY} size="large" />
           </View>
-        ) : enquiryError ? (
+        );
+      }
+      if (enquiryError) {
+        return (
           <View style={styles.centerBox}>
             <Text style={styles.errorText}>{enquiryError}</Text>
           </View>
-        ) : (
+        );
+      }
+      return (
           <FlatList
             data={filteredEnquiries}
             keyExtractor={(item, index) =>
@@ -1953,16 +1960,23 @@ const CRMScreen = ({
               </View>
             }
           />
-        )
-      ) : isLoadingCustomers ? (
+      );
+    }
+    if (isLoadingCustomers) {
+      return (
         <View style={styles.centerBox}>
           <ActivityIndicator color={THEME_PRIMARY} size="large" />
         </View>
-      ) : customerError ? (
+      );
+    }
+    if (customerError) {
+      return (
         <View style={styles.centerBox}>
           <Text style={styles.errorText}>{customerError}</Text>
         </View>
-      ) : (
+      );
+    }
+    return (
         <FlatList
           data={filteredCustomers}
           keyExtractor={(item, index) => {
@@ -1986,8 +2000,8 @@ const CRMScreen = ({
             </View>
           }
         />
-      )
-  );
+    );
+  };
 
   const customerDetailsOverlay = selectedCustomer ? (
     <View style={StyleSheet.absoluteFill}>
@@ -2403,9 +2417,9 @@ const CRMScreen = ({
                 </View>
 
                 <View style={enquiryStyles.photoRow}>
-                  {photos.map((photo, index) => (
+                  {withKeys(photos).map(({ item: photo, key: indexKey }, index) => (
                     <TouchableOpacity
-                      key={index}
+                      key={indexKey}
                       style={enquiryStyles.photoBox}
                       onPress={() =>
                         photo ? removePhoto(index) : handlePhotoBoxPress(index)

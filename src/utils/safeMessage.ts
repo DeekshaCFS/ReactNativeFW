@@ -33,7 +33,7 @@ export const sanitizeForUser = (input: unknown, fallback = GENERIC_ERROR): strin
   });
   cleaned = cleaned
     .replace(/\s{2,}/g, ' ')
-    .replace(/\s+([.,!?:;])/g, '$1')
+    .replace(/ ([.,!?:;])/g, '$1')
     .trim();
 
   // Nothing readable is left (for example just "to /" or punctuation).

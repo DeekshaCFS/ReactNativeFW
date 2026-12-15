@@ -41,6 +41,7 @@ import { DEV_PG_KEYS } from '../../../payments/devPgKeys';
 import { useTranslation } from 'react-i18next';
 import { showImageSourceDialog } from '../../../components/ImageSourceHost';
 
+import { withKeys } from '../../../utils/listKeys';
 // Java (TechPaymentReceivedFragmentNew): first spinner is the mode, the type spinner only
 // appears for Offline.
 const PAYMENT_MODES = ['Select Payment Mode', 'Online', 'Offline'] as const;
@@ -221,8 +222,8 @@ export default function PaymentReceivedScreen({ navigation, route }: any) {
   const [adjustments, setAdjustments] = useState<AdjustmentRow[]>([]);
   const [pickerOpen, setPickerOpen] = useState<'mode' | 'type' | null>(null);
 
-  const [pgActive, setPgActive] = useState(false);
-  const [pgName, setPgName] = useState('');
+  const [, setPgActive] = useState(false);
+  const [, setPgName] = useState('');
   const currencySymbol = getCurrentCurrencySymbol();
   const taskCurrency = getTaskCurrency(currencySymbol);
   const actionButtonStyle = [styles.actionButton, submitting && styles.submitButtonDisabled];
@@ -531,8 +532,8 @@ export default function PaymentReceivedScreen({ navigation, route }: any) {
             <Text style={styles.taskAmount}>{taskCurrency} {formatAmount(taskAmount ?? 0)}</Text>
           </View>
 
-          {addedItems.map((item, idx) => (
-            <View key={idx} style={styles.itemRow}>
+          {withKeys(addedItems).map(({ item, key: idxKey }) => (
+            <View key={idxKey} style={styles.itemRow}>
               <Text style={styles.itemName}>{item.ItemName}</Text>
               <Text style={styles.itemQty}>{item.UsedItemQty ?? 0}</Text>
               <Text style={styles.itemPrice}>
@@ -546,8 +547,8 @@ export default function PaymentReceivedScreen({ navigation, route }: any) {
         <View style={[styles.card, styles.tintedCard]}>
           <Text style={styles.sectionTitle}>{t('title_add_services')}</Text>
 
-          {adjustments.map((row, index) => (
-            <View key={index} style={{ marginTop: vs(6) }}>
+          {withKeys(adjustments).map(({ item: row, key: indexKey }, index) => (
+            <View key={indexKey} style={{ marginTop: vs(6) }}>
               <View style={styles.serviceHeader}>
                 <Text style={styles.serviceNo}>#{index + 1}</Text>
                 <Pressable onPress={() => removeAdjustmentRow(index)} hitSlop={8}>

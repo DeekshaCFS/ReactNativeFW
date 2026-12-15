@@ -354,7 +354,7 @@ const MainTaskFragmentNewScreen = ({
   const year = isControlled ? (controlledYear as number) : ownMonthYear.year;
 
   const [isMonthPickerOpen, setIsMonthPickerOpen] = useState(false);
-  const [pendingMonth, setPendingMonth] = useState(month);
+  const [, setPendingMonth] = useState(month);
   const [pendingYear, setPendingYear] = useState(year);
   const monthOptions = useMemo(() => getRecentTaskMonthOptions(), []);
   const yearOptions = useMemo(
@@ -363,10 +363,6 @@ const MainTaskFragmentNewScreen = ({
         (first, second) => second - first,
       ),
     [monthOptions],
-  );
-  const pendingMonthOptions = useMemo(
-    () => monthOptions.filter(option => option.year === pendingYear),
-    [monthOptions, pendingYear],
   );
 
   const openMonthPicker = () => {
@@ -644,7 +640,7 @@ const MainTaskFragmentNewScreen = ({
     const taskId = getTaskId(task);
     const newTaskId = getNewTaskId(task);
     showFailureMsg([
-        newTaskId ? `Task ID: ${newTaskId}` : taskId ? `Task ID: ${taskId}` : '',
+        newTaskId || taskId ? `Task ID: ${newTaskId || taskId}` : '',
         `Status: ${status}`,
         `Type: ${getTaskType(task)}`,
         getTaskDate(task) ? `Date: ${getTaskDate(task)}` : '',

@@ -36,7 +36,7 @@ export default function TaskScreen({ navigation, route }: any) {
   const headerHeight = useAppHeaderHeight();
   const pdf = usePdfDownload();
   const [uid, setUid] = useState<string | null>(null);
-  const [token, setToken] = useState<string | null>(null);
+  const [, setToken] = useState<string | null>(null);
   const [ownerId, setOwnerId] = useState<string | null>(null);
 
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -56,7 +56,7 @@ export default function TaskScreen({ navigation, route }: any) {
   const requestRef = React.useRef(0);
 
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const [, setRefreshing] = useState(false);
   const [sessionReady, setSessionReady] = useState(false);
   const [canDownloadReport, setCanDownloadReport] = useState(false);
 
@@ -65,7 +65,7 @@ export default function TaskScreen({ navigation, route }: any) {
   const [showMonthPicker, setShowMonthPicker] = useState(false);
 
   const errorMessageRef = React.useRef<string | null>(null);
-  const { acceptTask, rejectTask, errorMessage, wasTaskUnavailable } = useTaskStatus();
+  const { rejectTask, errorMessage, wasTaskUnavailable } = useTaskStatus();
 
   const [showLateRejectSheet, setShowLateRejectSheet] = useState(false);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
@@ -104,13 +104,6 @@ export default function TaskScreen({ navigation, route }: any) {
     }
   };
 
-  const fetchTags = async () => {
-    if (!ownerId) return;
-    try {
-      const response = await getTaskTagList({ UserId: ownerId });
-      setTagList(response.ResultData || []);
-    } catch (err: any) { /* silent */ }
-  };
 
   useEffect(() => {
     setStatusList([
@@ -467,9 +460,10 @@ export default function TaskScreen({ navigation, route }: any) {
           </Pressable>
         </View>
 
-        {loading ? (
+        {loading && (
           <ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: vs(40) }} />
-        ) : tasks.length === 0 ? (
+        )}
+        {!loading && tasks.length === 0 && (
           <View style={styles.emptyContainer}>
             <Image
               source={require('../../../../assets/images/noresultfound.png')}
@@ -477,7 +471,8 @@ export default function TaskScreen({ navigation, route }: any) {
               resizeMode="contain"
             />
           </View>
-        ) : (
+        )}
+        {!loading && tasks.length > 0 && (
           <FlatList
             data={tasks}
             keyExtractor={(item, index) =>

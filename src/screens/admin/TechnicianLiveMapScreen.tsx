@@ -86,11 +86,12 @@ const TechnicianLiveMapScreen: React.FC<Props> = ({visible, employee, onClose}) 
           </Pressable>
         </View>
 
-        {loading ? (
+        {loading && (
           <View style={styles.centerContainer}>
             <ActivityIndicator size="large" color={COLORS.primary} />
           </View>
-        ) : location ? (
+        )}
+        {!loading && location && (
           <MapView
             ref={mapRef}
             style={styles.map}
@@ -106,7 +107,8 @@ const TechnicianLiveMapScreen: React.FC<Props> = ({visible, employee, onClose}) 
               title={employee ? getEmployeeName(employee) : undefined}
             />
           </MapView>
-        ) : (
+        )}
+        {!loading && !location && (
           <View style={styles.centerContainer}>
             <Ionicons name="location-outline" size={sp(40)} color={COLORS.textMuted} />
             <Text style={styles.emptyText}>{t('rn_location_not_available_yet')}</Text>

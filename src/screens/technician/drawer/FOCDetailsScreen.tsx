@@ -30,6 +30,7 @@ import {usePdfDownload} from '../../../hooks/usePdfDownload';
 import {useTranslation} from 'react-i18next';
 import { tr } from '../../../i18n/tr';
 
+import { withKeys } from '../../../utils/listKeys';
 const formatDate = (iso?: string): string => {
   if (!iso) return 'NA';
   const d = new Date(iso);
@@ -270,14 +271,14 @@ export default function FOCDetailsScreen({ navigation, route, focRequest: focReq
       </View>
 
       {/* Item cards (adapter_tech_request_foc_details.xml) */}
-      {items.map((it, idx) => {
+      {withKeys(items).map(({ item: it, key: idxKey }, idx) => {
         const st = it.ItemRequestId != null ? localState[it.ItemRequestId] : undefined;
         const received = st?.itemReceived === true;
         const issue = st?.anyIssue === true;
         const setSt = (patch: Partial<ItemLocalState>) =>
           it.ItemRequestId != null && setItemState(it.ItemRequestId, patch);
         return (
-          <View key={it.ItemRequestId ?? idx} style={[styles.itemCard, admin && { minHeight: ms(259) }]}>
+          <View key={idxKey} style={[styles.itemCard, admin && { minHeight: ms(259) }]}>
             <View style={styles.titleRow}>
               <Text style={styles.titleBadge} numberOfLines={1}>
                 #{idx + 1} {(it.ItemRequestName ?? '').toUpperCase()}

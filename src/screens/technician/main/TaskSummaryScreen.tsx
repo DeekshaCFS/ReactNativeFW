@@ -28,6 +28,7 @@ import { cachedFetch } from '../../../offline/offlineCache';
 import { syncPendingTask } from '../../../offline/offlineSync';
 import {useTranslation} from 'react-i18next';
 import { tr } from '../../../i18n/tr';
+import { withKeys } from '../../../utils/listKeys';
 interface SignaturePath {
   points: { x: number; y: number }[];
 }
@@ -72,9 +73,9 @@ function SignaturePreview({ paths }: { paths: SignaturePath[] }) {
   return (
     <View style={styles.signatureBox}>
       <Svg width="100%" height="100%" viewBox="0 0 400 200">
-        {paths.map((p, i) => (
+        {withKeys(paths).map(({ item: p, key: iKey }) => (
           <Path
-            key={i}
+            key={iKey}
             d={buildPathD(p.points)}
             stroke="#1C1C1E"
             strokeWidth={2.2}
@@ -329,8 +330,12 @@ export default function TaskSummaryScreen({ navigation, route }: any) {
     }
   };
 
-  const deviceUri = (v?: string) =>
-    !v ? '' : /^(https?:|data:|file:)/.test(v) ? v : `data:image/jpeg;base64,${v}`;
+  const deviceUri = (v?: string) => {
+    if (!v) {
+      return '';
+    }
+    return /^(https?:|data:|file:)/.test(v) ? v : `data:image/jpeg;base64,${v}`;
+  };
 
   return (
     <View style={styles.root}>
@@ -341,8 +346,8 @@ export default function TaskSummaryScreen({ navigation, route }: any) {
           <Text style={styles.subLabel}>{t('before')}</Text>
           <View style={styles.photoRow}>
             {beforePhotoUris.length > 0 ? (
-              beforePhotoUris.map((uri, i) => (
-                <Image key={`before-${i}`} source={{ uri }} style={styles.photoThumb} />
+              withKeys(beforePhotoUris).map(({ item: uri, key: iKey }) => (
+                <Image key={iKey} source={{ uri }} style={styles.photoThumb} />
               ))
             ) : (
               <View style={[styles.photoThumb, styles.photoEmpty]} />
@@ -351,8 +356,8 @@ export default function TaskSummaryScreen({ navigation, route }: any) {
           <Text style={styles.subLabel}>{t('after')}</Text>
           <View style={styles.photoRow}>
             {preview.fieldPhotoUris.length > 0 ? (
-              preview.fieldPhotoUris.map((uri, i) => (
-                <Image key={`after-${i}`} source={{ uri }} style={styles.photoThumb} />
+              withKeys(preview.fieldPhotoUris).map(({ item: uri, key: iKey }) => (
+                <Image key={iKey} source={{ uri }} style={styles.photoThumb} />
               ))
             ) : (
               <View style={[styles.photoThumb, styles.photoEmpty]} />
@@ -372,8 +377,8 @@ export default function TaskSummaryScreen({ navigation, route }: any) {
                 <Text style={[styles.tableHead, styles.tableNum]}>{t('rn_used_2')}</Text>
                 <Text style={[styles.tableHead, styles.tableNum]}>{t('price')}</Text>
               </View>
-              {items.map((it, i) => (
-                <View key={i} style={styles.itemRow}>
+              {withKeys(items).map(({ item: it, key: iKey }) => (
+                <View key={iKey} style={styles.itemRow}>
                   <Text style={[styles.greyText, { flex: 2 }]}>{it.name || '—'}</Text>
                   <Text style={[styles.greyText, styles.tableNum]}>{it.assignedQty}</Text>
                   <Text style={[styles.greyText, styles.tableNum]}>{it.usedQty}</Text>
@@ -388,8 +393,8 @@ export default function TaskSummaryScreen({ navigation, route }: any) {
           {notes.length > 0 && (
             <>
               <Text style={styles.heading}>{t('technical_note')}</Text>
-              {notes.map((n, i) => (
-                <Text key={i} style={styles.noteText}>
+              {withKeys(notes).map(({ item: n, key: iKey }, i) => (
+                <Text key={iKey} style={styles.noteText}>
                   {i + 1}. {n.TechnicalNote1}
                 </Text>
               ))}
@@ -399,16 +404,16 @@ export default function TaskSummaryScreen({ navigation, route }: any) {
           {devices.length > 0 && (
             <>
               <Text style={styles.heading}>{t('device_list')}</Text>
-              {devices.map((d, i) => (
-                <View key={i} style={styles.deviceBlock}>
+              {withKeys(devices).map(({ item: d, key: iKey }) => (
+                <View key={iKey} style={styles.deviceBlock}>
                   <Text style={styles.greyText}>{t('device') + ':'} {d.DeviceName}</Text>
                   <Text style={styles.greyText}>{t('company_model') + ':'} {d.ModelNumber}</Text>
                   {!!d.DeviceReading && (
                     <Text style={styles.greyText}>{t('device_reading') + ':'} {Number(d.DeviceReading).toFixed(1)}</Text>
                   )}
                   <View style={styles.deviceImgRow}>
-                    {[d.DevicePhoto1, d.DevicePhoto2, d.DevicePhoto3].filter(Boolean).map((img, j) => (
-                      <Image key={j} source={{ uri: deviceUri(img) }} style={styles.deviceThumb} />
+                    {withKeys([d.DevicePhoto1, d.DevicePhoto2, d.DevicePhoto3].filter(Boolean)).map(({ item: img, key: jKey }) => (
+                      <Image key={jKey} source={{ uri: deviceUri(img) }} style={styles.deviceThumb} />
                     ))}
                   </View>
                 </View>
@@ -419,8 +424,8 @@ export default function TaskSummaryScreen({ navigation, route }: any) {
           {!!inputForm?.lstInputTextCategoryDtos?.length && (
             <>
               <Text style={styles.heading}>{inputForm.Name || 'Input Form'}</Text>
-              {inputForm.lstInputTextCategoryDtos.map((c, i) => (
-                <View key={i} style={styles.deviceBlock}>
+              {withKeys(inputForm.lstInputTextCategoryDtos).map(({ item: c, key: iKey }) => (
+                <View key={iKey} style={styles.deviceBlock}>
                   <Text style={styles.greyText}>{c.Name}</Text>
                   <Text style={styles.greyText}>{c.Description}</Text>
                 </View>
@@ -431,13 +436,13 @@ export default function TaskSummaryScreen({ navigation, route }: any) {
           {!!fsrForm?.lstFSRCategories?.length && (
             <>
               <Text style={styles.heading}>{fsrForm.FSRName || 'Checkpoints'}</Text>
-              {fsrForm.lstFSRCategories.map((cat, i) => (
-                <View key={i} style={styles.deviceBlock}>
+              {withKeys(fsrForm.lstFSRCategories).map(({ item: cat, key: iKey }) => (
+                <View key={iKey} style={styles.deviceBlock}>
                   <Text style={styles.categoryTitle}>{cat.CategoryName}</Text>
-                  {(cat.lstCheckpointDTo ?? [])
-                    .filter(c => c.FSRCategoryId === cat.CategoryId)
-                    .map((c, j) => (
-                      <Text key={j} style={styles.greyText}>
+                  {withKeys((cat.lstCheckpointDTo ?? [])
+                    .filter(c => c.FSRCategoryId === cat.CategoryId))
+                    .map(({ item: c, key: jKey }) => (
+                      <Text key={jKey} style={styles.greyText}>
                         {c.CheckpointName}
                         {c.SelectedCheckpointStatus?.CheckpointStatusName
                           ? `: ${c.SelectedCheckpointStatus.CheckpointStatusName}`

@@ -102,7 +102,7 @@ const Field: React.FC<FieldProps> = ({
 const isValidPhone = (value: string) => value.trim().length === 10;
 
 const isValidEmailFormat = (value: string) =>
-  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+  /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(value.trim());
 
 const hasNoSpacesAndNotEmpty = (value: string) => {
   const trimmed = value.trim();
@@ -117,8 +117,23 @@ const sanitizeRegistrationNo = (value: string) =>
   value.replace(/[^0-9A-Za-z]/g, '').toUpperCase().slice(0, 12);
 
 // Ported from isValidWebsite()'s WebUrl regex.
-const WEBSITE_REGEX = /^((ftp|http|https):\/\/)?(www\.)?(?!.*(ftp|http|https|www\.))[a-zA-Z0-9_-]+(\.[a-zA-Z]+)+((\/)[\w#]+)*(\/\w+\?[a-zA-Z0-9_]+=\w+(&[a-zA-Z0-9_]+=\w+)*)?$/;
-const isValidWebsite = (value: string) => WEBSITE_REGEX.test(value.trim());
+const WEBSITE_SCHEME = /^(?:ftp|https?):\/\//;
+const WEBSITE_HOST = /^[a-zA-Z0-9_-]+(?:\.[a-zA-Z]+)+$/;
+const WEBSITE_PATH = /^(?:\/[\w#]+)*$/;
+const WEBSITE_PATH_BEFORE_QUERY = /^(?:\/[\w#]+)*\/\w+$/;
+const WEBSITE_QUERY = /^[a-zA-Z0-9_]+=\w+(?:&[a-zA-Z0-9_]+=\w+)*$/;
+const isValidWebsite = (value: string) => {
+  const rest = value.trim().replace(WEBSITE_SCHEME, '').replace(/^www\./, '');
+  // The scheme / "www." may not appear again anywhere else.
+  if (/ftp|http|www\./.test(rest)) return false;
+  const slash = rest.indexOf('/');
+  const host = slash === -1 ? rest : rest.slice(0, slash);
+  const tail = slash === -1 ? '' : rest.slice(slash);
+  if (!WEBSITE_HOST.test(host)) return false;
+  const question = tail.indexOf('?');
+  if (question === -1) return WEBSITE_PATH.test(tail);
+  return WEBSITE_PATH_BEFORE_QUERY.test(tail.slice(0, question)) && WEBSITE_QUERY.test(tail.slice(question + 1));
+};
 
 // Ported from isNumberGreater(): valid range is 1–100.
 const isValidEmployeeCount = (value: string) => /^[1-9][0-9]?$|^100$/.test(value.trim());
@@ -434,7 +449,7 @@ export default function AdminProfileScreen() {
         : await authenticateEmail({ EmailId: newValue, UserId: Number(userId) });
 
       if (body?.Message?.toLowerCase().includes('already registered')) {
-        showFailureMsg(body.Message || 'Notice');
+        showFailureMsg(body.Message);
         return;
       }
       setOtpModal(prev => ({ ...prev, stage: 'otp', sentOtp: body?.ResultData?.OTP ?? null }));

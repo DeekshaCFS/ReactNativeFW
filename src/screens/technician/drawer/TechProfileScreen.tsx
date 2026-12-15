@@ -131,7 +131,7 @@ const MAX_FILE_SIZE_BYTES = 6 * 1024 * 1024; // 6 MB, per the attach-box hint te
 const isValidPhone = (value: string) => value.trim().length === 10;
 
 const isValidEmailFormat = (value: string) =>
-  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+  /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(value.trim());
 
 // Java's editText_firstname/lastname `digits` attribute only allows A-Z/a-z — no digits,
 // symbols or even spaces — so names can never contain a space through typing.

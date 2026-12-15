@@ -38,6 +38,7 @@ import {usePdfDownload} from '../../hooks/usePdfDownload';
 import {useTranslation} from 'react-i18next';
 import {tr} from '../../i18n/tr';
 
+import { withKeys } from '../../utils/listKeys';
 const THEME_PRIMARY = '#c3002f';
 const HEADER_PRIMARY = '#a80030';
 const RED = '#c3002f';
@@ -388,8 +389,8 @@ const InvoiceDetailsScreen = ({
                 <Text style={[styles.tableHeaderCell, styles.eq]}>{t('rn_unit_price')}</Text>
                 <Text style={[styles.tableHeaderCell, styles.eq]}>{t('rn_total_price')}</Text>
               </View>
-              {itemList.map((line, index) => (
-                <View key={`item-${index}`} style={styles.listRow}>
+              {withKeys(itemList).map(({ item: line, key: indexKey }) => (
+                <View key={indexKey} style={styles.listRow}>
                   <Text style={[styles.rowCell, styles.eq, {textAlign: 'left'}]}>{line.ItemName ?? ''}</Text>
                   {/* Java InvoiceItemDetailsListAdapter: quantity 0 is shown as 1. */}
                   <Text style={[styles.rowCell, styles.eq]}>{line.Quantity ? line.Quantity : 1}</Text>
@@ -403,8 +404,8 @@ const InvoiceDetailsScreen = ({
                 <Text style={[styles.tableHeaderCell, {flex: 0.3}]}>{t('rn_qty')}</Text>
                 <Text style={[styles.tableHeaderCell, {flex: 0.3}]}>{t('rn_service_price_2')}</Text>
               </View>
-              {serviceList.map((line, index) => (
-                <View key={`service-${index}`} style={styles.listRow}>
+              {withKeys(serviceList).map(({ item: line, key: indexKey }) => (
+                <View key={indexKey} style={styles.listRow}>
                   <Text style={[styles.rowCell, {flex: 0.42, textAlign: 'left'}]}>{line.ServiceName ?? ''}</Text>
                   <Text style={[styles.rowCell, {flex: 0.3, textAlign: 'left'}]}>{line.Quantity ?? 0}</Text>
                   {/* Java InvoiceServiceDetailsListAdapter shows TotalPrice, not Price. */}
@@ -433,8 +434,8 @@ const InvoiceDetailsScreen = ({
                 <Text style={[styles.tableHeaderCell, styles.eq, {textAlign: 'left'}]}>{t('rn_payment_type')}</Text>
                 <Text style={[styles.tableHeaderCell, styles.eq]}>{t('received_amount')}</Text>
               </View>
-              {paymentList.map((payment, index) => (
-                <View key={`payment-${index}`} style={styles.listRow}>
+              {withKeys(paymentList).map(({ item: payment, key: indexKey }) => (
+                <View key={indexKey} style={styles.listRow}>
                   <Text style={[styles.rowCell, {flex: 0.8, textAlign: 'left'}]}>{formatDateOnly(payment.PaymentDate)}</Text>
                   <Text style={[styles.rowCell, {flex: 1.2}]}>{payment.PaymentTransactionType ?? ''}</Text>
                   <Text style={[styles.rowCell, {flex: 1}]}>₹ {formatAmount(payment.Amount)}</Text>

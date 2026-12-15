@@ -8,7 +8,6 @@ import { HELP_CHAT_URL } from './HelpChatScreen';
 
 import { useTranslation } from 'react-i18next';
 // Only the admin stack still uses this screen (technician Help is HelpChatScreen).
-type NavigationProp = any;
 
 // Java: HomeActivityNew's R.id.help handler -> addFragment(new ChatFragment()),
 // which loads this same tawk.to widget in a WebView. Intercom was wired up
@@ -20,7 +19,7 @@ export { HELP_CHAT_URL };
 export default function HelpScreen() {
   const { t } = useTranslation();
 
-  const navigation = useNavigation<NavigationProp>();
+  const navigation = useNavigation<any>();
 
   return (
     <View style={styles.container}>

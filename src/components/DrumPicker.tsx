@@ -15,6 +15,14 @@ interface Props {
 const PICKER_ITEM_HEIGHT = ms(44);
 const PICKER_HEIGHT = PICKER_ITEM_HEIGHT * 3; // show ~3 items
 
+// color prop on Picker.Item is Android-only
+const androidItemColor = (selected: boolean) => {
+  if (Platform.OS !== 'android') {
+    return undefined;
+  }
+  return selected ? COLORS.black : '#aaa';
+};
+
 export default function DrumPicker({ data, selectedIndex, onSelect }: Props) {
   return (
     <View style={styles.container}>
@@ -31,16 +39,12 @@ export default function DrumPicker({ data, selectedIndex, onSelect }: Props) {
       >
         {data.map((label, index) => (
           <Picker.Item
-            key={index}
+            key={label}
             label={label}
             value={String(index)}
             // color prop on Picker.Item is Android-only; iOS uses itemStyle
             color={
-              Platform.OS === 'android'
-                ? index === selectedIndex
-                  ? COLORS.black
-                  : '#aaa'
-                : undefined
+              androidItemColor(index === selectedIndex)
             }
             style={
               Platform.OS === 'ios'

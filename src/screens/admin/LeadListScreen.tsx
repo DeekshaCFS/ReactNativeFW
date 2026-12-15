@@ -220,8 +220,9 @@ const parseDateRobust = (dateStr: string) => {
   const trimmed = dateStr.trim();
 
   // Try common ISO-like patterns first and preserve the date portion.
-  const isoRegex = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
-  const isoMatch = trimmed.match(isoRegex);
+  // Drop an optional fraction / timezone suffix first; only the date and time parts are used.
+  const isoRegex = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/;
+  const isoMatch = trimmed.replace(/(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?$/, '').match(isoRegex);
   if (isoMatch) {
     const [, year, month, day, hour = '0', minute = '0', second = '0'] = isoMatch;
     const y = Number(year);

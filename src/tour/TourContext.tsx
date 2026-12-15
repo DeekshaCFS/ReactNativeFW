@@ -74,9 +74,10 @@ export function TourProvider({children}: {children: React.ReactNode}) {
     if (!step) return;
     const measurer = measurers.current.get(step.key);
     const win = Dimensions.get('window');
+    const fallbackMeasurement = measurer ? measurer() : Promise.resolve(null);
     const measurementPromise = step.fixed
       ? Promise.resolve({x: step.fixed.x * win.width, y: step.fixed.y * win.height, width: 0, height: 0})
-      : measurer ? measurer() : Promise.resolve(null);
+      : fallbackMeasurement;
 
     void measurementPromise.then(measurement => {
       if (token !== tourToken.current) return; // superseded

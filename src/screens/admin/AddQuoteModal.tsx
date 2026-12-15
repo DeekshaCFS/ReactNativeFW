@@ -48,6 +48,7 @@ import {useTranslation} from 'react-i18next';
 import { tr } from '../../i18n/tr';
 import { uniqueId } from '../../utils/uniqueId';
 
+import { withKeys } from '../../utils/listKeys';
 type LeadServiceTypeItem = EnquiryServiceTypeDTOResultData;
 type ItemInventoryListItem = ItemsListResultData;
 type SaveQuotationServiceRequest = SaveQuotationDTOQuoteServiceList;
@@ -595,13 +596,6 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
 
   const extraTotal = Number(extraPrice) || 0;
 
-  const grandTotal = useMemo(() => {
-    const subTotal = serviceTotal + itemTotal + extraTotal;
-    const discountValue = subTotal * ((Number(discountPercent) || 0) / 100);
-    const taxableAmount = subTotal - discountValue;
-    const taxValue = taxableAmount * ((Number(taxPercent) || 0) / 100);
-    return taxableAmount + taxValue;
-  }, [serviceTotal, itemTotal, extraTotal, discountPercent, taxPercent]);
 
   const openDatePicker = (field: 'quote' | 'validity') => {
     const current = field === 'quote' ? quoteDate : validityDate;
@@ -1053,7 +1047,6 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
             },
       );
 
-    const nowIso = new Date().toISOString().slice(0, 19);
 
     setIsSubmitting(true);
     try {
@@ -1109,9 +1102,9 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
   const renderSuggestions = (field: 'name' | 'phone') =>
     suggestFor === field && customerSuggestions.length > 0 ? (
       <View style={styles.suggestList}>
-        {customerSuggestions.map((c, i) => (
+        {withKeys(customerSuggestions).map(({ item: c, key: iKey }) => (
           <Pressable
-            key={`${c.CustomerDetailsid ?? i}-${i}`}
+            key={iKey}
             style={styles.dropdownItem}
             onPress={() => pickCustomer(c)}>
             <Text style={styles.dropdownItemText}>

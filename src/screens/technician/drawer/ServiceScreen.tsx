@@ -91,7 +91,6 @@ export default function ServiceScreen({ navigation }: any) {
   const [submitting, setSubmitting] = useState(false);
   const [errorText, setErrorText] = useState('');
   const [lookupResult, setLookupResult] = useState<RoutineServiceCustomerListDTOResultData | null>(null);
-  const insets = useSafeAreaInsets();
 
   // Added on top of Java: the owner's customers as a dropdown for "Customer No." (Java: free
   // text only). Same call Java's Accounts screens make for a field worker:

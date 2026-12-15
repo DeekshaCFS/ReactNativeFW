@@ -60,11 +60,11 @@ type RowModel = {
 const htmlToSegments = (html: string): Segment[] => {
   const out: Segment[] = [];
   let bold = false;
-  html.split(/(<[^>]+>)/g).forEach(part => {
+  html.split(/(<[^<>]+>)/g).forEach(part => {
     if (!part) {
       return;
     }
-    const tag = /^<\s*(\/?)\s*([a-z0-9]+)[^>]*>$/i.exec(part);
+    const tag = /^<\s*(\/?)([a-z0-9]+)(?:[^>a-z0-9][^>]*)?>$/i.exec(part);
     if (!tag) {
       out.push({text: part, bold});
       return;

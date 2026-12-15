@@ -47,6 +47,7 @@ import { showFailureMsg, showSuccessMsg, showToast } from '../../utils/toast';
 import {useTranslation} from 'react-i18next';
 import { showImageSourceDialog } from '../../components/ImageSourceHost';
 import { tr } from '../../i18n/tr';
+import { withKeys } from '../../utils/listKeys';
 type Photo = { base64: string; uri: string; fileName: string };
 
 const MAX_SUGGESTIONS = 6;
@@ -338,9 +339,9 @@ export default function AddLeadModal({ visible, onClose, onSuccess, technician =
         />
         {suggestions.length > 0 && (
           <View style={styles.suggestBox}>
-            {suggestions.map((c, i) => (
+            {withKeys(suggestions).map(({ item: c, key: iKey }) => (
               <Pressable
-                key={`${c.CustomerDetailsid ?? i}`}
+                key={iKey}
                 style={styles.suggestRow}
                 onPress={() => pickCustomer(c)}
               >
@@ -373,9 +374,9 @@ export default function AddLeadModal({ visible, onClose, onSuccess, technician =
         />
         {numberSuggestions.length > 0 && (
           <View style={styles.suggestBox}>
-            {numberSuggestions.map((c, i) => (
+            {withKeys(numberSuggestions).map(({ item: c, key: iKey }) => (
               <Pressable
-                key={`${c.CustomerDetailsid ?? i}-n`}
+                key={iKey}
                 style={styles.suggestRow}
                 onPress={() => pickCustomer(c)}
               >
@@ -445,8 +446,8 @@ export default function AddLeadModal({ visible, onClose, onSuccess, technician =
         />
 
         <View style={styles.photoRow}>
-          {photos.map((p, i) => (
-            <View key={i} style={styles.photoWrap}>
+          {withKeys(photos).map(({ item: p, key: iKey }, i) => (
+            <View key={iKey} style={styles.photoWrap}>
               <Pressable style={styles.photoBox} onPress={() => choosePhoto(i)}>
                 {p ? (
                   <Image source={{ uri: p.uri }} style={styles.photoImg} />

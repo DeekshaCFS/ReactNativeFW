@@ -298,6 +298,13 @@ const BankDetailsTaxScreen: React.FC<Props> = ({ownerId}) => {
     }
   };
 
+  let qrImageSource: React.ComponentProps<typeof Image>['source'] = require('../../../assets/images/profile_icon.png');
+  if (pickedQrImage) {
+    qrImageSource = {uri: pickedQrImage.uri};
+  } else if (existingQrImage) {
+    qrImageSource = {uri: existingQrImage};
+  }
+
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
@@ -348,13 +355,7 @@ const BankDetailsTaxScreen: React.FC<Props> = ({ownerId}) => {
               ))}
             </View>
             <Pressable style={styles.qrBox} onPress={showImagePickerOptions}>
-              {pickedQrImage ? (
-                <Image source={{uri: pickedQrImage.uri}} style={styles.qrPreview} resizeMode="contain" />
-              ) : existingQrImage ? (
-                <Image source={{uri: existingQrImage}} style={styles.qrPreview} resizeMode="contain" />
-              ) : (
-                <Image source={require('../../../assets/images/profile_icon.png')} style={styles.qrPreview} resizeMode="contain" />
-              )}
+              <Image source={qrImageSource} style={styles.qrPreview} resizeMode="contain" />
             </Pressable>
           </View>
 

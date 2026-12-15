@@ -54,7 +54,7 @@ type RowErrors = {
 
 const MAX_FIELDWORKERS = 5;
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 
 const createEmptyRow = (tempSrNo: number): FieldworkerRow => ({
   tempSrNo,

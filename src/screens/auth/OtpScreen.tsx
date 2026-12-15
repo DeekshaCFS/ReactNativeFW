@@ -52,7 +52,7 @@ export default function OtpScreen() {
   } = route.params;
 
   const [otp, setOtp] = useState<string[]>(Array(OTP_LENGTH).fill(''));
-  const [focusedIndex, setFocusedIndex] = useState(0);
+  const [, setFocusedIndex] = useState(0);
   const [expiryTimer, setExpiryTimer] = useState(OTP_EXPIRY_SECONDS);
   const [resendTimer, setResendTimer] = useState(0);
   const [otpExpired, setOtpExpired] = useState(false);

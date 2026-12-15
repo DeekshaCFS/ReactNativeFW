@@ -145,12 +145,12 @@ export function usePassbook(userId: number | null | undefined) {
     setRefDate(next);
   };
 
-  const title =
-    period === 'today'
-      ? "Today's Earnings"
-      : period === 'monthly'
-        ? `${MONTHS[refDate.getMonth()]} ${refDate.getFullYear()}'s Earnings`
-        : `${refDate.getFullYear()}'s Earnings`;
+  let title = `${refDate.getFullYear()}'s Earnings`;
+  if (period === 'today') {
+    title = "Today's Earnings";
+  } else if (period === 'monthly') {
+    title = `${MONTHS[refDate.getMonth()]} ${refDate.getFullYear()}'s Earnings`;
+  }
 
   return {
     period,

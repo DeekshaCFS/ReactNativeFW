@@ -38,6 +38,7 @@ import DecimalInput from '../../components/DecimalInput';
 
 import {useTranslation} from 'react-i18next';
 import { showImageSourceDialog } from '../../components/ImageSourceHost';
+import { withKeys } from '../../utils/listKeys';
 type Props = {
   visible: boolean;
   ownerId: number;
@@ -296,10 +297,10 @@ const AddEditServiceModal: React.FC<Props> = ({
       />
 
       <View style={styles.photoRow}>
-        {images.map((img, slot) => {
+        {withKeys(images).map(({ item: img, key: slotKey }, slot) => {
           const uri = img ? img.uri : existingPhotoUri(existingPhotos[slot]);
           return (
-            <Pressable key={slot} style={styles.photoSlot} onPress={() => showImagePickerOptions(slot)}>
+            <Pressable key={slotKey} style={styles.photoSlot} onPress={() => showImagePickerOptions(slot)}>
               {uri ? (
                 <SlotImage key={uri} uri={uri} style={styles.imagePreview} />
               ) : (

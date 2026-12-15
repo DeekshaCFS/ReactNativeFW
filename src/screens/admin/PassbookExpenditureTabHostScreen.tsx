@@ -314,12 +314,14 @@ const PassbookExpenditureTabHostScreen = ({
           />
         }
         ListEmptyComponent={
-          isExpenseLoading ? null : expenseError ? (
+          <>
+{!isExpenseLoading && !!expenseError && (
             <View style={styles.emptyState}>
               <Text style={styles.emptyTitle}>{t('rn_unable_to_load_expenditure')}</Text>
               <Text style={styles.emptyText}>{expenseError}</Text>
             </View>
-          ) : (
+          )}
+{!isExpenseLoading && !expenseError && (
             <View style={styles.emptyState}>
               <Image
                 source={require('../../../assets/images/noresultfound.png')}
@@ -327,7 +329,8 @@ const PassbookExpenditureTabHostScreen = ({
                 resizeMode="contain"
               />
             </View>
-          )
+          )}
+          </>
         }
       />
     </View>

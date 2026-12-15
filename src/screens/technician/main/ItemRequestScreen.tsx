@@ -162,7 +162,7 @@ export default function ItemRequestScreen({ navigation, route }: any) {
   const [submitting, setSubmitting] = useState(false);
 
   const [uid, setUid] = useState<number>(0);
-  const [token, setToken] = useState<string>('');
+  const [, setToken] = useState<string>('');
   const [ownerId, setOwnerId] = useState<number>(routeTask?.OwnerId ?? 0);
 
   useEffect(() => {
@@ -468,6 +468,13 @@ export default function ItemRequestScreen({ navigation, route }: any) {
 
   const lastIndex = items.length - 1;
 
+  let pickerTitle = 'Select Attachment Type';
+  if (picker?.kind === 'item') {
+    pickerTitle = tr('Select Item');
+  } else if (picker?.kind === 'product') {
+    pickerTitle = 'Select Product Id';
+  }
+
   return (
     <KeyboardAvoidingView
       style={[styles.root, { paddingTop: headerHeight }]}
@@ -697,13 +704,7 @@ export default function ItemRequestScreen({ navigation, route }: any) {
       {/* ── Java-style searchable picker dialogs ── */}
       <SearchPickerModal
         visible={picker !== null}
-        title={
-          picker?.kind === 'item'
-            ? tr('Select Item')
-            : picker?.kind === 'product'
-              ? 'Select Product Id'
-              : 'Select Attachment Type'
-        }
+        title={pickerTitle}
         options={pickerOptions}
         loading={pickerLoading}
         onSelect={onPickerSelect}

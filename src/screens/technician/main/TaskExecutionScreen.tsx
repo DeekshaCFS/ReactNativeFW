@@ -51,6 +51,7 @@ import { showFailureMsg, showSuccessMsg, showToast } from '../../../utils/toast'
 import {useTranslation} from 'react-i18next';
 import ImageSourceDialog from '../../../components/ImageSourceDialog';
 import { tr } from '../../../i18n/tr';
+import { withKeys } from '../../../utils/listKeys';
 type Task = TasksListResultData;
 type AssignedItem = TasksListMultipleItemAssigned;
 
@@ -171,10 +172,10 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
   const [taskDetail, setTaskDetail] = useState<Task | null>(routeTask ?? null);
   const [trackingDetail, setTrackingDetail] = useState<TasksListResultData | null>(null);
 
-  const [beforeImages, setBeforeImages] = useState<GetBeforeAfterOnHoldTaskImgDTOFileLists[]>([]);
-  const [afterImages, setAfterImages] = useState<GetBeforeAfterOnHoldTaskImgDTOFileLists[]>([]);
-  const [holdImages, setHoldImages] = useState<GetBeforeAfterOnHoldTaskImgDTOFileLists[]>([]);
-  const [trackingLoading, setTrackingLoading] = useState(false);
+  const [, setBeforeImages] = useState<GetBeforeAfterOnHoldTaskImgDTOFileLists[]>([]);
+  const [, setAfterImages] = useState<GetBeforeAfterOnHoldTaskImgDTOFileLists[]>([]);
+  const [, setHoldImages] = useState<GetBeforeAfterOnHoldTaskImgDTOFileLists[]>([]);
+  const [, setTrackingLoading] = useState(false);
 
   const [showContinue, setShowContinue] = useState(false);
 
@@ -210,8 +211,8 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
   useEffect(() => {
     if (isRunning) {
       timerRef.current = setInterval(() => setSeconds(prev => prev + 1), 1000);
-    } else {
-      if (timerRef.current) clearInterval(timerRef.current);
+    } else if (timerRef.current) {
+      clearInterval(timerRef.current);
     }
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
@@ -693,10 +694,10 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
           <Text style={styles.sectionTitle}>{t('item_assigned')}</Text>
           {taskDetail?.MultipleItemAssigned && taskDetail.MultipleItemAssigned.length > 0 ? (
             <View style={styles.itemsCard}>
-              {taskDetail.MultipleItemAssigned
-                .filter((a: AssignedItem) => a.ItemName)
-                .map((a: AssignedItem, idx: number) => (
-                  <View style={styles.itemRow} key={idx}>
+              {withKeys(taskDetail.MultipleItemAssigned
+                .filter((a: AssignedItem) => a.ItemName))
+                .map(({ item: a, key: idxKey }, idx: number) => (
+                  <View style={styles.itemRow} key={idxKey}>
                     <Text style={styles.itemText}>{idx + 1}. {a.ItemName}</Text>
                   </View>
                 ))}

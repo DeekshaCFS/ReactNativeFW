@@ -17,6 +17,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { useTranslation } from 'react-i18next';
 import { tr } from '../../../i18n/tr';
+import { withKeys } from '../../../utils/listKeys';
 type NavigationProp = CompositeNavigationProp<
   BottomTabNavigationProp<TechnicianTabParamList, 'Attendance'>,
   NativeStackNavigationProp<TechnicianStackParamList>
@@ -147,11 +148,14 @@ export default function AttendanceScreen({ onSwitchTab }: { onSwitchTab?: () => 
   };
 
   // Java curve_card_* status tag colours (On Leave tag uses white text).
-  const statusColor = (attendance: any) =>
-    attendance.Attendance === 'Present' ? COLORS.attPresentTag
-      : attendance.Attendance === 'Idle'    ? COLORS.attIdleTag
-      : attendance.Attendance === 'OnLeave' ? COLORS.attLeaveTag
-      : COLORS.attAbsent;
+  const statusColor = (attendance: any) => {
+    const colors: Record<string, string> = {
+      Present: COLORS.attPresentTag,
+      Idle: COLORS.attIdleTag,
+      OnLeave: COLORS.attLeaveTag,
+    };
+    return colors[attendance.Attendance] ?? COLORS.attAbsent;
+  };
 
   return (
     <View style={styles.root}>
@@ -173,7 +177,7 @@ export default function AttendanceScreen({ onSwitchTab }: { onSwitchTab?: () => 
 
         {/* Day labels */}
         <View style={styles.weekRow}>
-          {DAYS.map((d, i) => <Text key={i} style={styles.weekText}>{d}</Text>)}
+          {withKeys(DAYS).map(({ item: d, key: iKey }) => <Text key={iKey} style={styles.weekText}>{d}</Text>)}
         </View>
 
         {/* Calendar grid */}

@@ -15,6 +15,7 @@ import { getAIAnswer } from '../../../api';
 import { setHeaderBack } from '../../../state/headerBack';
 
 import {useTranslation} from 'react-i18next';
+import { withKeys } from '../../../utils/listKeys';
 const SAMPLE_QUESTION_KEYS = ['ask1', 'ask2', 'ask3', 'ask4'];
 
 interface ChatEntry {
@@ -106,8 +107,8 @@ export default function AIScreen({ navigation }: any) {
             </View>
           )}
 
-          {chat.map((entry, index) => (
-            <View key={index}>
+          {withKeys(chat).map(({ item: entry, key: indexKey }) => (
+            <View key={indexKey}>
               <View style={styles.userRow}>
                 <View style={[styles.bubble, styles.userBubble]}>
                   <Text style={styles.bubbleText}>{entry.question}</Text>

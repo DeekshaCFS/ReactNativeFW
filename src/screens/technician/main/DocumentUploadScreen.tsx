@@ -45,6 +45,7 @@ import {useTranslation} from 'react-i18next';
 import ImageSourceDialog from '../../../components/ImageSourceDialog';
 import { usePhotoSource } from '../../../hooks/usePhotoSource';
 import { trf } from '../../../i18n/tr';
+import { withKeys } from '../../../utils/listKeys';
 // Java: DocumentUploadFragment limits.
 const MAX_TOTAL_MB = 5;
 const MAX_FILES = 10;
@@ -374,8 +375,8 @@ export default function DocumentUploadScreen({ navigation, route }: any) {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.slotRow}
             >
-              {slots.map((slot, i) => (
-                <View key={i} style={styles.slotCol}>
+              {withKeys(slots).map(({ item: slot, key: iKey }, i) => (
+                <View key={iKey} style={styles.slotCol}>
                   <Pressable style={styles.slotBox} onPress={() => pickSlotPhoto(i)}>
                     {slot ? (
                       <Image source={{ uri: slot.uri }} style={styles.slotImage} />

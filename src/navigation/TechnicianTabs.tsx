@@ -113,6 +113,7 @@ const PUSHED_SCREENS: {
 
 // Java shows these sheets under the plain "FieldWeb" header with no bottom navigation.
 const SHEET_SCREENS = ['TaskRouteMap', 'ItemRequest', 'TaskInput'];
+const PUSHED_BACK_TARGET: Record<string, string | undefined> = { TaskClosure: 'Task', FOCDetails: 'Requested Items' };
 
 // Tab.Screen's typed name only accepts the four tab names; these are dynamic.
 const PushedTabScreen = Tab.Screen as any;
@@ -211,6 +212,15 @@ export default function TechnicianTabs() {
           //   currentRoute === 'PrivacyPolicy' ||
           //   currentRoute === 'RefundPolicy';
 
+          let headerTitle = getTitle(currentRoute);
+          if (currentRoute === 'Expenditure') {
+            headerTitle = passbookTabOrder === 'passbookFirst' ? 'Passbook' : 'FieldWeb';
+          } else if (currentRoute === 'FieldWeb AI') {
+            headerTitle = 'FieldWeb AI';
+          } else if (currentRoute === 'Leads' || SHEET_SCREENS.includes(currentRoute)) {
+            headerTitle = 'FieldWeb';
+          }
+
           return (
             <>
               {/* Pushed-style screens show their own back-arrow header. */}
@@ -219,13 +229,7 @@ export default function TechnicianTabs() {
                   title + location/headset/bell icons), not a back-arrow push header. */}
               {(MAIN_TABS.includes(currentRoute) || currentRoute === 'Leave' || currentRoute === 'Expenditure' || currentRoute === 'Leads' || currentRoute === 'Profile' || currentRoute === 'FieldWeb AI' || SHEET_SCREENS.includes(currentRoute)) && (
                 <AppHeader
-                  title={currentRoute === 'Expenditure'
-                    ? (passbookTabOrder === 'passbookFirst' ? 'Passbook' : 'FieldWeb')
-                    : currentRoute === 'FieldWeb AI'
-                      ? 'FieldWeb AI'
-                      : currentRoute === 'Leads' || SHEET_SCREENS.includes(currentRoute)
-                      ? 'FieldWeb'
-                      : getTitle(currentRoute)}
+                  title={headerTitle}
                   navigation={props.navigation as any}
                 />
               )}
@@ -267,7 +271,7 @@ export default function TechnicianTabs() {
                     title,
                     navigation,
                     route,
-                    name === 'TaskClosure' ? 'Task' : name === 'FOCDetails' ? 'Requested Items' : undefined,
+                    PUSHED_BACK_TARGET[name],
                     insets.top,
                   )}
           />

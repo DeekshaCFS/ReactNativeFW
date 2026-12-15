@@ -49,7 +49,7 @@ type AuthStackParamList = {
   };
 };
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 
 // Java wraps these in a ConstraintLayout that centres the content vertically.
 // Java requestEmail() only: no ID token / server client id needed.

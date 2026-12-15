@@ -91,6 +91,21 @@ export default function PlaceSearchModal({ visible, onClose, onSelect }: Props) 
     onSelect({ address: text, name: text, latitude: 0, longitude: 0 });
   };
 
+  let emptyContent: React.ReactNode = null;
+  if (loading) {
+    emptyContent = <ActivityIndicator color={COLORS.primary} style={{ marginTop: vs(24) }} />;
+  } else if (!PLACES_API_KEY && query.trim()) {
+    emptyContent = (
+      <Pressable style={styles.row} onPress={useTyped}>
+        <Ionicons name="location-outline" size={ms(22)} color={COLORS.darkGray} style={styles.pin} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.primary} numberOfLines={2}>{query.trim()}</Text>
+          <Text style={styles.secondary}>{t('rn_use_this_address')}</Text>
+        </View>
+      </Pressable>
+    );
+  }
+
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <View style={styles.root}>
@@ -132,19 +147,7 @@ export default function PlaceSearchModal({ visible, onClose, onSelect }: Props) 
               </Text>
             </View>
           }
-          ListEmptyComponent={
-            loading ? (
-              <ActivityIndicator color={COLORS.primary} style={{ marginTop: vs(24) }} />
-            ) : !PLACES_API_KEY && query.trim() ? (
-              <Pressable style={styles.row} onPress={useTyped}>
-                <Ionicons name="location-outline" size={ms(22)} color={COLORS.darkGray} style={styles.pin} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.primary} numberOfLines={2}>{query.trim()}</Text>
-                  <Text style={styles.secondary}>{t('rn_use_this_address')}</Text>
-                </View>
-              </Pressable>
-            ) : null
-          }
+          ListEmptyComponent={emptyContent}
           renderItem={({ item }) => (
             <Pressable style={styles.row} onPress={() => pick(item)}>
               <Ionicons name="location-outline" size={ms(22)} color={COLORS.darkGray} style={styles.pin} />

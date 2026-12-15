@@ -556,7 +556,12 @@ const CustomerDetailsScreen = ({
     const isPaid = statusName === 'Paid';
     const isUnpaid = statusName === 'UnPaid';
     const isPartial = statusName === 'Partial Paid';
-    const totalLabel = isPaid ? 'Paid Amount :' : isUnpaid ? 'Pending Amount :' : 'Total Amount :';
+    let totalLabel = 'Total Amount :';
+    if (isPaid) {
+      totalLabel = 'Paid Amount :';
+    } else if (isUnpaid) {
+      totalLabel = 'Pending Amount :';
+    }
     return (
       <TouchableOpacity
         style={styles.listCard}

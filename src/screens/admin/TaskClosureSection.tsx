@@ -32,6 +32,7 @@ import {showToast} from '../../utils/toast';
 import {usePdfDownload} from '../../hooks/usePdfDownload';
 import {useTranslation} from 'react-i18next';
 
+import { withKeys } from '../../utils/listKeys';
 type AnyRecord = Record<string, unknown>;
 
 export type TaskClosureSectionHandle = {
@@ -239,7 +240,7 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
       : null;
     const excess = arr(closure.Task_Excess_Amount_Dtls);
     const isRate = paymentMode.toLowerCase() === 'rate';
-    const {grandTotal, discount, netTotal} = computeClosureTotals(closure, excess, earningAmount, discountAmount);
+    const {discount, netTotal} = computeClosureTotals(closure, excess, earningAmount, discountAmount);
     const symbol = currencySymbol || '₹';
     const mobileNo = Number(closure.MobileNo) || 0;
     const rating = Number(closure.RatingBar) || 0;
@@ -297,8 +298,8 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
         {notes.length ? (
           <>
             <Text style={styles.heading}>{t('technical_note')}</Text>
-            {notes.map((note, i) => (
-              <Text key={i} style={styles.noteText}>
+            {withKeys(notes).map(({ item: note, key: iKey }, i) => (
+              <Text key={iKey} style={styles.noteText}>
                 {i + 1}. {str(note.TechnicalNote1)}
               </Text>
             ))}
@@ -308,18 +309,18 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
         {devices.length ? (
           <>
             <Text style={styles.heading}>{t('device_list')}</Text>
-            {devices.map((device, i) => (
-              <View key={i} style={styles.deviceCard}>
+            {withKeys(devices).map(({ item: device, key: iKey }) => (
+              <View key={iKey} style={styles.deviceCard}>
                 <Text style={styles.deviceText}>{t('device') + ':'} {str(device.DeviceName)}</Text>
                 <Text style={styles.deviceText}>{t('company_model') + ':'} {str(device.ModelNumber)}</Text>
                 <Text style={styles.deviceText}>{t('device_reading') + ':'} {javaDouble(device.DeviceReading)}</Text>
                 <View style={styles.devicePhotos}>
-                  {[device.DevicePhoto1, device.DevicePhoto2, device.DevicePhoto3].map((photo, idx) => {
+                  {withKeys([device.DevicePhoto1, device.DevicePhoto2, device.DevicePhoto3]).map(({ item: photo, key: idxKey }) => {
                     const uri = str(photo);
                     return uri ? (
-                      <Image key={idx} source={{uri}} style={styles.devicePhoto} resizeMode="stretch" />
+                      <Image key={idxKey} source={{uri}} style={styles.devicePhoto} resizeMode="stretch" />
                     ) : (
-                      <View key={idx} style={[styles.devicePhoto, styles.devicePhotoEmpty]}>
+                      <View key={idxKey} style={[styles.devicePhoto, styles.devicePhotoEmpty]}>
                         <Ionicons name="camera-outline" size={ms(56)} color="#9AA0A6" />
                       </View>
                     );
@@ -389,8 +390,8 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
               <Text style={[styles.cellDesc, styles.bold]}>{t('description')}</Text>
               <Text style={[styles.cellAmt, styles.bold]}>{t('amount')}</Text>
             </View>
-            {excess.map((e, i) => (
-              <View key={i} style={styles.payCard}>
+            {withKeys(excess).map(({ item: e, key: iKey }, i) => (
+              <View key={iKey} style={styles.payCard}>
                 <Text style={styles.cellSr}>{i + 1}.</Text>
                 <Text style={styles.cellDesc}>{str(e.Excess_Amount_Des)}</Text>
                 <Text style={styles.cellAmt}>{symbol} {formatAmount(e.Excess_Amount)}</Text>
@@ -414,11 +415,11 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
             <Pressable style={styles.dialog}>
               <Text style={styles.dialogTitle}>{chkPointLabel}</Text>
               <ScrollView>
-                {arr(fsr?.lstFSRCategories).map((cat, ci) => (
-                  <View key={`c${ci}`}>
+                {withKeys(arr(fsr?.lstFSRCategories)).map(({ item: cat, key: ciKey }) => (
+                  <View key={ciKey}>
                     <Text style={styles.bold}>{str(cat.CategoryName)}</Text>
-                    {arr(cat.lstCheckpointDTo).map((cp, pi) => (
-                      <View key={pi} style={styles.row}>
+                    {withKeys(arr(cat.lstCheckpointDTo)).map(({ item: cp, key: piKey }) => (
+                      <View key={piKey} style={styles.row}>
                         <Text style={styles.label}>{str(cp.CheckpointName)}</Text>
                         <Text style={styles.value}>
                           {str(rec(cp.SelectedCheckpointStatus).CheckpointStatusName) || NA}
@@ -427,8 +428,8 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
                     ))}
                   </View>
                 ))}
-                {arr(inputText?.lstInputTextCategoryDtos).map((field, fi) => (
-                  <View key={`i${fi}`} style={styles.row}>
+                {withKeys(arr(inputText?.lstInputTextCategoryDtos)).map(({ item: field, key: fiKey }) => (
+                  <View key={fiKey} style={styles.row}>
                     <Text style={styles.label}>{str(field.Name)}</Text>
                     <Text style={styles.value}>{str(field.Description) || NA}</Text>
                   </View>
@@ -444,9 +445,9 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
           <Pressable style={styles.backdrop} onPress={() => setDocs(null)}>
             <Pressable style={styles.dialog}>
               <Text style={styles.dialogTitle}>{taskName}</Text>
-              {(docs ?? []).map((file, i) => (
+              {withKeys((docs ?? [])).map(({ item: file, key: iKey }, i) => (
                 <Text
-                  key={i}
+                  key={iKey}
                   style={[styles.link, styles.docRow]}
                   onPress={() => {
                     const path = str(file.FilePath);
@@ -474,8 +475,8 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
                 {qrScans.map(scan => (
                   <View key={scan.no} style={styles.qrScan}>
                     <Text style={styles.bold}>{t('title_activity_scan_qr_code')} {scan.no}</Text>
-                    {scan.fields.map((f, i) => (
-                      <View key={i} style={styles.row}>
+                    {withKeys(scan.fields).map(({ item: f, key: iKey }) => (
+                      <View key={iKey} style={styles.row}>
                         <Text style={styles.label}>{f.name}</Text>
                         <Text style={styles.value}>{f.value}</Text>
                       </View>

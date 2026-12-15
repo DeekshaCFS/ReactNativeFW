@@ -63,7 +63,7 @@ export default function CustomDrawerContent({ navigation }: DrawerContentCompone
 
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [showCheckOutModal, setShowCheckOutModal] = useState(false);
-  const [name, setName] = useState<string | null>(null);
+  const [, setName] = useState<string | null>(null);
   const [profile, setProfile] = useState<UserDetailsResultData | null>(null);
   const [phone, setPhone] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);

@@ -198,6 +198,13 @@ const AddEditServiceGroupModal: React.FC<Props> = ({
   // dialog_add_category.xml / dialog_add_sub_category.xml: 25dp-corner card, dark gradient_addtask
   // header (22sp white title + close), outlined name pill, 100dp "Add/Capture Image" box, 100dp
   // description pill, dark Add/Update pill and a red Cancel.
+  let preview: React.ReactNode = <Image source={CAMERA_ICON} style={styles.imagePreview} resizeMode="contain" />;
+  if (image) {
+    preview = <CardImage key={image.uri} uri={image.uri} style={styles.imagePreview} />;
+  } else if (editing?.image && String(editing.image).trim().toUpperCase() !== 'NA') {
+    preview = <CardImage key={editing.image} uri={editing.image} style={styles.imagePreview} />;
+  }
+
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -221,13 +228,7 @@ const AddEditServiceGroupModal: React.FC<Props> = ({
               />
 
               <Pressable style={styles.imageBox} onPress={showImagePickerOptions}>
-                {image ? (
-                  <CardImage key={image.uri} uri={image.uri} style={styles.imagePreview} />
-                ) : editing?.image && String(editing.image).trim().toUpperCase() !== 'NA' ? (
-                  <CardImage key={editing.image} uri={editing.image} style={styles.imagePreview} />
-                ) : (
-                  <Image source={CAMERA_ICON} style={styles.imagePreview} resizeMode="contain" />
-                )}
+                {preview}
               </Pressable>
 
               <OutlinedInput

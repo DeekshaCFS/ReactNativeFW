@@ -190,10 +190,7 @@ const getItemString = (
   return typeof value === 'string' ? value.trim() : '';
 };
 
-const getItemStringFromKeys = (
-  item: ItemInventoryListItem,
-  keys: Array<keyof ItemInventoryListItem>,
-) => {
+const getStringFromKeys = <T extends object>(item: T, keys: Array<keyof T>) => {
   for (const key of keys) {
     const value = item[key];
     if (typeof value === 'string' && value.trim()) {
@@ -207,44 +204,13 @@ const getItemStringFromKeys = (
   return '';
 };
 
-const getAssignedString = (
-  item: AssignedItemListItem,
-  keys: Array<keyof AssignedItemListItem>,
-) => {
-  for (const key of keys) {
-    const value = item[key];
-    if (typeof value === 'string' && value.trim()) {
-      return value.trim();
-    }
-    if (typeof value === 'number' && Number.isFinite(value)) {
-      return String(value);
-    }
-  }
+const getItemStringFromKeys = getStringFromKeys<ItemInventoryListItem>;
 
-  return '';
-};
+const getAssignedString = getStringFromKeys<AssignedItemListItem>;
 
-const getUsedString = (
-  item: UsedItemListItem,
-  keys: Array<keyof UsedItemListItem>,
-) => {
-  for (const key of keys) {
-    const value = item[key];
-    if (typeof value === 'string' && value.trim()) {
-      return value.trim();
-    }
-    if (typeof value === 'number' && Number.isFinite(value)) {
-      return String(value);
-    }
-  }
+const getUsedString = getStringFromKeys<UsedItemListItem>;
 
-  return '';
-};
-
-const getItemNumber = (
-  item: ItemInventoryListItem,
-  keys: Array<keyof ItemInventoryListItem>,
-) => {
+const getNumberFromKeys = <T extends object>(item: T, keys: Array<keyof T>) => {
   for (const key of keys) {
     const value = item[key];
     const parsed = Number(value);
@@ -256,35 +222,11 @@ const getItemNumber = (
   return 0;
 };
 
-const getAssignedNumber = (
-  item: AssignedItemListItem,
-  keys: Array<keyof AssignedItemListItem>,
-) => {
-  for (const key of keys) {
-    const value = item[key];
-    const parsed = Number(value);
-    if (Number.isFinite(parsed)) {
-      return parsed;
-    }
-  }
+const getItemNumber = getNumberFromKeys<ItemInventoryListItem>;
 
-  return 0;
-};
+const getAssignedNumber = getNumberFromKeys<AssignedItemListItem>;
 
-const getUsedNumber = (
-  item: UsedItemListItem,
-  keys: Array<keyof UsedItemListItem>,
-) => {
-  for (const key of keys) {
-    const value = item[key];
-    const parsed = Number(value);
-    if (Number.isFinite(parsed)) {
-      return parsed;
-    }
-  }
-
-  return 0;
-};
+const getUsedNumber = getNumberFromKeys<UsedItemListItem>;
 
 const getItemId = (item: ItemInventoryListItem) =>
   getItemNumber(item, ['id', 'Id', 'itemId', 'ItemId']);
@@ -558,7 +500,7 @@ const ItemInventoryTabHostScreen = ({
   );
   const navigation = useNavigation();
   const [focDetail, setFocDetail] = useState<Record<string, unknown> | null>(null);
-  const [isItemDetailLoading, setIsItemDetailLoading] = useState(false);
+  const [, setIsItemDetailLoading] = useState(false);
   const [itemDetailErrorMessage, setItemDetailErrorMessage] = useState('');
   const [assignedItems, setAssignedItems] = useState<AssignedItemListItem[]>([]);
   const [assignedSearchText, setAssignedSearchText] = useState('');
@@ -1082,12 +1024,14 @@ const ItemInventoryTabHostScreen = ({
           />
         }
         ListEmptyComponent={
-          isItemInitialLoading ? null : itemErrorMessage ? (
+          <>
+{!isItemInitialLoading && !!itemErrorMessage && (
             <View style={styles.emptyState}>
               <Text style={styles.emptyTitle}>{t('rn_unable_to_load_items')}</Text>
               <Text style={styles.emptyText}>{itemErrorMessage}</Text>
             </View>
-          ) : (
+          )}
+{!isItemInitialLoading && !itemErrorMessage && (
             <View style={styles.emptyState}>
               <Image
                 source={require('../../../assets/images/noresultfound.png')}
@@ -1095,7 +1039,8 @@ const ItemInventoryTabHostScreen = ({
                 resizeMode="contain"
               />
             </View>
-          )
+          )}
+          </>
         }
         ListFooterComponent={
           isItemLoadingMore ? (
@@ -1356,12 +1301,14 @@ const ItemInventoryTabHostScreen = ({
           renderItem={renderAssignedItemRow}
           contentContainerStyle={styles.assignedListContent}
           ListEmptyComponent={
-            isAssignedLoading ? null : assignedErrorMessage ? (
+            <>
+{!isAssignedLoading && !!assignedErrorMessage && (
               <View style={styles.emptyState}>
                 <Text style={styles.emptyTitle}>{t('rn_unable_to_load_issued_items')}</Text>
                 <Text style={styles.emptyText}>{assignedErrorMessage}</Text>
               </View>
-            ) : (
+            )}
+{!isAssignedLoading && !assignedErrorMessage && (
               <View style={styles.emptyState}>
                 <Image
                   source={require('../../../assets/images/noresultfound.png')}
@@ -1369,7 +1316,8 @@ const ItemInventoryTabHostScreen = ({
                   resizeMode="contain"
                 />
               </View>
-            )
+            )}
+            </>
           }
         />
       </View>
@@ -1443,12 +1391,14 @@ const ItemInventoryTabHostScreen = ({
           renderItem={renderUsedItemRow}
           contentContainerStyle={styles.assignedListContent}
           ListEmptyComponent={
-            isUsedLoading ? null : usedErrorMessage ? (
+            <>
+{!isUsedLoading && !!usedErrorMessage && (
               <View style={styles.emptyState}>
                 <Text style={styles.emptyTitle}>{t('rn_unable_to_load_used_items')}</Text>
                 <Text style={styles.emptyText}>{usedErrorMessage}</Text>
               </View>
-            ) : (
+            )}
+{!isUsedLoading && !usedErrorMessage && (
               <View style={styles.emptyState}>
                 <Image
                   source={require('../../../assets/images/noresultfound.png')}
@@ -1456,7 +1406,8 @@ const ItemInventoryTabHostScreen = ({
                   resizeMode="contain"
                 />
               </View>
-            )
+            )}
+            </>
           }
         />
       </View>

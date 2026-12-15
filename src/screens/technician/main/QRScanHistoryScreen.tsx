@@ -23,6 +23,7 @@ import { showFailureMsg, showSuccessMsg, showToast } from '../../../utils/toast'
 
 import { useTranslation } from 'react-i18next';
 import { trf } from '../../../i18n/tr';
+import { withKeys } from '../../../utils/listKeys';
 // Java: MAX_SCAN_LIMIT = 15
 const MAX_SCAN_LIMIT = 15;
 
@@ -208,8 +209,8 @@ export default function QRScanHistoryScreen({ route, navigation }: any) {
                 {scan.fields.length === 0 ? (
                   <Text style={styles.fieldRow}>{t('rn_no_readable_fields_in_this_code')}</Text>
                 ) : (
-                  scan.fields.map((field, idx) => (
-                    <Text key={idx} style={styles.fieldRow}>
+                  withKeys(scan.fields).map(({ item: field, key: idxKey }) => (
+                    <Text key={idxKey} style={styles.fieldRow}>
                       <Text style={styles.fieldName}>{field.name}: </Text>
                       {field.value}
                     </Text>

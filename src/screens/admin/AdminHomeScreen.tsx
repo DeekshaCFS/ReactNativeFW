@@ -183,13 +183,14 @@ const AdminHomeScreen = ({ onCreateTask }: AdminHomeScreenProps) => {
   const [isDashboardFilterOpen, setIsDashboardFilterOpen] = useState(false);
 
   const ownerId = getCurrentUserId();
-  const preferredLanguage = useMemo(() => getCurrentPreferredLanguage(), []);
 
   const toolbarTitle = useMemo(
-    () =>
-      selectedDrawerLabel !== 'Dashboard'
-        ? (selectedDrawerLabel === 'Brand Management' ? 'Brand Config' : selectedDrawerLabel)
-        : 'FieldWeb',
+    () => {
+      if (selectedDrawerLabel === 'Dashboard') {
+        return 'FieldWeb';
+      }
+      return selectedDrawerLabel === 'Brand Management' ? 'Brand Config' : selectedDrawerLabel;
+    },
     [selectedDrawerLabel],
   );
 
@@ -274,9 +275,6 @@ const AdminHomeScreen = ({ onCreateTask }: AdminHomeScreenProps) => {
     return `${i18n.t('rn_hello')}, ${firstName}`;
   }, [firstName, i18n.language]);
 
-  const primaryContact = useMemo(() => {
-    return formatPrimaryContact(userDetails);
-  }, [userDetails]);
 
   const profileImageUri = useMemo(() => {
     if (useDefaultAvatar) {

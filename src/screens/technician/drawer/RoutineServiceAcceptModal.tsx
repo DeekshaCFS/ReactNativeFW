@@ -314,13 +314,12 @@ export default function RoutineServiceAcceptModal({ visible, customer, onClose, 
               maxLength={100}
               autoCapitalize="words"
             />
-            {tasksLoading ? (
-              <ActivityIndicator size="small" color={COLORS.primary} />
-            ) : customerTasks.length > 0 ? (
+            {tasksLoading && <ActivityIndicator size="small" color={COLORS.primary} />}
+            {!tasksLoading && customerTasks.length > 0 && (
               <Pressable onPress={() => setTaskPickerOpen(true)} hitSlop={10}>
                 <Ionicons name="chevron-down" size={scale(20)} color="#111" />
               </Pressable>
-            ) : null}
+            )}
           </View>
           {!!taskNameError && <Text style={styles.errorText}>{taskNameError}</Text>}
 

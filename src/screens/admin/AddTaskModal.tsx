@@ -835,7 +835,7 @@ const validateTaskCustomerAndLocation = (v: TaskFormValues, cfg: TaskConfigurati
   if (cfg.isCityEnable && !v.city) fail('city', 'Please Enter City');
   if (cfg.isPincodeEnable && !v.pinCode) fail('pinCode', 'Please Enter Pin Code');
   if (cfg.isTaskTagEnable && !v.hasTag) fail('tag', 'Please Select Valid Tag');
-  if (v.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email.trim())) {
+  if (v.email.trim() && !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(v.email.trim())) {
     fail('email', 'Please enter a valid email ID');
   }
 };
@@ -1334,7 +1334,7 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
   const [taskState, setTaskState] = useState('');
   const [taskStateId, setTaskStateId] = useState(0);
   const [taskCity, setTaskCity] = useState('');
-  const [taskCityId, setTaskCityId] = useState(0);
+  const [, setTaskCityId] = useState(0);
   const [taskPinCode, setTaskPinCode] = useState('');
   const [taskLandmark, setTaskLandmark] = useState('');
   const [taskProductBrand, setTaskProductBrand] = useState('');
@@ -1522,8 +1522,13 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
   }, [visible, initialValues]);
 
   const openTaskPicker = (kind: 'date' | 'time' | 'start' | 'end') => {
-    const current =
-      kind === 'date' ? taskDate : kind === 'time' ? taskTime : kind === 'start' ? warrantyStartDate : warrantyEndDate || warrantyStartDate;
+    const currentByKind = {
+      date: taskDate,
+      time: taskTime,
+      start: warrantyStartDate,
+      end: warrantyEndDate || warrantyStartDate,
+    };
+    const current = currentByKind[kind];
     const base = new Date();
     if (kind === 'time') {
       const [h, m] = current.split(':').map(part => parseInt(part, 10));
@@ -2099,17 +2104,6 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
     }
   });
 
-  const handleContactPicked = (contact: DeviceContact) => {
-    setTaskCustomerNumber(contact.phone);
-    setShowTaskNumberSuggestions(false);
-    if (!taskCustomerName.trim()) {
-      setTaskCustomerName(contact.name);
-    }
-    if (!initialValues?.leadId && !initialValues?.customerId) {
-      setTaskCustomerId(0);
-      setTaskLocationId(0);
-    }
-  };
 
   // Java TaskDialogNew quote spinner + getQuotationIdWiseDetails(): picking a quote names the task
   // after it, clears the customer block and refills it from Quotation/getquotationsbyid (customer,

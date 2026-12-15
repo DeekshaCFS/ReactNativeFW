@@ -37,6 +37,7 @@ import { showFailureMsg, showSuccessMsg, showToast } from '../../utils/toast';
 import {BASE_URL} from '../../api/apiClient';
 import {useTranslation} from 'react-i18next';
 import MapView, {Marker, PROVIDER_GOOGLE} from 'react-native-maps';
+import { withKeys } from '../../utils/listKeys';
 type LeadDetailsScreenProps = {
   /** Technician view: no Update Status / delete (Java LeadDetailsFragment). */
   technician?: boolean;
@@ -363,17 +364,6 @@ const LeadDetailsScreen = ({
       'FullName',
     ]) || 'Lead Details';
 
-  const getLeadDisplayId = (item: LeadListItem) => {
-    const rawId = getStringValue(item, [
-      'newLeadId',
-      'NewLeadId',
-      'leadNo',
-      'LeadNo',
-      'leadId',
-      'LeadId',
-    ]);
-    return rawId ? (rawId.toLowerCase().startsWith('ld') ? rawId : `Ld${rawId}`) : '';
-  };
 
   const getLeadPhone = (item: LeadListItem) =>
     getStringValue(item, [
@@ -438,8 +428,9 @@ const LeadDetailsScreen = ({
     const trimmed = dateStr.trim();
 
     // Try common ISO-like patterns first and preserve the date portion.
-    const isoRegex = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
-    const isoMatch = trimmed.match(isoRegex);
+    // Drop an optional fraction / timezone suffix first; only the date and time parts are used.
+    const isoRegex = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/;
+    const isoMatch = trimmed.replace(/(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?$/, '').match(isoRegex);
     if (isoMatch) {
       const [, year, month, day, hour = '0', minute = '0', second = '0'] = isoMatch;
       const y = Number(year);
@@ -627,11 +618,12 @@ const LeadDetailsScreen = ({
   // Java: "+<countryCode> XXXXXXXXXX" when the TeleCMI module masks numbers, else the real number.
   const masked = getCurrentUserProfile().teleCmiModuleFlag === 'true';
   const countryCode = getCurrentCountryCode();
-  const numberLabel = masked || (technician && !phone)
-    ? `+${countryCode} XXXXXXXXXX`
-    : phone
-      ? `+${countryCode} ${phone}`
-      : 'NA';
+  let numberLabel = 'NA';
+  if (masked || (technician && !phone)) {
+    numberLabel = `+${countryCode} XXXXXXXXXX`;
+  } else if (phone) {
+    numberLabel = `+${countryCode} ${phone}`;
+  }
   const photoPaths = [
     getStringValue(lead, ['PhotoPath', 'photopath', 'photoPath']),
     getStringValue(lead, ['PhotoPath1', 'photopath1', 'photoPath1']),
@@ -735,8 +727,8 @@ const LeadDetailsScreen = ({
             <>
               <Text style={[styles.sectionTitle, {marginTop: ms(20)}]}>{t('rn_attached_photos')}</Text>
               <View style={styles.photoRow}>
-                {photoPaths.map((path, index) => (
-                  <View key={index} style={{flex: 1}}>
+                {withKeys(photoPaths).map(({ item: path, key: indexKey }) => (
+                  <View key={indexKey} style={{flex: 1}}>
                     <PhotoSlot url={path && path.trim() && path.trim().toUpperCase() !== 'NA' ? photoUrl(path) : null} />
                   </View>
                 ))}
@@ -746,10 +738,10 @@ const LeadDetailsScreen = ({
 
           <Text style={[styles.sectionTitle, {marginTop: ms(10), marginBottom: ms(5)}]}>{t('rn_follow_up_history')}</Text>
           <ScrollView style={{height: ms(100)}} nestedScrollEnabled showsVerticalScrollIndicator={false}>
-          {(history && history.length > 0
+          {withKeys((history && history.length > 0
             ? history
             : [{LeadStatusName: status, LeadDate: undefined, LeadNotes: undefined}]
-          ).map((item: any, index: number) => {
+          )).map(({ item, key: indexKey }, index: number) => {
             const hStatus =
               getStringValue(item, [
                 'LeadStatusName',
@@ -773,7 +765,7 @@ const LeadDetailsScreen = ({
               ]) || '-NA-';
 
             return (
-              <View key={index} style={styles.historyItem}>
+              <View key={indexKey} style={styles.historyItem}>
                 <View style={styles.historyHeader}>
                   <Text style={[styles.historyIndex, {color: getStatusColor(hStatus)}]}>
                     {index + 1}. {hStatus}

@@ -224,6 +224,13 @@ const ManageBalanceModal = ({
     })();
   };
 
+  let technicianLabel = 'Select Fieldworkers';
+  if (isLoadingTechnicians) {
+    technicianLabel = tr('Loading...');
+  } else if (selectedTechnician) {
+    technicianLabel = getTechnicianName(selectedTechnician);
+  }
+
   return (
     <Modal transparent animationType="slide" visible={visible} onRequestClose={handleClose}>
       <Pressable style={styles.modalBackdrop} onPress={handleClose}>
@@ -276,11 +283,7 @@ const ManageBalanceModal = ({
               <Text
                 style={selectedTechnician ? styles.spinnerValue : styles.spinnerPlaceholder}
                 numberOfLines={1}>
-                {isLoadingTechnicians
-                  ? tr('Loading...')
-                  : selectedTechnician
-                  ? getTechnicianName(selectedTechnician)
-                  : 'Select Fieldworkers'}
+                {technicianLabel}
               </Text>
               <Ionicons name="chevron-down" style={styles.spinnerChevron} />
             </Pressable>
