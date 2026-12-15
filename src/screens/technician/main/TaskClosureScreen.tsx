@@ -608,7 +608,7 @@ export default function TaskClosure({ navigation, route }: any) {
   const [closureAddress, setClosureAddress] = useState<string | null>(null);
 
   useEffect(() => {
-    (async () => {
+    void (async () => {
       const granted = await requestLocationPermission();
       if (!granted) return;
       try {
@@ -904,7 +904,7 @@ export default function TaskClosure({ navigation, route }: any) {
       return;
     }
     setShowUsedItemSheet(true);
-    loadIssueList();
+    void loadIssueList();
   };
 
   // ─── Add More slot handler ───
@@ -2018,7 +2018,7 @@ export default function TaskClosure({ navigation, route }: any) {
                             style={usedItemStyles.itemPickerBtn}
                             onPress={() => {
                               pendingSlotIndexRef.current = idx;
-                              loadIssueList(); // retries if the first load failed or came back empty
+                              void loadIssueList(); // retries if the first load failed or came back empty
                               setShowItemPicker(true);
                             }}
                           >

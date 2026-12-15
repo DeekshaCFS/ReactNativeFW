@@ -68,7 +68,7 @@ export default function AdminSettingScreen() {
   };
 
   const handleSelectLanguage = (code: LanguageCode) => {
-    setAppLanguage(code);
+    void setAppLanguage(code);
     setLangModalVisible(false);
   };
 

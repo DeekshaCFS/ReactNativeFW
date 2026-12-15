@@ -107,7 +107,7 @@ export default function CustomDrawerContent({ navigation }: DrawerContentCompone
         }
       }
     };
-    loadSession();
+    void loadSession();
   }, []);
 
   useEffect(() => {

@@ -80,13 +80,13 @@ export default function ExpenditureScreen() {
     }
   }, [date]);
 
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   // Source: ExpenseDetailsFragmentNew.getLastLocation() — requests location permission as soon
   // as the add-expense sheet opens.
   useEffect(() => {
     if (showAddExpenseModal) {
-      requestLocationPermission();
+      void requestLocationPermission();
     }
   }, [showAddExpenseModal]);
 
@@ -157,7 +157,7 @@ export default function ExpenditureScreen() {
       });
       if (res?.Code === '200' || /success/i.test(res?.Message ?? '')) {
         closeAddExpenseModal();
-        load();
+        void load();
       } else {
         showFailureMsg(res?.Message || 'Unable to add expense right now.');
       }

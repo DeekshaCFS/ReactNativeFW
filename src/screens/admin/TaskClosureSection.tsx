@@ -453,7 +453,7 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
                     const name =
                       str(file.OriginalFileName) || str(file.ConvertedFileName) || `Task_File_${i + 1}`;
                     setDocs(null);
-                    pdf.openFile(path, name);
+                    void pdf.openFile(path, name);
                   }}>
                   {str(file.OriginalFileName) || str(file.ConvertedFileName) || `Document ${i + 1}`}
                 </Text>

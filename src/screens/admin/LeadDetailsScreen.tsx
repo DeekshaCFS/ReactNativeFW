@@ -115,7 +115,7 @@ const LeadDetailsScreen = ({
   const [taskOwnerId, setTaskOwnerId] = useState(userId);
   useEffect(() => {
     if (technician) {
-      AsyncStorage.getItem('owner_id').then(v => setTaskOwnerId(Number(v) || userId));
+      void AsyncStorage.getItem('owner_id').then(v => setTaskOwnerId(Number(v) || userId));
     }
   }, [technician, userId]);
 
@@ -251,7 +251,7 @@ const LeadDetailsScreen = ({
         setStatusModalVisible(false);
         setUpdateNotes('');
         setSelectedStatusId(null);
-        loadDetails(); // Refresh details and history
+        void loadDetails(); // Refresh details and history
       } else {
         throw new Error('Failed to update status');
       }
@@ -348,8 +348,8 @@ const LeadDetailsScreen = ({
   }, [leadId, userId, onBack, getLookupResultData, getHistoryData]);
 
   useEffect(() => {
-    loadDetails();
-    loadStatusOptions();
+    void loadDetails();
+    void loadStatusOptions();
   }, [loadDetails, loadStatusOptions]);
 
   const getLeadTitle = (item: LeadListItem) =>

@@ -55,7 +55,7 @@ export default function IssuedItems() {
   // Maps to Java's TechItemsInventoryFragmentNew, which calls
   // Item/GetAssignedItemsListByUserId(UserId) and filters the adapter by item Name.
   useEffect(() => {
-    (async () => {
+    void (async () => {
       try {
         const uid = await AsyncStorage.getItem('uid');
         const userId = Number(uid) || 0;

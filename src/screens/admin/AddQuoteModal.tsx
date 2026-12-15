@@ -353,12 +353,12 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
   useEffect(() => {
     if (visible) {
       resetForm();
-      loadServiceTypes();
-      loadItems();
+      void loadServiceTypes();
+      void loadItems();
       if (technician) {
-        loadTechnicianData();
+        void loadTechnicianData();
       } else {
-        loadCustomerList();
+        void loadCustomerList();
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -817,7 +817,7 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
         return;
       }
     }
-    handleSave(true);
+    void handleSave(true);
   };
 
   // Java: viewAndSaveQuoteTech -> saveQuoteDetailsNonOwner / selfInvoiceCreation.

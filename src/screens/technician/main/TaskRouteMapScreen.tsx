@@ -40,7 +40,7 @@ export default function TaskRouteMapScreen({ navigation, route }: Props) {
   // permission and reads the technician's current position as soon as the
   // screen loads (the origin of the route and of the technician marker).
   useEffect(() => {
-    (async () => {
+    void (async () => {
       const granted = await requestLocationPermission();
       if (!granted) return;
       try {
@@ -87,7 +87,7 @@ export default function TaskRouteMapScreen({ navigation, route }: Props) {
     if (!currentPosition || !destination) return;
     let cancelled = false;
     setRouteFailed(false);
-    fetchDrivingRoute(currentPosition, destination).then(r => {
+    void fetchDrivingRoute(currentPosition, destination).then(r => {
       if (cancelled) return;
       setRoute(r);
       setRouteFailed(!r);
@@ -179,8 +179,8 @@ export default function TaskRouteMapScreen({ navigation, route }: Props) {
   const handleCall = () => {
     const phone = task.ContactNo ?? task.TechContactNo;
     // Java: TeleCMI module on -> bridged call (number stays hidden); otherwise the dialer.
-    if (masked) placeTeleCmiCall(phone);
-    else if (phone && phone.trim()) Linking.openURL(`tel:${phone}`);
+    if (masked) void placeTeleCmiCall(phone);
+    else if (phone && phone.trim()) void Linking.openURL(`tel:${phone}`);
     else showToast(t('contact_no_is_not_available'));
   };
 

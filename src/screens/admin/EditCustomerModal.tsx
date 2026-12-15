@@ -400,7 +400,7 @@ const EditCustomerModal = ({
 
   const openContactsFor = (target: 'mobile' | 'secondary') => {
     setContactTarget(target);
-    openContacts();
+    void openContacts();
   };
 
   const loadStateSuggestions = async (query: string) => {
@@ -627,7 +627,7 @@ const EditCustomerModal = ({
                       setSelectedStateId(0);
                       setShowStateSuggestions(true);
                       if (text.trim().length >= 2) {
-                        loadStateSuggestions(text);
+                        void loadStateSuggestions(text);
                       } else {
                         setStateSuggestions([]);
                       }
@@ -651,7 +651,7 @@ const EditCustomerModal = ({
                       setField('city', text);
                       setShowCitySuggestions(true);
                       if (selectedStateId && text.trim().length >= 2) {
-                        loadCitySuggestions(text, selectedStateId);
+                        void loadCitySuggestions(text, selectedStateId);
                       } else {
                         setCitySuggestions([]);
                       }

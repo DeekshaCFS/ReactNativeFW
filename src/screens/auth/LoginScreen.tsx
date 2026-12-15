@@ -60,10 +60,10 @@ export default function LoginScreen() {
   const [bioAvailable, setBioAvailable] = useState(false);
   const [enableDialog, setEnableDialog] = useState(false);
 
-  useEffect(() => { requestLocationPermission(); }, []);
+  useEffect(() => { void requestLocationPermission(); }, []);
 
   // Java: the biometric button is only shown when the device can authenticate.
-  useEffect(() => { isBiometricAvailable().then(setBioAvailable); }, []);
+  useEffect(() => { void isBiometricAvailable().then(setBioAvailable); }, []);
 
 
   // Java validateMobileNumorEmailId(): anything with '@' must be a valid email,
@@ -247,14 +247,14 @@ export default function LoginScreen() {
 
       <BiometricEnableDialog
         visible={enableDialog}
-        onEnable={() => { setEnableDialog(false); biometricLogin(true); }}
+        onEnable={() => { setEnableDialog(false); void biometricLogin(true); }}
         onNotNow={() => setEnableDialog(false)}
       />
 
       <LanguagePickerModal
         visible={langModalVisible}
         selected={i18n.language as LanguageCode}
-        onSelect={code => { setAppLanguage(code); setLangModalVisible(false); }}
+        onSelect={code => { void setAppLanguage(code); setLangModalVisible(false); }}
         onCancel={() => setLangModalVisible(false)}
       />
     </ImageBackground>

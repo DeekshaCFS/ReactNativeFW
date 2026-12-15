@@ -235,7 +235,7 @@ export default function TaskSummaryScreen({ navigation, route }: any) {
   // (TaskList/GetBeforeAfterAndHoldTaskFiles, before flag) to show on the summary.
   useEffect(() => {
     let active = true;
-    (async () => {
+    void (async () => {
       const uid = Number(await AsyncStorage.getItem('uid'));
       // Warm the HNG flag so the post-closure routing works offline too.
       cachedFetch(`hng:${uid}`, () => getIsHNGClient({ UserId: uid })).catch(() => {});

@@ -34,7 +34,7 @@ export default function CheckInGate({ onResolved }: { onResolved?: () => void })
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    void (async () => {
       const uid = Number(await AsyncStorage.getItem('uid'));
       if (!uid || cancelled) return;
       userIdRef.current = uid;

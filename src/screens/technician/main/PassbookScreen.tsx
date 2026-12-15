@@ -40,12 +40,12 @@ export default function PassbookScreen() {
   const now = new Date();
 
   // Coming back to the tab refreshes whatever period is selected.
-  useFocusEffect(useCallback(() => { reload(); }, [reload]));
+  useFocusEffect(useCallback(() => { void reload(); }, [reload]));
 
   // Re-tapping the Passbook tab while already on it refreshes the screen.
   useEffect(() => {
     const unsubscribe = navigation.addListener('tabPress', () => {
-      if (navigation.isFocused()) reload();
+      if (navigation.isFocused()) void reload();
     });
     return unsubscribe;
   }, [navigation, reload]);

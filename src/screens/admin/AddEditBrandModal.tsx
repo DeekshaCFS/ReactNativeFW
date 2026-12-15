@@ -126,7 +126,7 @@ const AddEditBrandModal: React.FC<Props> = ({visible, ownerId, editing, onClose,
           setError('Please enter the brand name.');
           return;
         }
-        handleSubmit();
+        void handleSubmit();
       }}>
       <FieldLabel>{t('star_product_brand')}</FieldLabel>
       <PillInput placeholder={t('label_brand_name')} value={name} onChangeText={setName} />

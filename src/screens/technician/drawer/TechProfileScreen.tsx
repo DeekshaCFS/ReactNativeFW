@@ -299,7 +299,7 @@ export default function TechProfileScreen() {
   }>({ visible: false, from: null, newValue: '', otpValue: '', sentOtp: null, fieldError: null });
 
   useEffect(() => {
-    AsyncStorage.getItem('uid').then(setUserId);
+    void AsyncStorage.getItem('uid').then(setUserId);
   }, []);
 
   useEffect(() => {
@@ -308,8 +308,8 @@ export default function TechProfileScreen() {
 
   useEffect(() => {
     if (userId) {
-      fetchProfile();
-      fetchKycList();
+      void fetchProfile();
+      void fetchKycList();
     }
   }, [userId]);
 
@@ -390,7 +390,7 @@ export default function TechProfileScreen() {
         File: asset.base64,
         FileName: asset.fileName || 'profile.jpg',
       });
-      fetchProfile();
+      void fetchProfile();
       toast('Profile photo updated successfully');
     } catch {
       toast('Failed to upload profile photo');

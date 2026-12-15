@@ -926,7 +926,7 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
   const pdf = usePdfDownload();
 
   useEffect(() => {
-    fetchAMCDetails();
+    void fetchAMCDetails();
   }, [amcServiceDetailsId, amcsId, ownerId]);
 
   const fetchAMCDetails = async () => {
@@ -1032,7 +1032,7 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
       );
       showSuccessMsg(t('rn_amc_renewed_successfully'));
       setRenewModalVisible(false);
-      fetchAMCDetails();
+      void fetchAMCDetails();
     } catch (error) {
       showFailureMsg(errorMessageOr(error, tr('Unable to renew AMC.')));
     } finally {
@@ -1087,7 +1087,7 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
 
       setEditSourceData(fetchedData);
       setEditFormData(buildEditFormData(fetchedData));
-      loadEditLookups();
+      void loadEditLookups();
       setEditModalVisible(true);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to load AMC edit data';
@@ -1133,7 +1133,7 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
       setEditModalVisible(false);
       setEditSourceData(null);
       // Refresh the details
-      fetchAMCDetails();
+      void fetchAMCDetails();
     } catch (err) {
       console.warn('[AMC Update Error]', err);
       showFailureMsg(errorMessageOr(err, 'Failed to update AMC') || 'Error');
@@ -1901,7 +1901,7 @@ isHistoryLoading ? (
         onCancel={() => setDeleteVisible(false)}
         onConfirm={() => {
           setDeleteVisible(false);
-          confirmDeleteAmc();
+          void confirmDeleteAmc();
         }}
       />
 

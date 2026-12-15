@@ -156,7 +156,7 @@ const AddItemModal: React.FC<AddItemModalProps> = ({
   // same way, on modal open, ahead of any inventory-location field this form grows later.
   useEffect(() => {
     if (visible) {
-      requestLocationPermission();
+      void requestLocationPermission();
     }
   }, [visible]);
 

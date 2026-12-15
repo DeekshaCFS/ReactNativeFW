@@ -174,7 +174,7 @@ export default function NotificationScreen() {
   });
 
   useEffect(() => {
-    AsyncStorage.getItem('uid').then(v => setUserId(v ? Number(v) : null));
+    void AsyncStorage.getItem('uid').then(v => setUserId(v ? Number(v) : null));
   }, []);
 
   const load = useCallback(
@@ -196,7 +196,7 @@ export default function NotificationScreen() {
   );
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   const markLocallyRead = (n: NotificationResultData) => {
@@ -229,7 +229,7 @@ export default function NotificationScreen() {
         showToast(response?.Message || 'Task details are not available.');
         return;
       }
-      markTaskNotificationRead(n, task);
+      void markTaskNotificationRead(n, task);
       markLocallyRead(n);
       openTask(task);
     } catch (error) {
@@ -240,7 +240,7 @@ export default function NotificationScreen() {
   const handleRowPress = (n: NotificationResultData) => {
     switch (n.NotificationType) {
       case 'Task':
-        openTaskNotification(n);
+        void openTaskNotification(n);
         break;
       case 'Earning':
         // Java: navigateToHomePassbookFragment()

@@ -261,7 +261,7 @@ const OwnerDashboardScreen = ({
   // (and when the owner / Today-Week-Month-Year filter changes while it is focused) ...
   useFocusEffect(
     useCallback(() => {
-      loadDashboard();
+      void loadDashboard();
     }, [loadDashboard]),
   );
 
@@ -270,7 +270,7 @@ const OwnerDashboardScreen = ({
   useEffect(() => {
     const unsubscribe = (navigation as any).addListener('tabPress', () => {
       if (navigation.isFocused()) {
-        loadDashboard();
+        void loadDashboard();
       }
     });
     return unsubscribe;

@@ -65,7 +65,7 @@ const TechnicianLiveMapScreen: React.FC<Props> = ({visible, employee, onClose}) 
       }
     };
 
-    poll();
+    void poll();
     const interval = setInterval(poll, POLL_INTERVAL_MS);
 
     return () => {

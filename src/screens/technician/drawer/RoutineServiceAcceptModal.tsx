@@ -208,7 +208,7 @@ export default function RoutineServiceAcceptModal({ visible, customer, onClose, 
       showToast(t('contact_no_is_not_available'));
       return;
     }
-    Linking.openURL(`tel:${number}`);
+    void Linking.openURL(`tel:${number}`);
   };
 
   const handleProceed = async () => {

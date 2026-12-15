@@ -38,7 +38,7 @@ export default function RootNavigator() {
   };
 
   useEffect(() => {
-    loadToken();
+    void loadToken();
   }, []);
 
   useEffect(() => {
@@ -51,7 +51,7 @@ export default function RootNavigator() {
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') loadToken();
+      if (state === 'active') void loadToken();
     });
     return () => subscription.remove();
   }, []);

@@ -92,7 +92,7 @@ const EmployeeAttendanceModal: React.FC<Props> = ({visible, employee, onClose}) 
     if (!visible || !employee?.EmployeeNumber) return;
     let cancelled = false;
 
-    (async () => {
+    void (async () => {
       setLoading(true);
       try {
         const year = viewedMonth.getFullYear();

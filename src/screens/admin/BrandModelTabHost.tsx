@@ -110,7 +110,7 @@ const BrandModelInner: React.FC<Props> = ({ownerId}) => {
   }, [ownerId]);
 
   useEffect(() => {
-    fetchBrands();
+    void fetchBrands();
   }, [fetchBrands]);
 
   useEffect(() => {
@@ -154,21 +154,21 @@ const BrandModelInner: React.FC<Props> = ({ownerId}) => {
 
   const goToModelLevel = (brand: BrandItem) => {
     setView({level: 'model', brand});
-    if (brand.BrandId) fetchModels(brand.BrandId);
+    if (brand.BrandId) void fetchModels(brand.BrandId);
   };
 
   const goToSerialLevel = (brand: BrandItem, model: ModelItem) => {
     setView({level: 'serial', brand, model});
-    if (brand.BrandId && model.ModelId) fetchSerials(brand.BrandId, model.ModelId);
+    if (brand.BrandId && model.ModelId) void fetchSerials(brand.BrandId, model.ModelId);
   };
 
   const refreshCurrentLevel = () => {
     if (view.level === 'brand') {
-      fetchBrands();
+      void fetchBrands();
     } else if (view.level === 'model') {
-      if (view.brand.BrandId) fetchModels(view.brand.BrandId);
+      if (view.brand.BrandId) void fetchModels(view.brand.BrandId);
     } else {
-      if (view.brand.BrandId && view.model.ModelId) fetchSerials(view.brand.BrandId, view.model.ModelId);
+      if (view.brand.BrandId && view.model.ModelId) void fetchSerials(view.brand.BrandId, view.model.ModelId);
     }
   };
 
@@ -176,7 +176,7 @@ const BrandModelInner: React.FC<Props> = ({ownerId}) => {
     askDelete(tr('Are you sure you want to delete this brand? This will also delete all associated models and their serial numbers.'), async () => {
           try {
             ensureSuccess(await deleteBrand({BrandId: brand.BrandId ?? 0, ownerId}));
-            fetchBrands();
+            void fetchBrands();
           } catch (e) {
             showFailureMsg(e instanceof Error ? e.message : tr('Unable to delete brand.'));
           }
@@ -187,7 +187,7 @@ const BrandModelInner: React.FC<Props> = ({ownerId}) => {
     askDelete(tr('Are you sure you want to delete this Model ? This will also delete all associated serial numbers.'), async () => {
           try {
             ensureSuccess(await deleteModel({ModelId: model.ModelId ?? 0, ownerId}));
-            if (view.level === 'model') fetchModels(view.brand.BrandId ?? 0);
+            if (view.level === 'model') void fetchModels(view.brand.BrandId ?? 0);
           } catch (e) {
             showFailureMsg(e instanceof Error ? e.message : tr('Unable to delete model.'));
           }
@@ -198,7 +198,7 @@ const BrandModelInner: React.FC<Props> = ({ownerId}) => {
     askDelete(tr('Are you sure you want to delete this Serial Number ?'), async () => {
           try {
             ensureSuccess(await deleteSerialNo({SerialNoId: serial.SerialNoId ?? 0, ownerId}));
-            if (view.level === 'serial') fetchSerials(view.brand.BrandId ?? 0, view.model.ModelId ?? 0);
+            if (view.level === 'serial') void fetchSerials(view.brand.BrandId ?? 0, view.model.ModelId ?? 0);
           } catch (e) {
             showFailureMsg(e instanceof Error ? e.message : tr('Unable to delete serial number.'));
           }
@@ -292,7 +292,7 @@ const BrandModelInner: React.FC<Props> = ({ownerId}) => {
           onClose={() => setBrandModal(null)}
           onSaved={() => {
             setBrandModal(null);
-            fetchBrands();
+            void fetchBrands();
           }}
         />
         <AddEditModelModal
@@ -363,7 +363,7 @@ const BrandModelInner: React.FC<Props> = ({ownerId}) => {
           onClose={() => setModelModal(null)}
           onSaved={() => {
             setModelModal(null);
-            fetchModels(view.brand.BrandId ?? 0);
+            void fetchModels(view.brand.BrandId ?? 0);
           }}
         />
         <AddEditSerialNoModal

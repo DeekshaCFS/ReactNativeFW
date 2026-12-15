@@ -518,12 +518,12 @@ const MainTaskFragmentNewScreen = ({
   }, [userId]);
 
   useEffect(() => {
-    loadTags();
+    void loadTags();
   }, [loadTags]);
 
   const loadCleanMonthTasks = useCallback(
     (refreshing = false) => {
-      fetchTaskPage({
+      void fetchTaskPage({
         nextPage: PAGE_START,
         replace: true,
         refreshing,
@@ -563,7 +563,7 @@ const MainTaskFragmentNewScreen = ({
       return;
     }
 
-    fetchTaskPage({nextPage: PAGE_START, replace: true});
+    void fetchTaskPage({nextPage: PAGE_START, replace: true});
   }, [submittedSearch, selectedStatus.id, selectedTag.id, selectedType.id]);
 
   // The legacy Java screen is a Fragment that gets destroyed and recreated
@@ -898,7 +898,7 @@ const MainTaskFragmentNewScreen = ({
         onEndReachedThreshold={0.35}
         onEndReached={() => {
           if (!isInitialLoading && !isLoadingMore && !isLastPage) {
-            fetchTaskPage({nextPage: pageIndex + 1, replace: false});
+            void fetchTaskPage({nextPage: pageIndex + 1, replace: false});
           }
         }}
       />

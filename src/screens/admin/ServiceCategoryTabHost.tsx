@@ -133,7 +133,7 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
   }, [ownerId]);
 
   useEffect(() => {
-    fetchTree();
+    void fetchTree();
   }, [fetchTree]);
 
   const subCategoryId = view.level === 'subcategory' ? view.category.ServiceTypeCategoryId : view.level === 'service' ? view.category.ServiceTypeCategoryId : null;
@@ -145,7 +145,7 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
       return;
     }
     let cancelled = false;
-    (async () => {
+    void (async () => {
       try {
         const all: any[] = [];
         for (let page = 1; page <= 20; page++) {
@@ -170,7 +170,7 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
       return;
     }
     let cancelled = false;
-    (async () => {
+    void (async () => {
       try {
         const all: any[] = [];
         for (let page = 1; page <= 20; page++) {
@@ -255,7 +255,7 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
               ),
             );
             showSuccessMsg('Category Deleted successfully');
-            refresh();
+            void refresh();
           } catch (e) {
             showFailureMsg(e instanceof Error ? e.message : tr('Unable to delete category.'));
           }
@@ -276,7 +276,7 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
                 ),
               );
               showSuccessMsg('Sub Category Deleted successfully');
-              refresh();
+              void refresh();
             } catch (e) {
               showFailureMsg(e instanceof Error ? e.message : tr('Unable to delete sub-category.'));
             }
@@ -288,7 +288,7 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
           try {
             const res = ensureSuccess(await getDeleteService({OwnerId: ownerId, SId: service.Id}));
             showSuccessMsg(String((res as {Message?: unknown})?.Message ?? '').trim() || 'Service Deleted successfully');
-            refresh();
+            void refresh();
           } catch (e) {
             showFailureMsg(e instanceof Error ? e.message : tr('Unable to delete service.'));
           }
@@ -448,7 +448,7 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
           onClose={() => setGroupModal(null)}
           onSaved={() => {
             setGroupModal(null);
-            refresh();
+            void refresh();
           }}
         />
       </View>
@@ -518,7 +518,7 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
           onClose={() => setGroupModal(null)}
           onSaved={() => {
             setGroupModal(null);
-            refresh();
+            void refresh();
           }}
         />
       </View>
@@ -599,7 +599,7 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
           onSaved={() => {
             setServiceModal(null);
             setView({level: 'service', category: view.category, subcategory: view.subcategory});
-            refresh();
+            void refresh();
           }}
         />
       </View>
@@ -654,7 +654,7 @@ renderRow({
         onClose={() => setServiceModal(null)}
         onSaved={() => {
           setServiceModal(null);
-          refresh();
+          void refresh();
         }}
       />
     </View>

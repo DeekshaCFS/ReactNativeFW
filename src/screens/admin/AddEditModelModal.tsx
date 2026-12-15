@@ -132,7 +132,7 @@ const AddEditModelModal: React.FC<Props> = ({visible, ownerId, brandId, brandNam
           setError('Please enter the model name.');
           return;
         }
-        handleSubmit();
+        void handleSubmit();
       }}>
       <FieldLabel>{t('model_name')}</FieldLabel>
       <PillInput placeholder={t('enter_model_name')} value={name} onChangeText={setName} />

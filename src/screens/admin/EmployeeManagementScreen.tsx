@@ -570,21 +570,21 @@ const EmployeeManagementScreen = ({
   );
 
   useEffect(() => {
-    loadLookup();
+    void loadLookup();
   }, [loadLookup]);
 
   // Same refresh logic as the technician tabs: reload whenever the Employee tab gains focus
   // (and when a filter changes while it is focused).
   useFocusEffect(
     useCallback(() => {
-      fetchEmployeePage({nextPage: PAGE_START, replace: true});
+      void fetchEmployeePage({nextPage: PAGE_START, replace: true});
     }, [fetchEmployeePage]),
   );
 
   useFocusEffect(
     useCallback(() => {
       if (activeTab === 'leave') {
-        fetchLeavePage({nextPage: PAGE_START, replace: true});
+        void fetchLeavePage({nextPage: PAGE_START, replace: true});
       }
     }, [activeTab, fetchLeavePage]),
   );
@@ -595,7 +595,7 @@ const EmployeeManagementScreen = ({
     setSelectedType({id: 0, label: 'Select Emp Type'});
     setSelectedZone({id: 0, label: t('select_zone')});
     setSelectedStatus({id: 0, label: t('status')});
-    fetchEmployeePage({
+    void fetchEmployeePage({
       nextPage: PAGE_START,
       replace: true,
       searchParam: '',
@@ -611,7 +611,7 @@ const EmployeeManagementScreen = ({
   const refreshOnTabPressRef = useRef(() => {});
   refreshOnTabPressRef.current = () => {
     if (activeTab === 'leave') {
-      fetchLeavePage({nextPage: PAGE_START, replace: true, refreshing: true});
+      void fetchLeavePage({nextPage: PAGE_START, replace: true, refreshing: true});
     } else {
       refreshList();
     }
@@ -1064,7 +1064,7 @@ const EmployeeManagementScreen = ({
         onEndReachedThreshold={0.35}
         onEndReached={() => {
           if (!isInitialLoading && !isLoadingMore && !isLastPage) {
-            fetchEmployeePage({nextPage: pageIndex + 1, replace: false});
+            void fetchEmployeePage({nextPage: pageIndex + 1, replace: false});
           }
         }}
       />
@@ -1157,7 +1157,7 @@ const EmployeeManagementScreen = ({
         onEndReachedThreshold={0.35}
         onEndReached={() => {
           if (!isLeaveInitialLoading && !isLeaveLoadingMore && !isLeaveLastPage) {
-            fetchLeavePage({nextPage: leavePageIndex + 1, replace: false});
+            void fetchLeavePage({nextPage: leavePageIndex + 1, replace: false});
           }
         }}
       />
@@ -1187,7 +1187,7 @@ const EmployeeManagementScreen = ({
         onClose={() => setSelectedLeave(null)}
         onActioned={() => {
           setSelectedLeave(null);
-          fetchLeavePage({nextPage: PAGE_START, replace: true});
+          void fetchLeavePage({nextPage: PAGE_START, replace: true});
         }}
       />
 

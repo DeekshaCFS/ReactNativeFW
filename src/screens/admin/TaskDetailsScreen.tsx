@@ -391,7 +391,7 @@ const TaskDetailsScreen = ({
     };
 
     if (taskId) {
-      fetchTaskDetails();
+      void fetchTaskDetails();
     } else {
       setIsLoading(false);
     }
@@ -440,7 +440,7 @@ const TaskDetailsScreen = ({
       return undefined;
     }
     let active = true;
-    geocodeAddress(addressForMap).then(found => {
+    void geocodeAddress(addressForMap).then(found => {
       if (active) {
         setGeocodedDestination(found);
       }

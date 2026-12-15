@@ -285,7 +285,7 @@ const AccountsScreen = ({ownerId}: AccountsScreenProps) => {
   );
 
   useEffect(() => {
-    fetchPage({nextPage: PAGE_START, replace: true});
+    void fetchPage({nextPage: PAGE_START, replace: true});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, selectedStatus, submittedSearch]);
 
@@ -439,11 +439,11 @@ const AccountsScreen = ({ownerId}: AccountsScreenProps) => {
         onBack={() => setSelectedQuotationId(null)}
         onDeleted={() => {
           setSelectedQuotationId(null);
-          fetchPage({nextPage: PAGE_START, replace: true});
+          void fetchPage({nextPage: PAGE_START, replace: true});
         }}
         onUpdated={() => {
           setSelectedQuotationId(null);
-          fetchPage({nextPage: PAGE_START, replace: true});
+          void fetchPage({nextPage: PAGE_START, replace: true});
         }}
       />
     );
@@ -459,11 +459,11 @@ const AccountsScreen = ({ownerId}: AccountsScreenProps) => {
         onBack={() => setSelectedInvoiceId(null)}
         onDeleted={() => {
           setSelectedInvoiceId(null);
-          fetchPage({nextPage: PAGE_START, replace: true});
+          void fetchPage({nextPage: PAGE_START, replace: true});
         }}
         onUpdated={() => {
           setSelectedInvoiceId(null);
-          fetchPage({nextPage: PAGE_START, replace: true});
+          void fetchPage({nextPage: PAGE_START, replace: true});
         }}
       />
     );
@@ -550,7 +550,7 @@ const AccountsScreen = ({ownerId}: AccountsScreenProps) => {
           onEndReachedThreshold={0.35}
           onEndReached={() => {
             if (!isInitialLoading && !isLoadingMore && !isLastPage) {
-              fetchPage({nextPage: pageIndex + 1, replace: false});
+              void fetchPage({nextPage: pageIndex + 1, replace: false});
             }
           }}
         />

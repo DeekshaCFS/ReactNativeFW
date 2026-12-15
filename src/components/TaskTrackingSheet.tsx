@@ -36,7 +36,7 @@ const REASON_FOCUS_GREEN = '#2a7d6f';
 
 const handleCallTask = (task: Task) => {
   const phone = task.ContactNo ?? task.TechContactNo;
-  if (phone) Linking.openURL(`tel:${phone}`);
+  if (phone) void Linking.openURL(`tel:${phone}`);
   else showToast(i18n.t('contact_no_is_not_available'));
 };
 

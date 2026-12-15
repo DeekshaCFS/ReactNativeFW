@@ -178,7 +178,7 @@ const InvoiceDetailsScreen = ({
   }, [invoiceId, ownerId]);
 
   useEffect(() => {
-    loadDetails();
+    void loadDetails();
   }, [loadDetails]);
 
   // Java deleteInvoiceDetailsDialog: confirm sheet, then DeleteInvoice.

@@ -870,12 +870,12 @@ const AMCDashboardScreen = ({
 
       setOccurrenceOptions(
         getResultData(occurrenceResponse)
-          .map(normalizeLookupOption)
+          .map((item, index) => normalizeLookupOption(item, index))
           .filter((option): option is AddAMCDropdownOption => Boolean(option)),
       );
       setReminderOptions(
         getResultData(reminderResponse)
-          .map(normalizeLookupOption)
+          .map((item, index) => normalizeLookupOption(item, index))
           .filter((option): option is AddAMCDropdownOption => Boolean(option)),
       );
     } catch (error) {
@@ -965,7 +965,7 @@ const AMCDashboardScreen = ({
         }
 
         let normalized = getResultData(response)
-          .map(normalizeCustomerOption)
+          .map((item, index) => normalizeCustomerOption(item, index))
           .filter((option): option is CustomerOption => Boolean(option));
 
         if (normalized.length === 0) {
@@ -980,7 +980,7 @@ const AMCDashboardScreen = ({
           }
 
           normalized = getResultData(fallbackResponse)
-            .map(normalizeCustomerOption)
+            .map((item, index) => normalizeCustomerOption(item, index))
             .filter((option): option is CustomerOption => Boolean(option));
         }
 
@@ -1137,7 +1137,7 @@ const AMCDashboardScreen = ({
       setAddModalVisible(false);
       onAddAmcModalClose?.();
       resetAddAMCForm();
-      loadAMCList(true);
+      void loadAMCList(true);
     } catch (error) {
       showFailureMsg(errorMessageOr(error, 'Unable to add AMC.') || 'AMC Error');
     } finally {
@@ -1167,7 +1167,7 @@ const AMCDashboardScreen = ({
       }
 
       const normalized = getResultData(response)
-        .map(normalizeCustomerOption)
+        .map((item, index) => normalizeCustomerOption(item, index))
         .filter((option): option is CustomerOption => Boolean(option));
       setAllCustomerOptions(normalized);
       setCustomerSuggestions(filterCustomerOptions(normalized, customerName));
@@ -1183,23 +1183,23 @@ const AMCDashboardScreen = ({
   }, [allCustomerOptions.length, customerName, isCustomerLoading, ownerId]);
 
   useEffect(() => {
-    loadAMCTypes();
+    void loadAMCTypes();
   }, [loadAMCTypes]);
 
   useEffect(() => {
-    loadAMCFormLookups();
+    void loadAMCFormLookups();
   }, [loadAMCFormLookups]);
 
   useEffect(() => {
     if (modalOnly) {
       return;
     }
-    loadAMCList();
+    void loadAMCList();
   }, [loadAMCList, modalOnly]);
 
   useEffect(() => {
     if (addModalVisible) {
-      preloadCustomers();
+      void preloadCustomers();
     }
   }, [addModalVisible, preloadCustomers]);
 
@@ -1244,7 +1244,7 @@ const AMCDashboardScreen = ({
     }
 
     const timeoutId = setTimeout(() => {
-      loadCustomerSuggestions(query);
+      void loadCustomerSuggestions(query);
     }, 350);
 
     return () => clearTimeout(timeoutId);
@@ -1734,7 +1734,7 @@ const AMCDashboardScreen = ({
                 onFocus: () => {
                   setShowCustomerSuggestions(true);
                   setShowNumberSuggestions(false);
-                  preloadCustomers();
+                  void preloadCustomers();
                 },
               })}
               {renderCustomerSuggestions()}
@@ -1750,7 +1750,7 @@ const AMCDashboardScreen = ({
                 onFocus: () => {
                   setShowNumberSuggestions(true);
                   setShowCustomerSuggestions(false);
-                  preloadCustomers();
+                  void preloadCustomers();
                 },
                 keyboardType: 'phone-pad',
                 trailing: <ContactBookButton onPress={openContacts} />,

@@ -49,7 +49,7 @@ export default function SettingScreen() {
   };
 
   const handleSelectLanguage = (code: LanguageCode) => {
-    setAppLanguage(code);
+    void setAppLanguage(code);
     setLangModalVisible(false);
   };
 

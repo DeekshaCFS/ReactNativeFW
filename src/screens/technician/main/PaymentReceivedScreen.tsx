@@ -234,7 +234,7 @@ export default function PaymentReceivedScreen({ navigation, route }: any) {
 
   // ── Load context: closure detail (for reference amount) + gateway status ──
   useEffect(() => {
-    (async () => {
+    void (async () => {
       try {
         const uid = await AsyncStorage.getItem('uid');
         const userId = Number(uid) || 0;
@@ -286,7 +286,7 @@ export default function PaymentReceivedScreen({ navigation, route }: any) {
   useEffect(() => {
     if (!isProofPaymentType(paymentMode, paymentType)) return;
     let active = true;
-    (async () => {
+    void (async () => {
       try {
         const uid = Number(await AsyncStorage.getItem('uid')) || 0;
         const res = await getProfileDetails({ UserId: uid });
@@ -718,7 +718,7 @@ export default function PaymentReceivedScreen({ navigation, route }: any) {
               style={styles.pickerItem}
               onPress={() => {
                 if (pickerOpen === 'mode') {
-                  selectMode(option);
+                  void selectMode(option);
                 } else {
                   setPaymentType(option === 'Select Payment Type' ? '' : option);
                   setProofBoxOpen(false);

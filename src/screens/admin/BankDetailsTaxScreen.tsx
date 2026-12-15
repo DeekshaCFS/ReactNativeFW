@@ -166,7 +166,7 @@ const BankDetailsTaxScreen: React.FC<Props> = ({ownerId}) => {
   };
 
   useEffect(() => {
-    fetchProfile();
+    void fetchProfile();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ownerId]);
 
@@ -230,7 +230,7 @@ const BankDetailsTaxScreen: React.FC<Props> = ({ownerId}) => {
       const code = String(response?.Code ?? '').toLowerCase();
       if (code === '200' || code === 'success') {
         showSuccessMsg(response?.Message ?? 'Bank details updated successfully.');
-        fetchProfile();
+        void fetchProfile();
       } else {
         showFailureMsg(response?.Message ?? 'Unable to update bank details.');
       }
@@ -287,7 +287,7 @@ const BankDetailsTaxScreen: React.FC<Props> = ({ownerId}) => {
       const code = String(response?.Code ?? '').toLowerCase();
       if (code === '200' || code === 'success') {
         showSuccessMsg(response?.Message ?? 'Tax details updated successfully.');
-        fetchProfile();
+        void fetchProfile();
       } else {
         showFailureMsg(response?.Message ?? 'Unable to update tax details.');
       }

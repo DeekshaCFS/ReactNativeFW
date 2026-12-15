@@ -123,7 +123,7 @@ export default function AddLeadModal({ visible, onClose, onSuccess, technician =
   // types in LeadsFragmentForTechnician). Failures leave the pickers empty.
   useEffect(() => {
     const userId = getCurrentUserId();
-    (async () => {
+    void (async () => {
       const ownerId = Number(await AsyncStorage.getItem('owner_id')) || 0;
       try {
         const res = await getCustomerList({ UserId: ownerId, CustomerTagId: 0 });
@@ -203,7 +203,7 @@ export default function AddLeadModal({ visible, onClose, onSuccess, technician =
     // Java sets state/city text only; the city list stays tied to the last picked state.
     setCities([]);
     const match = states.find(s => s.label.toLowerCase() === (c.State ?? '').toLowerCase());
-    if (match) loadCities(match.id);
+    if (match) void loadCities(match.id);
   };
 
   const onNameChange = (text: string) => {
@@ -525,7 +525,7 @@ export default function AddLeadModal({ visible, onClose, onSuccess, technician =
               setStateText(o.label);
               setCityText('');
               setPicker(null);
-              loadCities(o.id);
+              void loadCities(o.id);
             }}
             onClose={() => setPicker(null)}
           />

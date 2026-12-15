@@ -69,10 +69,10 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   // Bell badge: refresh on mount, whenever the host screen regains focus (e.g. back from
   // the notification list) and when the app returns to the foreground.
   useEffect(() => {
-    refreshUnreadCount();
+    void refreshUnreadCount();
     const unsubscribeFocus = navigation.addListener('focus', refreshUnreadCount);
     const appStateSub = AppState.addEventListener('change', state => {
-      if (state === 'active') refreshUnreadCount();
+      if (state === 'active') void refreshUnreadCount();
     });
     return () => {
       unsubscribeFocus();

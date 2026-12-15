@@ -127,7 +127,7 @@ export default function TaskScreen({ navigation, route }: any) {
   useFocusEffect(
     React.useCallback(() => {
       if (!sessionReady) return;
-      if (uid) fetchTasks(1, true);
+      if (uid) void fetchTasks(1, true);
       else setLoading(false); // no session -> never leave the spinner up
     }, [sessionReady, uid, selectedStatus, selectedTag, search, selectedDate])
   );
@@ -237,7 +237,7 @@ export default function TaskScreen({ navigation, route }: any) {
         } catch { /* silent — download icon just stays hidden */ }
       }
     };
-    loadSession();
+    void loadSession();
   }, []);
 
   // Fetches the task report link, then downloads it with the loading overlay and opens it in the
@@ -301,7 +301,7 @@ export default function TaskScreen({ navigation, route }: any) {
     setSelectedStatus(null);
     setSearch('');
     setSelectedDate(new Date());
-    fetchTasks(1, true);
+    void fetchTasks(1, true);
   };
 
   // Re-tapping the Task tab while already on it refreshes the screen.
@@ -337,7 +337,7 @@ export default function TaskScreen({ navigation, route }: any) {
         if (wasTaskUnavailable()) {
           // Java refreshes the list when the task no longer exists.
           closeLateRejectSheet();
-          fetchTasks(1, true);
+          void fetchTasks(1, true);
         }
         showFailureMsg(errorMessageRef.current ?? 'Failed to reject task');
         return;
@@ -352,7 +352,7 @@ export default function TaskScreen({ navigation, route }: any) {
 
       closeLateRejectSheet();
 
-      fetchTasks(1, true);
+      void fetchTasks(1, true);
 
       showSuccessMsg(t('rn_task_rejected_successfully'));
     } catch (err: any) {

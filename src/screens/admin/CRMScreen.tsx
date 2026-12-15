@@ -930,8 +930,8 @@ const CRMScreen = ({
   // when the customer tag filter changes while it is focused).
   useFocusEffect(
     useCallback(() => {
-      fetchEnquiries();
-      fetchCustomers();
+      void fetchEnquiries();
+      void fetchCustomers();
     }, [fetchEnquiries, fetchCustomers]),
   );
 
@@ -939,12 +939,12 @@ const CRMScreen = ({
   const crmNavigation = useNavigation();
   const refreshOnTabPressRef = useRef(() => {});
   refreshOnTabPressRef.current = () => {
-    fetchEnquiries(true);
+    void fetchEnquiries(true);
     if (customerTagFilter) {
       // Changing the filter re-runs the focus effect above, which reloads the customers.
       setCustomerTagFilter(null);
     } else {
-      fetchCustomers(true);
+      void fetchCustomers(true);
     }
   };
   useEffect(() => {
@@ -1009,7 +1009,7 @@ const CRMScreen = ({
     }
 
     const timeoutId = setTimeout(() => {
-      loadCustomerSuggestions(query);
+      void loadCustomerSuggestions(query);
     }, 300);
 
     return () => clearTimeout(timeoutId);
@@ -1048,7 +1048,7 @@ const CRMScreen = ({
     if (allStateOptions.length > 0 || isStateLoading) {
       return;
     }
-    loadStateSuggestions(state);
+    void loadStateSuggestions(state);
   }, [allStateOptions.length, isStateLoading, loadStateSuggestions, state]);
 
   useEffect(() => {
@@ -1064,7 +1064,7 @@ const CRMScreen = ({
     }
 
     const timeoutId = setTimeout(() => {
-      loadStateSuggestions(query);
+      void loadStateSuggestions(query);
     }, 300);
 
     return () => clearTimeout(timeoutId);
@@ -1114,7 +1114,7 @@ const CRMScreen = ({
     if (allCityOptions.length > 0 || isCityLoading) {
       return;
     }
-    loadCitySuggestions(city, stateId);
+    void loadCitySuggestions(city, stateId);
   }, [allCityOptions.length, city, isCityLoading, loadCitySuggestions, stateId]);
 
   useEffect(() => {
@@ -1130,7 +1130,7 @@ const CRMScreen = ({
     }
 
     const timeoutId = setTimeout(() => {
-      loadCitySuggestions(query, stateId);
+      void loadCitySuggestions(query, stateId);
     }, 300);
 
     return () => clearTimeout(timeoutId);
@@ -1533,7 +1533,7 @@ const CRMScreen = ({
           typeof addResponse?.Message === 'string' ? addResponse.Message.trim() : '';
         showSuccessMsg(apiMessage || t('rn_enquiry_added_successfully'));
       }
-      fetchEnquiries();
+      void fetchEnquiries();
     } catch (error) {
       const fallback = `Unable to ${isEditing ? 'update' : 'add'} enquiry right now.`;
       showFailureMsg(errorMessageOr(error, fallback) || 'Enquiry');
@@ -1911,7 +1911,7 @@ const CRMScreen = ({
               if (customerTagFilter) {
                 setCustomerTagFilter(null);
               } else {
-                fetchCustomers(true);
+                void fetchCustomers(true);
               }
             }}
           >
@@ -2014,7 +2014,7 @@ const CRMScreen = ({
                         showSuccessMsg(response?.Message ?? 'Customer deleted.');
                         if (response?.Code === '200') {
                           setSelectedCustomer(null);
-                          fetchCustomers(true);
+                          void fetchCustomers(true);
                         }
                       } catch (error) {
                         showFailureMsg(error instanceof Error ? error.message : tr('Unable to delete customer.'));
@@ -2101,7 +2101,7 @@ const CRMScreen = ({
         onSelect={option => {
           setCustomerTagFilter(option);
           setIsCustomerTagPickerOpen(false);
-          fetchCustomers();
+          void fetchCustomers();
         }}
         onClose={() => setIsCustomerTagPickerOpen(false)}
       />
@@ -2114,7 +2114,7 @@ const CRMScreen = ({
         onClose={() => setIsAddCustomerModalOpen(false)}
         onUpdated={() => {
           setIsAddCustomerModalOpen(false);
-          fetchCustomers(true);
+          void fetchCustomers(true);
         }}
       />
 
@@ -2187,7 +2187,7 @@ const CRMScreen = ({
                         setShowCustomerSuggestions(false);
                         // the customer list is fetched lazily; start it as soon as digits are typed
                         if (allCustomerOptions.length === 0 && text.replace(/\D/g, '').length >= 3) {
-                          loadCustomerSuggestions(text);
+                          void loadCustomerSuggestions(text);
                         }
                       }}
                       onFocus={() => {
@@ -2696,7 +2696,7 @@ const CRMScreen = ({
         onUpdated={updatedCustomer => {
           setIsEditCustomerModalOpen(false);
           setSelectedCustomer(updatedCustomer as CustomerLookupItem);
-          fetchCustomers(true);
+          void fetchCustomers(true);
         }}
       />
 

@@ -48,7 +48,7 @@ export default function RequestedItems() {
         setStatusTagList([]);
       }
     };
-    loadStatusTags();
+    void loadStatusTags();
   }, []);
 
   // Maps to Java's FOC_Item_Request/GET_FOC_List (FOCFragment.getFOCList).
@@ -80,7 +80,7 @@ export default function RequestedItems() {
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
-    loadRequests(1, true);
+    void loadRequests(1, true);
   }, [loadRequests]);
 
   // Java's "Refresh List" (reset_list) clears both filters and reloads the screen.
@@ -96,12 +96,12 @@ export default function RequestedItems() {
   const loadMore = useCallback(() => {
     if (requests.length >= recordCount) return;
     const nextPage = Math.floor(requests.length / PAGE_SIZE) + 1;
-    loadRequests(nextPage, false);
+    void loadRequests(nextPage, false);
   }, [loadRequests, requests.length, recordCount]);
 
   // Refreshes on initial mount, whenever a filter changes, and whenever we
   // come back into focus (e.g. after submitting a new request).
-  useFocusEffect(useCallback(() => { loadRequests(1, true); }, [loadRequests]));
+  useFocusEffect(useCallback(() => { void loadRequests(1, true); }, [loadRequests]));
 
   // Java: FOCListAdapter's deleteReqItem icon -> DeleteUsedItemsDialog (confirm)
   // -> FOCFragment.DeleteFOCReqItem -> GET DeleteFOC_Request_Items_Details?id=.

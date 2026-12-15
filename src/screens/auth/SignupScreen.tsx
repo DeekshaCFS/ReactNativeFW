@@ -76,11 +76,11 @@ export default function SignupScreen() {
   const [bioAvailable, setBioAvailable] = useState(false);
 
   // Same rule as Login: the biometric option only shows when the device can authenticate.
-  useEffect(() => { isBiometricAvailable().then(setBioAvailable); }, []);
+  useEffect(() => { void isBiometricAvailable().then(setBioAvailable); }, []);
 
 
   useEffect(() => {
-    (async () => {
+    void (async () => {
       try {
         const res = await getCountryList();
         if (res.Code === '200' && res.ResultData) {

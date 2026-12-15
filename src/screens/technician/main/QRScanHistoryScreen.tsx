@@ -77,7 +77,7 @@ export default function QRScanHistoryScreen({ route, navigation }: any) {
 
   useEffect(() => {
     let active = true;
-    (async () => {
+    void (async () => {
       try {
         const response = await getQRScannedData({ taskId });
         if (!active) return;

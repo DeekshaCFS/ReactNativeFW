@@ -180,7 +180,7 @@ export default function FOCDetailsScreen({ navigation, route, focRequest: focReq
       showToast(t('rn_no_attachment'));
       return;
     }
-    pdf.openFile(url, 'FOC_Attachment');
+    void pdf.openFile(url, 'FOC_Attachment');
   };
 
   // Java: "Update All" posts every locally-touched item in one

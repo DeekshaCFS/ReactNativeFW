@@ -260,11 +260,11 @@ export default function AdminProfileScreen() {
   }>({ visible: false, from: null, stage: 'enter', newValue: '', otpValue: '', sentOtp: null });
 
   useEffect(() => {
-    AsyncStorage.getItem('uid').then(setUserId);
+    void AsyncStorage.getItem('uid').then(setUserId);
   }, []);
 
   useEffect(() => {
-    if (userId) fetchProfile();
+    if (userId) void fetchProfile();
   }, [userId]);
 
   useEffect(() => {

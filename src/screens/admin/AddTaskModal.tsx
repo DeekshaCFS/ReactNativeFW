@@ -1768,7 +1768,7 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
       setInstructionRecordSeconds(prev => {
         const next = prev + 1;
         if (next >= MAX_INSTRUCTION_RECORD_SECONDS) {
-          stopInstructionRecording();
+          void stopInstructionRecording();
           return MAX_INSTRUCTION_RECORD_SECONDS;
         }
         return next;
@@ -1927,7 +1927,7 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
     }
 
     const timeoutId = setTimeout(() => {
-      loadTaskCustomerSuggestions(query);
+      void loadTaskCustomerSuggestions(query);
     }, 300);
 
     return () => clearTimeout(timeoutId);
@@ -1994,7 +1994,7 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
     }
     setProductPickerOptions([]);
     setProductPicker(kind);
-    loadProductPickerOptions(kind);
+    void loadProductPickerOptions(kind);
   };
 
   const handleProductPickerSelect = (option: PickerOption) => {
@@ -2218,7 +2218,7 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
     if (allStateOptions.length > 0 || isStateLoading) {
       return;
     }
-    loadTaskStateSuggestions(taskState);
+    void loadTaskStateSuggestions(taskState);
   }, [allStateOptions.length, isStateLoading, loadTaskStateSuggestions, taskState]);
 
   useEffect(() => {
@@ -2234,7 +2234,7 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
     }
 
     const timeoutId = setTimeout(() => {
-      loadTaskStateSuggestions(query);
+      void loadTaskStateSuggestions(query);
     }, 300);
 
     return () => clearTimeout(timeoutId);
@@ -2289,7 +2289,7 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
     if (taskAllCityOptions.length > 0 || isTaskCityLoading) {
       return;
     }
-    loadTaskCitySuggestions(taskCity, taskStateId);
+    void loadTaskCitySuggestions(taskCity, taskStateId);
   }, [
     taskAllCityOptions.length,
     taskCity,
@@ -2311,7 +2311,7 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
     }
 
     const timeoutId = setTimeout(() => {
-      loadTaskCitySuggestions(query, taskStateId);
+      void loadTaskCitySuggestions(query, taskStateId);
     }, 300);
 
     return () => clearTimeout(timeoutId);
@@ -2722,7 +2722,7 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
                 // A deliberate tap opens the number dropdown.
                 setShowTaskNumberSuggestions(true);
                 setShowTaskCustomerSuggestions(false);
-                ensureCustomerList();
+                void ensureCustomerList();
               }}
             >
               <OutlinedInput
@@ -2740,13 +2740,13 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
                   }
                   // the customer list is fetched lazily; start it as soon as digits are typed
                   if (text.replace(/\D/g, '').length >= 1) {
-                    ensureCustomerList();
+                    void ensureCustomerList();
                   }
                 }}
                 onFocus={() => {
                   // Focus alone must not open the dropdown (see name field).
                   setShowTaskCustomerSuggestions(false);
-                  ensureCustomerList();
+                  void ensureCustomerList();
                 }}
                 keyboardType="number-pad"
                 inputAccessoryViewID={numpadAccessoryId("number-pad")}
@@ -3422,7 +3422,7 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
         onSelect={picked => {
           const option = quoteList.find(o => o.id === picked.id);
           if (option) {
-            handleQuoteSelect(option);
+            void handleQuoteSelect(option);
           }
           setIsQuoteModalOpen(false);
         }}

@@ -219,7 +219,7 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
   }, [isRunning]);
 
   useEffect(() => {
-    AsyncStorage.getItem('uid').then(id => {
+    void AsyncStorage.getItem('uid').then(id => {
       if (id) setUid(id);
     });
   }, []);
@@ -281,13 +281,13 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
     // Warm what the Closure screen needs while the network is still there (FSR checkpoints).
     const warmFsr = () => {
       if (!uid || !routeTask?.Id) return;
-      refreshCustomFieldsCache(Number(uid), routeTask.Id as number);
+      void refreshCustomFieldsCache(Number(uid), routeTask.Id as number);
       cachedFetch(fsrCacheKey(uid, routeTask.Id as number), () => getAllchkpointCategory({ UserId: Number(uid), TaskId: routeTask.Id })).catch(() => {});
     };
 
-    fetchTrackingDetails();
-    fetchTaskImages();
-    loadOfflineBeforePhotos();
+    void fetchTrackingDetails();
+    void fetchTaskImages();
+    void loadOfflineBeforePhotos();
     warmFsr();
 
     return () => {
@@ -319,7 +319,7 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
         return;
       }
       setShowContinue(false);
-      startTask();
+      void startTask();
       return;
     }
 
@@ -618,7 +618,7 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
 
   const handleCallCustomer = () => {
     // Java imageView_call (only shown with the TeleCMI module on): bridge the call via TeleCMI.
-    placeTeleCmiCall(taskDetail?.ContactNo ?? routeTask?.ContactNo);
+    void placeTeleCmiCall(taskDetail?.ContactNo ?? routeTask?.ContactNo);
   };
 
   const handleTaskInput = () => {

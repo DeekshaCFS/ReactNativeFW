@@ -78,7 +78,7 @@ export function TourProvider({children}: {children: React.ReactNode}) {
       ? Promise.resolve({x: step.fixed.x * win.width, y: step.fixed.y * win.height, width: 0, height: 0})
       : measurer ? measurer() : Promise.resolve(null);
 
-    measurementPromise.then(measurement => {
+    void measurementPromise.then(measurement => {
       if (token !== tourToken.current) return; // superseded
       if (measurement) {
         stepIndex.current = index;

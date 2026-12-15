@@ -80,7 +80,7 @@ const AddEditSerialNoModal: React.FC<Props> = ({visible, ownerId, brandId, model
           setError('Please enter the serial number.');
           return;
         }
-        handleSubmit();
+        void handleSubmit();
       }}>
       <FieldLabel>{t('serial_number_config')}</FieldLabel>
       <PillInput placeholder={t('enter_serial_num')} value={serialNo} onChangeText={setSerialNo} autoFocus />

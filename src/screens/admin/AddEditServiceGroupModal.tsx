@@ -249,7 +249,7 @@ const AddEditServiceGroupModal: React.FC<Props> = ({
                     setError('Please enter the name and description.');
                     return;
                   }
-                  handleSubmit();
+                  void handleSubmit();
                 }}
                 disabled={submitting}>
                 {submitting ? (

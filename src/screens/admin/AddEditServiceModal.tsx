@@ -328,7 +328,7 @@ const AddEditServiceModal: React.FC<Props> = ({
             setError('Please enter the service name, price and description.');
             return;
           }
-          handleSubmit();
+          void handleSubmit();
         }}
         disabled={submitting}>
         {submitting ? (

@@ -19,7 +19,7 @@ export type {LanguageCode} from './languages';
 // Mirrors Java's SharedPrefManager preferred-language key.
 const STORAGE_KEY = 'preferredLanguage';
 
-i18n.use(initReactI18next).init({
+void i18n.use(initReactI18next).init({
   lng: 'en',
   fallbackLng: 'en',
   resources: {

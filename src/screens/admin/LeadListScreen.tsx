@@ -479,11 +479,11 @@ const LeadListScreen = ({userId, technician = false}: LeadListScreenProps) => {
   );
 
   useEffect(() => {
-    loadStatuses();
+    void loadStatuses();
   }, [loadStatuses]);
 
   useEffect(() => {
-    fetchLeadPage({nextPage: PAGE_START, replace: true});
+    void fetchLeadPage({nextPage: PAGE_START, replace: true});
   }, [fetchLeadPage]);
 
   const openAddLeadModal = () => setIsAddLeadModalOpen(true);
@@ -647,7 +647,7 @@ const LeadListScreen = ({userId, technician = false}: LeadListScreenProps) => {
                     showSuccessMsg(response?.Message ?? 'Lead deleted.');
                     if (response?.Code === '200') {
                       setSelectedLeadId(null);
-                      fetchLeadPage({ nextPage: PAGE_START, replace: true });
+                      void fetchLeadPage({ nextPage: PAGE_START, replace: true });
                     }
                   } catch (error) {
                     showFailureMsg(error instanceof Error ? error.message : tr('Unable to delete lead.'));
@@ -747,7 +747,7 @@ const LeadListScreen = ({userId, technician = false}: LeadListScreenProps) => {
           onEndReached={() => {
             // Ignore the end-reached event an empty list fires on mount; it would race the first page.
             if (leads.length > 0 && !isInitialLoading && !isLoadingMore && !isLastPage) {
-              fetchLeadPage({nextPage: pageIndex + 1, replace: false});
+              void fetchLeadPage({nextPage: pageIndex + 1, replace: false});
             }
           }}
         />

@@ -393,25 +393,25 @@ const CustomerDetailsScreen = ({
 
   useEffect(() => {
     if (activeTab === 'quotation' || activeTab === 'invoice') {
-      fetchDocs(activeTab);
+      void fetchDocs(activeTab);
     }
   }, [activeTab, fetchDocs]);
 
   useEffect(() => {
     if (activeTab === 'task') {
-      fetchTasks();
+      void fetchTasks();
     }
   }, [activeTab, fetchTasks]);
 
   useEffect(() => {
     if (activeTab === 'amc' && !hasLoadedAmc) {
-      fetchAmc();
+      void fetchAmc();
     }
   }, [activeTab, hasLoadedAmc, fetchAmc]);
 
   useEffect(() => {
     if (activeTab === 'enquiry' && !hasLoadedEnquiries) {
-      fetchEnquiries();
+      void fetchEnquiries();
     }
   }, [activeTab, hasLoadedEnquiries, fetchEnquiries]);
 
@@ -788,7 +788,7 @@ const CustomerDetailsScreen = ({
         onBack={() => setSelectedQuotation(null)}
         onDeleted={() => {
           setSelectedQuotation(null);
-          fetchDocs('quotation');
+          void fetchDocs('quotation');
         }}
       />
     );
@@ -803,7 +803,7 @@ const CustomerDetailsScreen = ({
         onBack={() => setSelectedInvoice(null)}
         onDeleted={() => {
           setSelectedInvoice(null);
-          fetchDocs('invoice');
+          void fetchDocs('invoice');
         }}
       />
     );

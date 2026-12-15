@@ -47,7 +47,7 @@ export default function TodayTasksMapScreen({ navigation }: any) {
   const mapRef = useRef<MapView | null>(null);
 
   useEffect(() => {
-    (async () => {
+    void (async () => {
       const uid = Number(await AsyncStorage.getItem('uid'));
       try {
         const res = await getTodayTaskList({ UserId: uid, pageIndex: 1, AllData: false });
@@ -65,7 +65,7 @@ export default function TodayTasksMapScreen({ navigation }: any) {
         setLoading(false);
       }
     })();
-    (async () => {
+    void (async () => {
       if (!(await requestLocationPermission())) return;
       try {
         setMe(await getCurrentPosition());

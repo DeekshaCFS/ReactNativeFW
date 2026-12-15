@@ -324,7 +324,7 @@ const AdminHomeScreen = ({ onCreateTask }: AdminHomeScreenProps) => {
       }
     };
 
-    loadUserDetails();
+    void loadUserDetails();
 
     return () => {
       isMounted = false;
@@ -355,7 +355,7 @@ const AdminHomeScreen = ({ onCreateTask }: AdminHomeScreenProps) => {
       }
     };
 
-    loadCountrySymbol();
+    void loadCountrySymbol();
 
     return () => {
       isMounted = false;

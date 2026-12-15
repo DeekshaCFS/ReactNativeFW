@@ -101,7 +101,7 @@ export default function TaskInputScreen({ navigation, route }: any) {
         setLoading(false);
       }
     };
-    load();
+    void load();
   }, []);
 
   // ─── Field updates ──────────────────────────────────────────────────────────
@@ -190,7 +190,7 @@ export default function TaskInputScreen({ navigation, route }: any) {
       if (res.Code === '200') {
         toast(res.Message || 'Task input saved successfully.');
         // The offline closure check reads this task's Task Input from the cache: keep it current.
-        refreshCustomFieldsCache(userId, routeTask.Id as number);
+        void refreshCustomFieldsCache(userId, routeTask.Id as number);
         closeSheet();
       } else {
         toast(res.Message || 'Failed to save task input.');

@@ -230,7 +230,7 @@ const AdminNotificationScreen: React.FC<Props> = ({ownerId}) => {
   );
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   const markRead = (n: NotificationResultData, extra?: Record<string, unknown>) =>
@@ -261,7 +261,7 @@ const AdminNotificationScreen: React.FC<Props> = ({ownerId}) => {
       showFailureMsg(t('rn_you_can_not_assign_task_to_this_technician'));
       return;
     }
-    markRead(n);
+    void markRead(n);
     setTaskFormValues({
       title: '',
       address: '',
@@ -281,7 +281,7 @@ const AdminNotificationScreen: React.FC<Props> = ({ownerId}) => {
   const openDetails = (n: NotificationResultData) => {
     if (n.NotificationType === 'AMC' && n.AMCServiceDetailDtoObj) {
       const amc = n.AMCServiceDetailDtoObj;
-      markRead(n, {AMCServiceDetailsId: amc.AMCServiceDetailsId});
+      void markRead(n, {AMCServiceDetailsId: amc.AMCServiceDetailsId});
       navigation.navigate('AMCDetails', {
         amcItem: amc as Record<string, unknown>,
         amcServiceDetailsId: Number(amc.AMCServiceDetailsId) || 0,

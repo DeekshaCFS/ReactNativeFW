@@ -129,7 +129,7 @@ export default function TechnicianTabs() {
   const [isAddInvoiceModalOpen, setIsAddInvoiceModalOpen] = useState(false);
 
   useEffect(() => {
-    AsyncStorage.getItem('owner_id').then(v => setOwnerId(Number(v) || 0));
+    void AsyncStorage.getItem('owner_id').then(v => setOwnerId(Number(v) || 0));
   }, []);
 
   // Pushes this technician's location to the same Firebase Realtime
@@ -143,7 +143,7 @@ export default function TechnicianTabs() {
   useEffect(() => {
     let cancelled = false;
 
-    (async () => {
+    void (async () => {
       const uid = await AsyncStorage.getItem('uid');
       if (cancelled || !uid) return;
 
@@ -153,7 +153,7 @@ export default function TechnicianTabs() {
       const userId = Number(uid);
       watchIdRef.current = Geolocation.watchPosition(
         position => {
-          putLiveLocation(userId, position.coords.latitude, position.coords.longitude);
+          void putLiveLocation(userId, position.coords.latitude, position.coords.longitude);
         },
         () => {},
         { enableHighAccuracy: true, distanceFilter: 20, interval: 5000 },

@@ -93,7 +93,7 @@ export default function DocumentUploadScreen({ navigation, route }: any) {
 
   // Java: getDocumentAttachmentType() -> TaskList/GetDocumentTypes on open.
   useEffect(() => {
-    (async () => {
+    void (async () => {
       try {
         const uid = await AsyncStorage.getItem('uid');
         const list = await getDocumentTypes({ userId: Number(uid) });

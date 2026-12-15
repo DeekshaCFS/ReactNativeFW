@@ -738,7 +738,7 @@ const ItemInventoryTabHostScreen = ({
 
   const loadFirstItemPage = useCallback(
     (refreshing = false, searchParam = submittedItemSearch) => {
-      fetchItemPage({
+      void fetchItemPage({
         nextPage: PAGE_START,
         replace: true,
         refreshing,
@@ -835,7 +835,7 @@ const ItemInventoryTabHostScreen = ({
         }),
       );
       setReturningRow(null);
-      handleIssuedDetailsPress();
+      void handleIssuedDetailsPress();
       loadFirstItemPage(true);
     } catch (error) {
       showFailureMsg(error instanceof Error ? error.message : tr('Unable to return item.'));
@@ -1107,7 +1107,7 @@ const ItemInventoryTabHostScreen = ({
         onEndReachedThreshold={0.35}
         onEndReached={() => {
           if (!isItemInitialLoading && !isItemLoadingMore && !isItemLastPage) {
-            fetchItemPage({nextPage: itemPageIndex + 1, replace: false});
+            void fetchItemPage({nextPage: itemPageIndex + 1, replace: false});
           }
         }}
       />
@@ -1605,7 +1605,7 @@ const ItemInventoryTabHostScreen = ({
         onUpdated={() => {
           // Java reloads ItemInventoryTabHost after the update; reload the used list.
           setUsedItemToUpdate(null);
-          handleUsedDetailsPress();
+          void handleUsedDetailsPress();
         }}
       />
     </View>

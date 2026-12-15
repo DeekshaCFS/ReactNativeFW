@@ -163,7 +163,7 @@ export default function LeaveScreen({ onSwitchTab }: { onSwitchTab?: () => void 
   // ── Bootstrap ──
   useFocusEffect(
     useCallback(() => {
-      (async () => {
+      void (async () => {
         const uid = await AsyncStorage.getItem('uid');
         if (uid) setUserId(Number(uid));
       })();
@@ -173,8 +173,8 @@ export default function LeaveScreen({ onSwitchTab }: { onSwitchTab?: () => void 
   useFocusEffect(
     useCallback(() => {
       if (!userId) return;
-      loadLeaveTypes();
-      loadBalanceSummary();
+      void loadLeaveTypes();
+      void loadBalanceSummary();
       resetAndLoad();
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [userId, monthYearParam, statusIdParam])
@@ -204,7 +204,7 @@ export default function LeaveScreen({ onSwitchTab }: { onSwitchTab?: () => void 
     setLeaves([]);
     setIsLastPage(false);
     setPage(1);
-    fetchLeaves(1, true);
+    void fetchLeaves(1, true);
   };
 
   const fetchLeaves = async (pageNumber: number, isFirstLoad: boolean) => {
@@ -239,12 +239,12 @@ export default function LeaveScreen({ onSwitchTab }: { onSwitchTab?: () => void 
   const onRefresh = () => {
     setRefreshing(true);
     setIsLastPage(false);
-    fetchLeaves(1, true);
+    void fetchLeaves(1, true);
   };
 
   const onEndReached = () => {
     if (loading || loadingMore || isLastPage) return;
-    fetchLeaves(page + 1, false);
+    void fetchLeaves(page + 1, false);
   };
 
   // ── Sheet helpers ──
@@ -353,7 +353,7 @@ export default function LeaveScreen({ onSwitchTab }: { onSwitchTab?: () => void 
       if (res.Code === '200') {
         closeSheet();
         resetAndLoad();
-        loadBalanceSummary();
+        void loadBalanceSummary();
       } else {
         setErrorLabel(res.Message || 'Something went wrong. Please try again.');
       }
@@ -373,7 +373,7 @@ export default function LeaveScreen({ onSwitchTab }: { onSwitchTab?: () => void 
             if (res.Code === '200') {
               closeSheet();
               resetAndLoad();
-              loadBalanceSummary();
+              void loadBalanceSummary();
             } else {
               showFailureMsg(res.Message || 'Could not delete leave.');
             }

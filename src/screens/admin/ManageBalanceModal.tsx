@@ -153,7 +153,7 @@ const ManageBalanceModal = ({
       setBalanceAmount('');
       setBalanceDescription('');
       setIsTechnicianDropdownOpen(false);
-      loadTechnicians();
+      void loadTechnicians();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
@@ -193,7 +193,7 @@ const ManageBalanceModal = ({
       }
     }
 
-    (async () => {
+    void (async () => {
       try {
         if (balanceMode === 'add') {
           ensureSuccess(await updateAddCredit({

@@ -104,7 +104,7 @@ export default function ServiceScreen({ navigation }: any) {
 
   useEffect(() => {
     if (filter !== 'Customer No.' || customers.length > 0 || customersLoading) return;
-    (async () => {
+    void (async () => {
       setCustomersLoading(true);
       setCustomersFailed(false);
       try {

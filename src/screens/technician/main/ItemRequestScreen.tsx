@@ -174,7 +174,7 @@ export default function ItemRequestScreen({ navigation, route }: any) {
       if (storedToken) setToken(storedToken);
       if (storedOwner) setOwnerId(Number(storedOwner));
     };
-    loadSession();
+    void loadSession();
   }, []);
 
   // ── Picker (Java: dialog_searchable_* dialogs) ──
@@ -200,7 +200,7 @@ export default function ItemRequestScreen({ navigation, route }: any) {
       // Java fetches the full list once as soon as the picker opens, then filters locally
       // as the technician types -- not a 3-character minimum.
       setPickerOptions([]);
-      searchItems('');
+      void searchItems('');
     }
   };
 
@@ -297,7 +297,7 @@ export default function ItemRequestScreen({ navigation, route }: any) {
         setAttachmentTypeOptions([]);
       }
     };
-    loadAttachmentTypes();
+    void loadAttachmentTypes();
   }, [uid]);
 
   // ── Item field updater ──

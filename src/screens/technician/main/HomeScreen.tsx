@@ -92,16 +92,16 @@ export default function HomeScreen({ navigation }: any) {
       setOwnerId(storedOwnerId ? Number(storedOwnerId) : null);
       setName(storedName);
     };
-    loadSession();
+    void loadSession();
   }, []);
 
   useEffect(() => {
     if (token && userId) {
-      loadProfile();
-      loadUserDetails();
-      loadCountrySymbol();
+      void loadProfile();
+      void loadUserDetails();
+      void loadCountrySymbol();
       if (!attendanceChecked) {
-        checkAttendance();
+        void checkAttendance();
         setAttendanceChecked(true);
       }
     }
@@ -110,10 +110,10 @@ export default function HomeScreen({ navigation }: any) {
   useFocusEffect(
     useCallback(() => {
       if (userId) {
-        loadTodayTasks();
+        void loadTodayTasks();
         // Counts also refresh when returning from a task (accept / reject / complete)
         // and when the Today/Week/Month/Year filter changes.
-        loadTaskCounts();
+        void loadTaskCounts();
       }
     }, [userId, filter])
   );
@@ -121,14 +121,14 @@ export default function HomeScreen({ navigation }: any) {
   // Re-tapping the Home tab while already on it refreshes the screen.
   useEffect(() => {
     const unsubscribe = navigation.addListener('tabPress', () => {
-      if (navigation.isFocused() && userId) handleRefresh();
+      if (navigation.isFocused() && userId) void handleRefresh();
     });
     return unsubscribe;
   }, [navigation, userId]);
 
   // Java TechDashboardFragmentNew: ACTIVITY_RECOGNITION is requested once, when the dashboard opens.
   useEffect(() => {
-    requestActivityRecognitionPermission();
+    void requestActivityRecognitionPermission();
   }, []);
 
   // ── data loaders ──────────────────────────────────────────────────────────
@@ -177,7 +177,7 @@ export default function HomeScreen({ navigation }: any) {
       // Java HomeActivityNew.checkAttendance(): asks the server on every launch, no local flag.
       const response = await attendanceCheck({ UserId: userId });
       if (response?.Code === '200' && response?.Message?.toLowerCase() === 'attendance already added.') {
-        checkDisclaimer();
+        void checkDisclaimer();
       } else {
         setShowCheckInModal(true);
       }
@@ -215,7 +215,7 @@ export default function HomeScreen({ navigation }: any) {
         setShowCheckInModal(false);
         if (!alreadyAdded) showSuccessMsg(t('check_in_successfully')); // Java: R.string.check_in_successfully
         // Java: disclaimer is checked right after a successful (or already-added) check-in.
-        checkDisclaimer();
+        void checkDisclaimer();
       } else {
         showFailureMsg(response?.Message || 'Please try again');
       }
@@ -669,7 +669,7 @@ export default function HomeScreen({ navigation }: any) {
           navigation={navigation}
           onClose={() => setTracking(null)}
           onFinished={() => setTracking(null)}
-          onRejected={() => { loadTodayTasks(); loadTaskCounts(); }}
+          onRejected={() => { void loadTodayTasks(); void loadTaskCounts(); }}
         />
       )}
 

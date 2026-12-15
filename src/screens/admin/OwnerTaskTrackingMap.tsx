@@ -82,7 +82,7 @@ const OwnerTaskTrackingMap: React.FC<Props> = ({
         setTech(loc);
       }
     };
-    poll();
+    void poll();
     const timer = setInterval(poll, LIVE_POLL_MS);
     return () => {
       active = false;
@@ -97,7 +97,7 @@ const OwnerTaskTrackingMap: React.FC<Props> = ({
       return;
     }
     let active = true;
-    fetchDrivingRoute(tech, destination).then(result => {
+    void fetchDrivingRoute(tech, destination).then(result => {
       if (!active) {
         return;
       }

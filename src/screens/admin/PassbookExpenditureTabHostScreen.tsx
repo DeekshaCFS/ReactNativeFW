@@ -162,7 +162,7 @@ const PassbookExpenditureTabHostScreen = ({
   };
 
   const handleBalanceModalSuccess = () => {
-    loadExpenseTechnicians(true);
+    void loadExpenseTechnicians(true);
   };
 
   const loadExpenseTechnicians = useCallback(
@@ -205,7 +205,7 @@ const PassbookExpenditureTabHostScreen = ({
 
   useEffect(() => {
     if (activeTab === 'expenditure' && technicians.length === 0 && !expenseError) {
-      loadExpenseTechnicians();
+      void loadExpenseTechnicians();
     }
   }, [
     activeTab,

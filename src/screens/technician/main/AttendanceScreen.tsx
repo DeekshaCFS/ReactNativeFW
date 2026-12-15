@@ -36,17 +36,17 @@ export default function AttendanceScreen({ onSwitchTab }: { onSwitchTab?: () => 
   const [userId, setUserId] = useState<string | null>(null);
 
   useEffect(() => {
-    AsyncStorage.getItem('uid').then(v => setUserId(v));
+    void AsyncStorage.getItem('uid').then(v => setUserId(v));
   }, []);
 
   useFocusEffect(
-    useCallback(() => { loadAttendance(); }, [userId])
+    useCallback(() => { void loadAttendance(); }, [userId])
   );
 
   // Re-tapping the Attendance tab while already on it refreshes the screen.
   useEffect(() => {
     const unsubscribe = navigation.addListener('tabPress', () => {
-      if (navigation.isFocused()) loadAttendance();
+      if (navigation.isFocused()) void loadAttendance();
     });
     return unsubscribe;
   }, [navigation, userId]);

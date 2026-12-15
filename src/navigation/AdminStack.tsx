@@ -112,7 +112,7 @@ export default function AdminStack() {
   const subAdminRef = useRef(false);
 
   useEffect(() => {
-    AsyncStorage.multiGet(['role', 'group_id']).then(
+    void AsyncStorage.multiGet(['role', 'group_id']).then(
       ([[, role], [, groupId]]) => {
         const sub = isSubAdmin(role, groupId);
         subAdminRef.current = sub;
@@ -123,7 +123,7 @@ export default function AdminStack() {
   }, []);
 
   useEffect(() => {
-    AsyncStorage.getItem('uid').then((uid) => {
+    void AsyncStorage.getItem('uid').then((uid) => {
       if (uid) {
         setOwnerId(Number(uid));
       }
@@ -219,7 +219,7 @@ export default function AdminStack() {
   // Runs for every role, sub-admin included (Java HomeActivityNew.checkDisclaimer).
   useEffect(() => {
     if (roleChecked) {
-      checkDisclaimer();
+      void checkDisclaimer();
     }
   }, [roleChecked, checkDisclaimer]);
 

@@ -150,7 +150,7 @@ const QuotationDetailsScreen = ({
   }, [ownerId, quotationId]);
 
   useEffect(() => {
-    loadDetails();
+    void loadDetails();
   }, [loadDetails]);
 
   // Java deleteQuotationDetailsDialog: confirm sheet, then DeleteQuote and back to the Accounts list.

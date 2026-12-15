@@ -96,7 +96,7 @@ export function usePassbook(userId: number | null | undefined) {
 
   // Any change of period / month / year (or user) reloads the data.
   useEffect(() => {
-    load(period, refDate);
+    void load(period, refDate);
   }, [load, period, refDate]);
 
   /** Reload whatever period/date is currently selected (focus, tab re-press). */
