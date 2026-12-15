@@ -126,3 +126,6 @@ dependencies {
 }
 
 apply from: file("../../node_modules/react-native-vector-icons/fonts.gradle")
+
+// react-native-config: copies .env (or $ENVFILE) into BuildConfig so JS Config.* is populated.
+apply from: project(":react-native-config").projectDir.getPath() + "/dotenv.gradle"
