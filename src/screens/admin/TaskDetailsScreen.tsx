@@ -234,6 +234,19 @@ const firstDefined = (...values: unknown[]): unknown => values.find(v => v !== n
 const pickRecord = (record: Record<string, unknown>, keys: string[]): Record<string, unknown> =>
   (keys.map(key => record[key]).find(v => v !== null && v !== undefined) as Record<string, unknown> | undefined) ?? {};
 
+// Task/TaskListByTaskId can return the warranty view empty although the task has one, so keep the
+// copy from the list row this screen was opened with (also used to prefill edit / re-assign).
+const keepWarranty = (previous: TaskDetailsTask | null, next: TaskDetailsTask): TaskDetailsTask => {
+  const key = 'TaskWarrantyDetailsModelDtoView';
+  const before = previous as Record<string, any> | null;
+  const after = next as Record<string, any>;
+  const lost = !after[key]?.TaskWarrantyDetailsId && before?.[key]?.TaskWarrantyDetailsId;
+  return lost && before?.Id === after.Id ? ({...after, [key]: before?.[key]} as TaskDetailsTask) : next;
+};
+
+// Java shows warranty dates as dd/MM/yyyy.
+const toWarrantyDate = (value: string) => value.replace(/^(\d{4})-(\d{2})-(\d{2}).*$/, '$3/$2/$1');
+
 const getTaskCoordinates = (record: Record<string, unknown>) => ({
   latitude: Number(firstDefined(record.Latitude, record.latitude)) || 0,
   longitude: Number(firstDefined(record.Longitude, record.longitude)) || 0,
@@ -376,7 +389,7 @@ const TaskDetailsScreen = ({
         const result: TasksList['ResultData'] = response?.ResultData ?? undefined;
         const item = Array.isArray(result) ? result[0] ?? null : result ?? null;
         if (isMounted && item) {
-          setTask(item);
+          setTask(previous => keepWarranty(previous, item as TaskDetailsTask));
         }
       } catch (fetchError) {
         if (isMounted) {
@@ -406,20 +419,26 @@ const TaskDetailsScreen = ({
 
   const record = (task ?? {}) as Record<string, unknown>;
 
-  // Java replaces the item table with the closure's MultipleItemAssigned (issued + used per item)
-  // once a completed task's closure details load.
+  // Java loads the closure details for every task: they carry the warranty details, and once a task
+  // is completed its MultipleItemAssigned (issued + used per item) replaces the item table.
+  const [closureWarranty, setClosureWarranty] = useState<Record<string, unknown> | null>(null);
   const [closureItems, setClosureItems] = useState<TasksListMultipleItemAssigned[] | null>(null);
   const isCompletedTask = taskStatusOf(task).toLowerCase() === 'completed';
   const closureTaskId = getNumberField(record, ['id', 'Id']) || taskId;
   useEffect(() => {
-    if (!sheetStyle || !isCompletedTask || !closureTaskId) {
+    setClosureWarranty(null);
+    if (!closureTaskId) {
       return undefined;
     }
     let active = true;
     getTaskClosureDetails({UserId: ownerId, TaskID: closureTaskId})
       .then(response => {
-        const items = (response?.ResultData as Record<string, unknown> | undefined)?.MultipleItemAssigned;
-        if (active && Array.isArray(items) && items.length > 0) {
+        const result = (response?.ResultData ?? {}) as Record<string, unknown>;
+        if (active) {
+          setClosureWarranty(pickRecord(result, ['TaskWarrantyDetailsModelDtocls', 'taskWarrantyDetailsModelDtocls']));
+        }
+        const items = result.MultipleItemAssigned;
+        if (active && sheetStyle && isCompletedTask && Array.isArray(items) && items.length > 0) {
           setClosureItems(items as TasksListMultipleItemAssigned[]);
         }
       })
@@ -545,12 +564,15 @@ const TaskDetailsScreen = ({
   // invoice discount is subtracted from the earned amount here.
   const netEarnedAmount = buildNetEarnedText(currencySymbol, discountAmount, taskDiscount, earningAmount);
 
-  // Warranty (Java's txtWarrantyType/.../txtWarrantySerialNo, sourced from
-  // TaskWarrantyDetailsModelDtoView on the same task record).
-  const warrantyDetail = pickRecord(record, ['taskWarrantyDetailsModelDtoView', 'TaskWarrantyDetailsModelDtoView']);
+  // Warranty (Java's txtWarrantyType/.../txtWarrantySerialNo, sourced from the closure details'
+  // TaskWarrantyDetailsModelDtocls; the task record's own view is the fallback).
+  const warrantyDetail =
+    closureWarranty && Object.keys(closureWarranty).length > 0
+      ? closureWarranty
+      : pickRecord(record, ['taskWarrantyDetailsModelDtoView', 'TaskWarrantyDetailsModelDtoView']);
   const warrantyTypeName = getStringField(warrantyDetail, ['warrantyTypeName', 'WarrantyTypeName']);
-  const warrantyStartDate = getStringField(warrantyDetail, ['startDate', 'StartDate']);
-  const warrantyEndDate = getStringField(warrantyDetail, ['endDate', 'EndDate']);
+  const warrantyStartDate = toWarrantyDate(getStringField(warrantyDetail, ['startDate', 'StartDate']));
+  const warrantyEndDate = toWarrantyDate(getStringField(warrantyDetail, ['endDate', 'EndDate']));
   const warrantyBrandName = getStringField(warrantyDetail, ['brandName', 'BrandName']);
   const warrantyModelName = getStringField(warrantyDetail, ['modelName', 'ModelName']);
   const warrantySerialNo = getStringField(warrantyDetail, ['serialNoName', 'SerialNoName']);
