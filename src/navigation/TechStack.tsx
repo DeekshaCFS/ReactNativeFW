@@ -46,7 +46,7 @@ export type TechnicianStackParamList = {
   TaskRouteMap: { task: any };
   TodayTasksMap: undefined;
   TaskExecution: { task: any };
-  TaskTracking: { task: any; autoReject?: boolean; resumeOnHold?: boolean };
+  TaskTracking: { task: any; initialStep?: 'actions' | 'reject'; resumeOnHold?: boolean };
   OnlinePaymentDetails: { task: any; paymentBody: any; amount: number; employeeName: string; customerName: string; customerContact: string };
   PaymentReceived: { task: any; elapsedSeconds?: number };
   TaskClosure: { task: any; elapsedSeconds?: number };

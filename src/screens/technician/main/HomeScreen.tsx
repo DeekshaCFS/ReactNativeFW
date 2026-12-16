@@ -446,7 +446,7 @@ export default function HomeScreen({ navigation }: any) {
     onOpenTracking: (t, options) => setTracking({ task: t, resumeOnHold: !!options?.resumeOnHold }),
     // Java rejects an InActive task more than 3 days old instead of accepting it;
     // TaskTracking opens directly on its reject step for that case.
-    onLateInactive: t => navigation.navigate('TaskTracking', { task: t, autoReject: true }),
+    onLateInactive: t => navigation.navigate('TaskTracking', { task: t, initialStep: 'reject' }),
   });
 
   // ── attachments (same as the Task tab: InActive / Completed cards show the clip icon) ──

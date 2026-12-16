@@ -65,7 +65,16 @@ type PickedImage = {
   fileName: string;
 };
 
+let taxRowSeq = 0;
+const newTaxRow = (init: Partial<TaxRow> = {}): TaxRow => ({
+  rowId: `tax-row-${++taxRowSeq}`,
+  TaxName: '',
+  TaxPercentage: '',
+  ...init,
+});
+
 type TaxRow = {
+  rowId: string; // stable React key; not sent to the API
   TaxDetailId?: number;
   TaxName: string;
   TaxPercentage: string;
@@ -125,7 +134,7 @@ const BankDetailsTaxScreen: React.FC<Props> = ({ownerId}) => {
   const [existingQrImage, setExistingQrImage] = useState<string | undefined>(undefined);
   const [pickedQrImage, setPickedQrImage] = useState<PickedImage | null>(null);
 
-  const [taxRows, setTaxRows] = useState<TaxRow[]>([{TaxName: '', TaxPercentage: ''}]);
+  const [taxRows, setTaxRows] = useState<TaxRow[]>([newTaxRow()]);
   // The owner's profile record. UpdateUser validates the whole user, so bank and
   // tax saves must carry these fields too (Java's updateProfileUser sends them).
   const [profileUser, setProfileUser] = useState<UserDetailsResultData | null>(null);
@@ -151,12 +160,14 @@ const BankDetailsTaxScreen: React.FC<Props> = ({ownerId}) => {
 
       setTaxRows(
         Array.isArray(taxes) && taxes.length > 0
-          ? taxes.map(t => ({
-              TaxDetailId: t.TaxDetailId,
-              TaxName: t.TaxName ?? '',
-              TaxPercentage: t.TaxPercentage != null ? String(t.TaxPercentage) : '',
-            }))
-          : [{TaxName: '', TaxPercentage: ''}],
+          ? taxes.map(t =>
+              newTaxRow({
+                TaxDetailId: t.TaxDetailId,
+                TaxName: t.TaxName ?? '',
+                TaxPercentage: t.TaxPercentage != null ? String(t.TaxPercentage) : '',
+              }),
+            )
+          : [newTaxRow()],
       );
     } catch {
       // Leave fields blank on failure — this mirrors a first-time setup.
@@ -254,7 +265,7 @@ const BankDetailsTaxScreen: React.FC<Props> = ({ownerId}) => {
 
   const addTaxRow = () => {
     if (!canAddTaxRow) return;
-    setTaxRows(rows => [...rows, {TaxName: '', TaxPercentage: ''}]);
+    setTaxRows(rows => [...rows, newTaxRow()]);
   };
 
   const removeTaxRow = (index: number) => {
@@ -409,7 +420,7 @@ const BankDetailsTaxScreen: React.FC<Props> = ({ownerId}) => {
           {/* add_bulk_dynamic_tax.xml: one rounded card per tax -- red "Tax #N", red cross, name +
               percent pills; "Add More" lives in the last card. */}
           {taxRows.map((row, index) => (
-            <View key={index} style={styles.taxCard}>
+            <View key={row.rowId} style={styles.taxCard}>
               <View style={styles.taxCardHeader}>
                 <Text style={styles.taxCardTitle}>{trf('Tax #{{n}}', { n: index + 1 })}</Text>
                 <Pressable hitSlop={8} onPress={() => (index === 0 ? showFailureMsg(t('not_allowed')) : removeTaxRow(index))}>

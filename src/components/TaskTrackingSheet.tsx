@@ -88,7 +88,8 @@ const AmcIcon = ({ width, height }: { width: number; height: number }) => (
 
 type Props = {
   task: Task;
-  autoReject?: boolean;
+  // 'reject' opens straight on the reject step (a late task); there is no actions step to go back to.
+  initialStep?: 'actions' | 'reject';
   resumeOnHold?: boolean;
   navigation: any;
   /** Dialog dismissed without going anywhere (close icon, hardware back, rejected). */
@@ -100,10 +101,10 @@ type Props = {
 };
 
 export default function TaskTrackingSheet({
-  task, autoReject = false, resumeOnHold = false, navigation, onClose, onFinished, onRejected,
+  task, initialStep = 'actions', resumeOnHold = false, navigation, onClose, onFinished, onRejected,
 }: Props) {
   const {t} = useTranslation();
-  const [sheetStep, setSheetStep] = useState<'actions' | 'reject'>(autoReject ? 'reject' : 'actions');
+  const [sheetStep, setSheetStep] = useState<'actions' | 'reject'>(initialStep);
   const [sheetVisible, setSheetVisible] = useState(true);
   const [selectedReason, setSelectedReason] = useState<string | null>(null);
   const [rejectNote, setRejectNote] = useState('');
@@ -262,9 +263,9 @@ export default function TaskTrackingSheet({
   };
 
   // Android hardware back: one step back inside the sheet (reject -> actions), otherwise
-  // leave. A late-task reject (autoReject) has no "actions" step to return to.
+  // leave. A late-task reject (initialStep 'reject') has no "actions" step to return to.
   const handleBack = () => {
-    if (sheetStep === 'reject' && !autoReject) {
+    if (sheetStep === 'reject' && initialStep !== 'reject') {
       setSheetStep('actions');
     } else {
       onClose();

@@ -39,6 +39,8 @@ type AuthStackParamList = {
 };
 
 const OTP_LENGTH = 4;
+// Fixed ids for the OTP boxes (the boxes never reorder), so keys are not array positions.
+const OTP_BOX_KEYS = Array.from({ length: OTP_LENGTH }, (_, n) => `otp-box-${n}`);
 const OTP_EXPIRY_SECONDS = 270;
 const RESEND_COOLDOWN = 60;
 
@@ -220,11 +222,11 @@ export default function OtpScreen() {
           </Text>
 
           <View style={styles.otpRow}>
-            {otp.map((digit, index) => (
+            {OTP_BOX_KEYS.map((boxKey, index) => (
               <TextInput
-                key={index}
+                key={boxKey}
                 ref={(ref) => { inputRefs.current[index] = ref; }}
-                value={digit}
+                value={otp[index]}
                 keyboardType="number-pad"
                 inputAccessoryViewID={numpadAccessoryId("number-pad")}
                 maxLength={1}

@@ -170,7 +170,7 @@ export default function NotificationScreen() {
   // Same routing as tapping a task in Home / the Task tab. An InActive task past the
   // accept window opens the reject-only sheet, as in the lists.
   const openTask = useOpenTask(navigation, {
-    onLateInactive: task => navigation.navigate('TaskTracking', { task, autoReject: true }),
+    onLateInactive: task => navigation.navigate('TaskTracking', { task, initialStep: 'reject' }),
   });
 
   useEffect(() => {

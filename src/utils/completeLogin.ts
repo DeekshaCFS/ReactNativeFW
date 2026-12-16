@@ -49,7 +49,7 @@ export const completeLogin = async (s: LoginSession) => {
 // Java doTouchlessBioMetricLogin (LoginTouchlessActivity.userBioMetricAuth): same request as the OTP
 // login, but the token is used straight away -- no OTP screen. Returns null when the server
 // doesn't know the account (caller sends the user to Signup).
-// TODO: confirm the endpoint -- the Java Api.doTouchlessBioMetricLogin URL isn't in the local
+// NOTE: endpoint still to be confirmed -- the Java Api.doTouchlessBioMetricLogin URL isn't in the local
 // FW_Android copy, so this reuses Login/UserLoginMobile.
 export const fetchBiometricSession = async (loginId: string): Promise<LoginSession | null> => {
   const androidId = await getAndroidId();
