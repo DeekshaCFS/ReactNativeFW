@@ -820,7 +820,7 @@ const validateTaskBasics = (v: TaskFormValues, fail: FailFn) => {
 const validateTaskSchedule = (v: TaskFormValues, fail: FailFn) => {
   if (!v.date) fail('date', 'Please Enter Date');
   if (!v.time) fail('time', 'Please Enter Time');
-  else if (v.date && !(getTaskMoment(v.date, v.time).getTime() > Date.now())) {
+  else if (v.date && getTaskMoment(v.date, v.time).getTime() <= Date.now()) {
     fail('time', 'Please Enter Valid Date/Time');
   }
 };

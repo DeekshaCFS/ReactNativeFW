@@ -559,7 +559,7 @@ const EditCustomerModal = ({
 
       showSuccessMsg(message || 'Customer details updated successfully.');
       onUpdated({
-        ...(customer ?? {}),
+        ...customer,
         ...payload,
       });
     } catch (error) {

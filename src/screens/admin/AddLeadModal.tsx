@@ -67,7 +67,7 @@ const isInvalidMobile = (mobile: string, isIndia: boolean) => {
 
 // Java sends all six image fields only when at least one photo exists.
 const buildPhotoFields = (photos: ({ fileName?: string; base64?: string } | null | undefined)[]) => {
-  if (!photos.some(p => p)) return {};
+  if (!photos.some(Boolean)) return {};
   return {
     ImageFileName: photos[0]?.fileName ?? '',
     ImageFileBase64Str: photos[0]?.base64 ?? '',
@@ -252,7 +252,7 @@ export default function AddLeadModal({ visible, onClose, onSuccess, technician =
     if (submitting) return;
     const error = validate();
     if (error) {
-      showFailureMsg(error || 'Add Lead');
+      showFailureMsg(error);
       return;
     }
 

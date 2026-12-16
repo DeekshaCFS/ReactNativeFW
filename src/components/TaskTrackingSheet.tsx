@@ -159,7 +159,7 @@ export default function TaskTrackingSheet({
 
   const handleAccept = async (responseCode?: string) => {
     if (!isResumeFlow && task.ResponseCode && Number(task.ResponseCode) !== 0) {
-      if (!responseCode || !responseCode.trim()) {
+      if (!responseCode?.trim()) {
         showFailureMsg(t('rn_please_enter_the_response_code'));
         return;
       }

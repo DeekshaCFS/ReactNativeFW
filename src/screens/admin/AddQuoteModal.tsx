@@ -732,7 +732,7 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
     }
 
     // 9. Items section
-    if (itemRows.some(r => r.itemId && !(Number(r.quantity) > 0))) {
+    if (itemRows.some(r => r.itemId && Number(r.quantity) <= 0)) {
       showToast(t('rn_item_qty_cannot_be_zero'));
       return false;
     }

@@ -82,6 +82,8 @@ interface AttachmentAsset {
   base64: string;
 }
 
+type DevicePhotoUriKey = 'DevicePhoto1Uri' | 'DevicePhoto2Uri' | 'DevicePhoto3Uri';
+
 type PendingPhoto =
   | { type: 'field'; index: number }
   | { type: 'customerPhoto' }
@@ -1010,7 +1012,7 @@ export default function TaskClosure({ navigation, route }: any) {
       setTechPhoto(photo);
     } else if (pending.type === 'devicePhoto') {
       const { deviceIndex, photoKey } = pending;
-      const uriKey = `${photoKey}Uri` as 'DevicePhoto1Uri' | 'DevicePhoto2Uri' | 'DevicePhoto3Uri';
+      const uriKey = `${photoKey}Uri` as DevicePhotoUriKey;
       setDevices(prev =>
         prev.map((d, i) =>
           i === deviceIndex
@@ -1218,7 +1220,7 @@ export default function TaskClosure({ navigation, route }: any) {
     deviceIndex: number,
     photoKey: 'DevicePhoto1' | 'DevicePhoto2' | 'DevicePhoto3',
   ) => {
-    const uriKey = `${photoKey}Uri` as 'DevicePhoto1Uri' | 'DevicePhoto2Uri' | 'DevicePhoto3Uri';
+    const uriKey = `${photoKey}Uri` as DevicePhotoUriKey;
     setDevices(prev =>
       prev.map((d, i) => (i === deviceIndex ? { ...d, [photoKey]: '', [uriKey]: undefined } : d)),
     );
@@ -1587,18 +1589,12 @@ export default function TaskClosure({ navigation, route }: any) {
                               }
                             >
                               {device[
-                                `${photoKey}Uri` as
-                                  | 'DevicePhoto1Uri'
-                                  | 'DevicePhoto2Uri'
-                                  | 'DevicePhoto3Uri'
+                                `${photoKey}Uri` as DevicePhotoUriKey
                               ] ? (
                                 <Image
                                   source={{
                                     uri: device[
-                                      `${photoKey}Uri` as
-                                        | 'DevicePhoto1Uri'
-                                        | 'DevicePhoto2Uri'
-                                        | 'DevicePhoto3Uri'
+                                      `${photoKey}Uri` as DevicePhotoUriKey
                                     ],
                                   }}
                                   style={styles.photoPreview}

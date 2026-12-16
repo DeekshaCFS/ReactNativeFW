@@ -26,7 +26,7 @@ export async function getLiveLocation(userId: number): Promise<LiveLocation | nu
   try {
     const response = await fetch(`${FIREBASE_DB_URL}/${userId}.json`);
     const data = await response.json();
-    if (!data || data.lat == null || data.lng == null) {
+    if (data?.lat == null || data.lng == null) {
       return null;
     }
     const latitude = Number(data.lat);
