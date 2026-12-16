@@ -564,14 +564,20 @@ export default function AdminProfileScreen() {
 
       if (isSuccess) {
         // Company registration number is stored in CompanyDetails (UpdateComapnyDetails).
-        const companyRes = await changeCompanyDetails({
-          ...(companyDetailsRecord ?? {}),
-          UserId: Number(userId),
-          RegistrationNo: companyRegistrationNo.trim(),
-        });
-        const companyCode = String(companyRes?.Code ?? '').toLowerCase();
-        if (companyCode !== '200' && companyCode !== 'success') {
-          showFailureMsg(companyRes?.Message || 'Company registration number was not saved.');
+        // It is optional: skip the call when it is blank and was already blank, so an empty
+        // value never reaches the server validation.
+        const registrationChanged =
+          companyRegistrationNo.trim() !== String(companyDetailsRecord?.RegistrationNo ?? '').trim();
+        if (registrationChanged) {
+          const companyRes = await changeCompanyDetails({
+            ...(companyDetailsRecord ?? {}),
+            UserId: Number(userId),
+            RegistrationNo: companyRegistrationNo.trim(),
+          });
+          const companyCode = String(companyRes?.Code ?? '').toLowerCase();
+          if (companyCode !== '200' && companyCode !== 'success') {
+            showFailureMsg(companyRes?.Message || 'Company registration number was not saved.');
+          }
         }
         showSuccessMsg(message || 'Success');
         setIsMobileNoUpdate(false);

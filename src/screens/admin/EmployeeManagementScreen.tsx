@@ -1366,10 +1366,10 @@ const EmployeeManagementScreen = ({
                   <Text style={styles.detailsLabel}>{t('zone')}</Text>
                   <Text style={styles.detailsValue}>{getFieldOrNA(selectedEmployee.ZoneName)}</Text>
                 </View>
-                {/* Java gives the e-mail row a 1 : 2 weight split with the value centred. */}
+                {/* Same 1 : 1 split as the other rows so the value lines up (NA included). */}
                 <View style={styles.detailsFieldRow}>
-                  <Text style={[styles.detailsLabel, styles.detailsLabelThird]}>{t('email_id')}</Text>
-                  <Text style={[styles.detailsValue, styles.detailsValueEmail]}>
+                  <Text style={styles.detailsLabel}>{t('email_id')}</Text>
+                  <Text style={styles.detailsValue}>
                     {getFieldOrNA(selectedEmployee.EmailId)}
                   </Text>
                 </View>
@@ -2037,13 +2037,6 @@ const styles = StyleSheet.create({
     paddingLeft: ms(3),
     color: '#9a9faa',
     fontSize: sp(16),
-    textAlign: 'left',
-  },
-  detailsLabelThird: {
-    flex: 1 / 3,
-  },
-  detailsValueEmail: {
-    flex: 2 / 3,
     textAlign: 'left',
   },
   detailsCancelButton: {

@@ -27,6 +27,7 @@ import DecimalInput from '../../components/DecimalInput';
 import {useTranslation} from 'react-i18next';
 import { showImageSourceDialog } from '../../components/ImageSourceHost';
 import { withKeys } from '../../utils/listKeys';
+import {DEFAULT_SERVICE_IMAGE_BASE64} from '../../utils/defaultServiceImage';
 type Props = {
   visible: boolean;
   ownerId: number;
@@ -166,7 +167,6 @@ const AddEditServiceModal: React.FC<Props> = ({
   // Every slot must carry an image: the server decodes each one and throws on null. An empty slot
   // uploads the same image the list card shows: the service's existing photo, or the default.
   const buildImageFields = async () => {
-    const defaultUri = Image.resolveAssetSource(DEFAULT_SERVICE_IMAGE).uri;
     const keys = [
       ['ImageFileBase64Str', 'ImageFileName'],
       ['ImageFileBase64Str1', 'ImageFileName1'],
@@ -180,9 +180,9 @@ const AddEditServiceModal: React.FC<Props> = ({
       if (!base64) {
         const existing = existingPhotoUri(existingPhotos[slot]);
         try {
-          base64 = await urlToBase64(existing ?? defaultUri);
+          base64 = existing ? await urlToBase64(existing) : DEFAULT_SERVICE_IMAGE_BASE64;
         } catch {
-          base64 = await urlToBase64(defaultUri);
+          base64 = DEFAULT_SERVICE_IMAGE_BASE64;
         }
         fileName = `service_${Date.now()}_${slot}.jpg`;
       }
@@ -209,6 +209,7 @@ const AddEditServiceModal: React.FC<Props> = ({
             ContactNo: contactNo.trim() ? Number(contactNo.trim()) : undefined,
             SACCode: sacCode.trim(),
             IsActive: true,
+            UserId: ownerId,
             CreatedBy: ownerId,
             UpdatedBy: ownerId,
           }),
@@ -223,6 +224,7 @@ const AddEditServiceModal: React.FC<Props> = ({
             ContactNo: contactNo.trim() ? Number(contactNo.trim()) : undefined,
             SACCode: sacCode.trim(),
             ...(await buildImageFields()),
+            UserId: ownerId,
             CreatedBy: ownerId,
             UpdatedBy: ownerId,
           }),

@@ -6,10 +6,19 @@ import type { AddTask, AddTaskResultData, GetBeforeAfterOnHoldTaskImgDTO, GetPos
 
 /**
  * Source: URLConstant.Task.ADD_TASK
- * Endpoint: POST TaskList/AddTaskDetails
+ * Endpoint: POST TaskList/AddTaskDetailsOptimised
+ *
+ * The server passes an empty MultipleItemAssigned list to SQL as DBNull, which its
+ * table-valued parameter rejects, so a task without items sends one blank (ItemId 0) row.
  */
 export const addTask = async (data?: Partial<AddTaskResultData>): Promise<AddTask> => {
-  const response = await apiClient.post('TaskList/AddTaskDetails', data);
+  const items = data?.MultipleItemAssigned?.length
+    ? data.MultipleItemAssigned
+    : [{ItemId: 0, ItemQuantity: 0, ItemIssuedId: 0, ItemName: '', UsedItemQty: 0}];
+  const response = await apiClient.post('TaskList/AddTaskDetailsOptimised', {
+    ...data,
+    MultipleItemAssigned: items,
+  });
   return response.data;
 };
 

@@ -1025,7 +1025,6 @@ const styles = StyleSheet.create({
   },
   historyItem: {
     marginTop: ms(3),
-    marginHorizontal: ms(5),
   },
   historyHeader: {
     flexDirection: 'row',

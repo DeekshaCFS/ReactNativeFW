@@ -69,8 +69,9 @@ export const FocRequestCard = ({
       <Text style={styles.reqText}>#REQ {requestId}</Text>
       <Text style={styles.issueLabel}>{i18n.t('issue') + ':'} </Text>
       <Text style={styles.issueValue}>{isIssue ? tr('Yes') : 'No'}</Text>
-      <Text style={styles.dateLabel}>{i18n.t('date')}</Text>
-      <Text style={styles.dateValue}>{date}</Text>
+      <Text style={styles.dateLabel}>
+        {i18n.t('date')} <Text style={styles.dateValue}>{date}</Text>
+      </Text>
       <View style={styles.flexGrow} />
     </View>
 
@@ -251,8 +252,6 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   dateValue: {
-    flexGrow: 1,
-    marginLeft: ms(6),
     color: COLORS.lightGray,
     fontSize: sp(12),
     fontWeight: 'bold',
