@@ -1,8 +1,9 @@
 // src/config/urls.ts
 // Single source of truth for the public enquiry form link.
-// TODO: set this to your production HTTPS host (or read it from env/config,
-// e.g. react-native-config) instead of hardcoding it.
-const ENQUIRY_FORM_BASE = 'http://192.169.3.8/EnquiryForm/EnquiryForm?Node=';
+// The host comes from WEB_BASE_URL in .env (HTTPS enforced in prod by config/env.ts).
+import {WEB_BASE_URL} from './env';
+
+const ENQUIRY_FORM_BASE = `${WEB_BASE_URL}/EnquiryForm/EnquiryForm?Node=`;
 
 const QR_LOGO_URL =
   'https://play-lh.googleusercontent.com/y7A-hlJPYg9k_b1eSAkZlsIyxKIwjIkuDXK5k4CKblLhzTGPSr42algKOaNECMOdJ84';

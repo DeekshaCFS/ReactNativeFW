@@ -1,8 +1,9 @@
 // src/services/apiClient.ts
 import axios, { AxiosInstance, AxiosResponse, InternalAxiosRequestConfig } from "axios";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { API_BASE_URL } from "../config/env";
 
-export const BASE_URL = "http://192.169.3.8/API/api";
+export const BASE_URL = API_BASE_URL;
 
 const apiClient: AxiosInstance = axios.create({
   baseURL: BASE_URL,

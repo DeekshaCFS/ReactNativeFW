@@ -35,6 +35,9 @@ import { showFailureMsg, showSuccessMsg, showToast } from '../../utils/toast';
 import {useTranslation} from 'react-i18next';
 import {encryptUserId} from './crmShared';
 import { tr } from '../../i18n/tr';
+
+import {WEB_BASE_URL} from '../../config/env';
+
 type LeadListScreenProps = {
   userId: number;
   // Technician's own leads (Java: LeadsFragmentForTechnician) submit through
@@ -51,7 +54,7 @@ type LeadStatusOption = {
 
 const PAGE_START = 1;
 // Java URLConstant.Base.LEADFORM_LINK (BuildConfig.GETLEADFORM) for the QA server this app talks to.
-const LEAD_FORM_LINK = 'http://192.169.3.8/LeadForm/LeadForm?Node=';
+const LEAD_FORM_LINK = `${WEB_BASE_URL}/LeadForm/LeadForm?Node=`;
 const THEME_PRIMARY = COLORS.primary;
 const HEADER_PRIMARY = '#d0003f';
 const ALL_STATUS: LeadStatusOption = {id: 0, label: 'Select Lead Status'};
