@@ -240,10 +240,12 @@ const getTaskCoordinates = (record: Record<string, unknown>) => ({
 });
 
 // The Java app never shows the raw PaymentMode string -- "Amc"/"AMC" means the task is covered
-// under warranty, anything else is out of warranty.
+// under warranty, "Not Applicable" stays as it is, anything else is out of warranty.
 const toWarrantyLabel = (rawPaymentMode: string): string => {
   if (!rawPaymentMode) return '';
-  return rawPaymentMode.toLowerCase() === 'amc' ? 'In Warranty' : 'Out of Warranty';
+  const mode = rawPaymentMode.toLowerCase();
+  if (mode === 'not applicable') return 'Not Applicable';
+  return mode === 'amc' ? 'In Warranty' : 'Out of Warranty';
 };
 
 const pickItemDetails = (

@@ -957,6 +957,7 @@
   "rn_task_re_assigned_successfully": "कार्य यशस्वीरित्या पुन्हा नियुक्त केले.",
   "rn_task_created_successfully": "कार्य यशस्वीरित्या तयार केले",
   "rn_in_warranty": "वॉरंटीमध्ये",
+  "rn_not_applicable": "लागू नाही",
   "rn_out_of_warranty": "वॉरंटीबाहेर",
   "rn_please_select_a_state_first": "कृपया आधी एक राज्य निवडा.",
   "rn_record_your_instructions_limit_up_to_30_se": "तुमच्या सूचना रेकॉर्ड करा (कमाल 30 सेकंद)",

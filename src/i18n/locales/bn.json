@@ -960,6 +960,7 @@
   "rn_task_re_assigned_successfully": "কাজটি সফলভাবে পুনরায় বরাদ্দ করা হয়েছে।",
   "rn_task_created_successfully": "কাজ সফলভাবে তৈরি করা হয়েছে",
   "rn_in_warranty": "ওয়ারেন্টির মধ্যে",
+  "rn_not_applicable": "প্রযোজ্য নয়",
   "rn_out_of_warranty": "ওয়ারেন্টির বাইরে",
   "rn_please_select_a_state_first": "অনুগ্রহ করে আগে একটি রাজ্য নির্বাচন করুন।",
   "rn_record_your_instructions_limit_up_to_30_se": "আপনার নির্দেশনা রেকর্ড করুন (সর্বোচ্চ ৩০ সেকেন্ড)",

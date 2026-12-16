@@ -1041,6 +1041,7 @@
   "Task created successfully": "rn_task_created_successfully",
   "In Warranty": "rn_in_warranty",
   "Out of Warranty": "rn_out_of_warranty",
+  "Not Applicable": "rn_not_applicable",
   "Please select a State first.": "rn_please_select_a_state_first",
   "Record your Instructions (Limit up to 30 Sec)": "rn_record_your_instructions_limit_up_to_30_se",
   "No data available.": "rn_no_data_available",

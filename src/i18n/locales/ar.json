@@ -975,6 +975,7 @@
   "rn_task_re_assigned_successfully": "تمت إعادة تعيين المهمة بنجاح.",
   "rn_task_created_successfully": "تم إنشاء المهمة بنجاح",
   "rn_in_warranty": "ضمن الضمان",
+  "rn_not_applicable": "لا ينطبق",
   "rn_out_of_warranty": "خارج الضمان",
   "rn_please_select_a_state_first": "يرجى اختيار ولاية أولاً.",
   "rn_record_your_instructions_limit_up_to_30_se": "سجّل تعليماتك (بحد أقصى 30 ثانية)",

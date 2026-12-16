@@ -302,9 +302,11 @@ export default function TaskSummaryScreen({ navigation, route }: any) {
       if (!result.ok) return;
       const { online } = result;
 
+      // Java: Rate (2) and Not Applicable (3) tasks collect payment after closure.
       const isRateMode =
         task.TaskState === 2 &&
-        (task.PaymentMode ?? '').toLowerCase() === 'rate' && task.PaymentModeId === 2;
+        ((task.PaymentMode ?? '').toLowerCase() === 'rate' && task.PaymentModeId === 2 ||
+          (task.PaymentMode ?? '').toLowerCase() === 'not applicable' && task.PaymentModeId === 3);
 
       // Java: users under an HNG client always go to the payment screen after closure, whatever
       // the task's payment mode.

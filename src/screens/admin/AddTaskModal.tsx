@@ -267,13 +267,11 @@ export const taskStyles = StyleSheet.create({
     marginBottom: ms(22),
   },
   warrantyRow: {
-    flexDirection: 'row',
     gap: ms(10),
     marginBottom: ms(26),
   },
   // SegmentedGroup: one 1dp outer border (25dp corners) with 1dp dividers between segments.
   warrantyToggleGroup: {
-    flex: 1,
     flexDirection: 'row',
     height: ms(40),
     marginLeft: ms(5),
@@ -315,7 +313,6 @@ export const taskStyles = StyleSheet.create({
     textAlign: 'center',
   },
   amcDisabledField: {
-    flex: 1,
     justifyContent: 'center',
     position: 'relative',
   },
@@ -782,7 +779,7 @@ type TaskFormValues = {
   email: string;
   warrantyStart: string;
   warrantyEnd: string;
-  warrantyMode: 'in' | 'out';
+  warrantyMode: 'in' | 'out' | 'na';
   amcAmount: string;
   isIndiaNumber: boolean;
 };
@@ -910,6 +907,14 @@ const buildAssignedItems = (rows: TaskItemRow[]): AddTaskMultipleItemAssigned[] 
       UsedItemQty: 0,
     }));
 
+// Java: Constant.PaymentMode. The amount is required when out of warranty and optional for
+// Not Applicable.
+const PAYMENT_MODES = {
+  in: {id: 1, name: 'AMC'},
+  out: {id: 2, name: 'Rate'},
+  na: {id: 3, name: 'Not Applicable'},
+} as const;
+
 type AddTaskPayloadInput = {
   amcServiceDetailsId: number;
   address: string;
@@ -938,7 +943,7 @@ type AddTaskPayloadInput = {
   items: AddTaskMultipleItemAssigned[];
   audioBase64: string;
   title: string;
-  warrantyMode: 'in' | 'out';
+  warrantyMode: 'in' | 'out' | 'na';
   pinCode: string;
   serviceId?: number;
   state: string;
@@ -1003,8 +1008,8 @@ const buildAddTaskPayload = (p: AddTaskPayloadInput): AddTaskResultData => ({
   Name: p.title.trim(),
   NewAddedTaskId: 0,
   OnHoldTaskId: 0,
-  PaymentMode: p.warrantyMode === 'out' ? 'Rate' : 'AMC',
-  PaymentModeId: p.warrantyMode === 'out' ? 2 : 1,
+  PaymentMode: PAYMENT_MODES[p.warrantyMode].name,
+  PaymentModeId: PAYMENT_MODES[p.warrantyMode].id,
   PinCode: p.pinCode.trim(),
   // Java's Add Task dialog never posts the quote id (addTask.setQuotationId is commented out);
   // the quote's customer and location ids carry the link instead.
@@ -1018,7 +1023,7 @@ const buildAddTaskPayload = (p: AddTaskPayloadInput): AddTaskResultData => ({
   Time: p.time,
   UpdatedBy: p.currentUserId,
   UserId: p.fieldworkerId || p.currentUserId,
-  WagesPerHour: p.warrantyMode === 'out' ? num(p.amcAmount) : 0,
+  WagesPerHour: p.warrantyMode === 'in' ? 0 : num(p.amcAmount),
   latitude: p.latitude,
 });
 
@@ -1102,49 +1107,62 @@ const getProductPickerTitle = (picker: string | null) => {
   return 'Select Warranty Type';
 };
 
-// In / Out of warranty switch with the rate field (only editable when out of warranty).
-const WarrantyRow = ({warrantyMode, amcAmount, rateErrorStyle, inWarrantyLabel, outOfWarrantyLabel, notApplicableLabel, onModeChange, onAmountChange}: {
-  warrantyMode: 'in' | 'out';
+// In / Out of warranty / Not Applicable switch with the rate field (disabled in warranty).
+const WarrantyRow = ({warrantyMode, amcAmount, rateErrorStyle, inWarrantyLabel, outOfWarrantyLabel, naLabel, optionalLabel, notApplicableLabel, onModeChange, onAmountChange}: {
+  warrantyMode: 'in' | 'out' | 'na';
   amcAmount: string;
   rateErrorStyle: any;
   inWarrantyLabel: string;
   outOfWarrantyLabel: string;
+  naLabel: string;
+  optionalLabel: string;
   notApplicableLabel: string;
-  onModeChange: (mode: 'in' | 'out') => void;
+  onModeChange: (mode: 'in' | 'out' | 'na') => void;
   onAmountChange: (text: string) => void;
 }) => {
   const isOut = warrantyMode === 'out';
+  const isNa = warrantyMode === 'na';
+  const isIn = warrantyMode === 'in';
+  let placeholder: string | undefined;
+  if (isIn) placeholder = '';
+  else if (isNa) placeholder = optionalLabel;
   return (
     <View style={styles.warrantyRow}>
       <View style={styles.warrantyToggleGroup}>
         <TouchableOpacity
-          style={[styles.warrantyToggleButton, styles.warrantyToggleButtonLeft, !isOut && styles.warrantyToggleButtonActive]}
+          style={[styles.warrantyToggleButton, styles.warrantyToggleButtonLeft, isIn && styles.warrantyToggleButtonActive]}
           onPress={() => onModeChange('in')}
         >
-          <Text style={!isOut ? styles.warrantyToggleTextActive : styles.warrantyToggleText}>{inWarrantyLabel}</Text>
+          <Text style={isIn ? styles.warrantyToggleTextActive : styles.warrantyToggleText}>{inWarrantyLabel}</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={[styles.warrantyToggleButton, styles.warrantyToggleButtonRight, isOut && styles.warrantyToggleButtonActive]}
+          style={[styles.warrantyToggleButton, styles.warrantyToggleButtonLeft, isOut && styles.warrantyToggleButtonActive]}
           onPress={() => onModeChange('out')}
         >
           <Text style={isOut ? styles.warrantyToggleTextActive : styles.warrantyToggleText}>{outOfWarrantyLabel}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.warrantyToggleButton, styles.warrantyToggleButtonRight, isNa && styles.warrantyToggleButtonActive]}
+          onPress={() => onModeChange('na')}
+        >
+          <Text style={isNa ? styles.warrantyToggleTextActive : styles.warrantyToggleText}>{naLabel}</Text>
         </TouchableOpacity>
       </View>
       <View style={styles.amcDisabledField}>
         <DecimalInput
           maxTotalDigits={10}
           maxIntDigits={10}
-          style={[styles.amcDisabledInput, isOut ? styles.amcEnabledInput : null, rateErrorStyle]}
-          value={isOut ? amcAmount : ''}
+          style={[styles.amcDisabledInput, isIn ? null : styles.amcEnabledInput, rateErrorStyle]}
+          value={isIn ? '' : amcAmount}
           onChangeText={onAmountChange}
-          editable={isOut}
-          // in warranty the field is disabled and the overlay below explains why; when
-          // it can be filled the 0.000 placeholder shows
-          placeholder={isOut ? undefined : ''}
+          editable={!isIn}
+          // in warranty the field is disabled and the overlay below explains why; out of
+          // warranty the 0.000 placeholder shows
+          placeholder={placeholder}
         />
         {/* TextInput's native placeholder just clips long text with no
             ellipsis -- overlay a Text with ellipsizeMode instead. */}
-        {!isOut ? (
+        {isIn ? (
           <Text style={styles.amcPlaceholderOverlay} numberOfLines={1} ellipsizeMode="tail" pointerEvents="none">
             {notApplicableLabel}
           </Text>
@@ -1326,7 +1344,7 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
   const [selectedAddTaskTag, setSelectedAddTaskTag] =
     useState<TaskTagOption | null>(null);
 
-  const [warrantyMode, setWarrantyMode] = useState<'in' | 'out'>('in');
+  const [warrantyMode, setWarrantyMode] = useState<'in' | 'out' | 'na'>('in');
   const [amcAmount, setAmcAmount] = useState('');
   const [taskAmcServiceDetailsId, setTaskAmcServiceDetailsId] = useState(0);
 
@@ -1470,8 +1488,9 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
     setTaskTime(formatTimeHHMMSS(initialValues?.taskTime) || getTaskStartTimeString());
     setSelectedFieldworker(getPrefillFieldworker(initialValues));
     setSelectedAddTaskTag(getPrefillTag(initialValues));
-    // PaymentModeId 2 = Rate (Out of Warranty), 1 = AMC (In Warranty).
-    setWarrantyMode(initialValues?.paymentModeId === 2 ? 'out' : 'in');
+    // PaymentModeId 1 = AMC (In Warranty), 2 = Rate (Out of Warranty), 3 = Not Applicable.
+    const modeById = {2: 'out', 3: 'na'} as const;
+    setWarrantyMode(modeById[initialValues?.paymentModeId as 2 | 3] ?? 'in');
     setAmcAmount(initialValues?.wagesPerHour ? String(initialValues.wagesPerHour) : '');
     setTaskAmcServiceDetailsId(num(initialValues?.amcServiceDetailsId));
     setTaskAddress(str(initialValues?.address));
@@ -3050,6 +3069,8 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
                   rateErrorStyle={errBorder('rate')}
                   inWarrantyLabel={t('rn_in_warranty')}
                   outOfWarrantyLabel={t('rn_out_of_warranty')}
+                  naLabel={t('rn_not_applicable')}
+                  optionalLabel={t('rn_optional')}
                   notApplicableLabel={t('not_applicable_in_amc_mode')}
                   onModeChange={setWarrantyMode}
                   onAmountChange={text => setAmcAmount(sanitizeDecimalInput(text))}

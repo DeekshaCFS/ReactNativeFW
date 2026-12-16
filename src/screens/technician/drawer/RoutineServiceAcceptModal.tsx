@@ -24,7 +24,8 @@ import DecimalInput from '../../../components/DecimalInput';
 
 import {useTranslation} from 'react-i18next';
 import { tr } from '../../../i18n/tr';
-type PaymentMode = 'AMC' | 'Rate';
+type PaymentMode = 'AMC' | 'Rate' | 'Not Applicable';
+const PAYMENT_MODE_IDS: Record<string, number> = {AMC: 1, Rate: 2, 'Not Applicable': 3};
 
 interface Props {
   visible: boolean;
@@ -59,9 +60,9 @@ const buildSelfTaskPayload = ({ customer, userId, taskName, paymentMode, wageVal
     LocationId: 0,
     CustomerName: customer?.CustomerName ?? '',
     ContactNo: customer?.MobileNumber ?? '',
-    PaymentMode: paymentMode === 'Rate' ? 'Rate' : 'AMC',
-    PaymentModeId: paymentMode === 'Rate' ? 2 : 1,
-    WagesPerHour: paymentMode === 'Rate' ? wageValue : 0,
+    PaymentMode: paymentMode,
+    PaymentModeId: PAYMENT_MODE_IDS[paymentMode],
+    WagesPerHour: wageValue,
     UserId: userId,
     ItemId: 0,
     IsActive: true,
@@ -96,9 +97,10 @@ const validateTaskName = (name: string): string => {
   return /^\s/.test(name) ? 'Space is not allowed' : '';
 };
 
-// Wages only matter for Rate tasks; AMC tasks are created with 0.
+// Wages are required for Rate tasks and optional for Not Applicable; AMC tasks are created with 0.
 const validateWages = (paymentMode: string, wages: string): { error: string; value: number } => {
-  if (paymentMode !== 'Rate') return { error: '', value: 0 };
+  if (paymentMode === 'AMC') return { error: '', value: 0 };
+  if (paymentMode === 'Not Applicable') return { error: '', value: Number(wages) || 0 };
   if (!wages.trim()) return { error: 'Please Enter Rate', value: 0 };
   const value = Number(wages);
   if (!Number.isFinite(value) || value === 0) return { error: 'Please Enter valid Amount', value };
@@ -319,28 +321,34 @@ export default function RoutineServiceAcceptModal({ visible, customer, onClose, 
           </View>
           {!!taskNameError && <Text style={styles.errorText}>{taskNameError}</Text>}
 
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <View>
             <View style={styles.segment}>
               <Pressable
                 style={[styles.segmentBtn, paymentMode === 'AMC' && styles.segmentBtnActive]}
                 onPress={() => { setPaymentMode('AMC'); setWages(''); setWagesError(''); }}
               >
-                <Text style={[styles.segmentText, paymentMode === 'AMC' && styles.segmentTextActive]}>{t('title_amc')}</Text>
+                <Text style={[styles.segmentText, paymentMode === 'AMC' && styles.segmentTextActive]}>{t('rn_in_warranty')}</Text>
               </Pressable>
               <Pressable
                 style={[styles.segmentBtn, paymentMode === 'Rate' && styles.segmentBtnActive]}
                 onPress={() => setPaymentMode('Rate')}
               >
-                <Text style={[styles.segmentText, paymentMode === 'Rate' && styles.segmentTextActive]}>{t('rate')}</Text>
+                <Text style={[styles.segmentText, paymentMode === 'Rate' && styles.segmentTextActive]}>{t('rn_out_of_warranty')}</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.segmentBtn, paymentMode === 'Not Applicable' && styles.segmentBtnActive]}
+                onPress={() => { setPaymentMode('Not Applicable'); setWagesError(''); }}
+              >
+                <Text style={[styles.segmentText, paymentMode === 'Not Applicable' && styles.segmentTextActive]}>{t('rn_not_applicable')}</Text>
               </Pressable>
             </View>
 
             <DecimalInput
               value={wages}
               onChangeText={text => { setWages(text); if (wagesError) setWagesError(''); }}
-              placeholder={paymentMode === 'AMC' ? tr('Not Applicable In AMC Mode') : tr('Please Enter Amount')}
+              placeholder={({AMC: tr('Not Applicable In AMC Mode'), Rate: tr('Please Enter Amount'), 'Not Applicable': t('rn_optional')})[paymentMode]}
               placeholderTextColor="#9ca3af"
-              editable={paymentMode === 'Rate'}
+              editable={paymentMode !== 'AMC'}
               style={[styles.inputRate, paymentMode === 'AMC' && styles.inputDisabled]}
             />
           </View>
@@ -440,7 +448,6 @@ const styles = StyleSheet.create({
     color: '#111',
     marginTop: ms(14),
     justifyContent: 'center',
-    width: '65%',
   },
   inputDisabled: { backgroundColor: '#f3f4f6', color: '#9ca3af' },
   errorText: { color: '#DC2626', fontSize: sp(12), marginTop: ms(4) },
@@ -451,12 +458,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#111',
     marginTop: ms(16),
-    width: '34%',
     height: ms(45),
   },
-  segmentBtn: { flex: 1, paddingVertical: ms(10), alignItems: 'center' },
+  segmentBtn: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: ms(4) },
   segmentBtnActive: { backgroundColor: '#111' },
-  segmentText: { fontSize: sp(14), fontWeight: '600', color: '#111' },
+  segmentText: { fontSize: sp(14), fontWeight: '600', color: '#111', textAlign: 'center' },
   segmentTextActive: { color: '#fff' },
   proceedBtn: {
     marginTop: ms(20),

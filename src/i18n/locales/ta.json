@@ -957,6 +957,7 @@
   "rn_task_re_assigned_successfully": "பணி வெற்றிகரமாக மறுஒதுக்கப்பட்டது.",
   "rn_task_created_successfully": "பணி வெற்றிகரமாக உருவாக்கப்பட்டது",
   "rn_in_warranty": "உத்தரவாதத்தில்",
+  "rn_not_applicable": "பொருந்தாது",
   "rn_out_of_warranty": "உத்தரவாதத்திற்கு வெளியே",
   "rn_please_select_a_state_first": "முதலில் ஒரு மாநிலத்தைத் தேர்ந்தெடுக்கவும்.",
   "rn_record_your_instructions_limit_up_to_30_se": "உங்கள் வழிமுறைகளைப் பதிவு செய்யவும் (அதிகபட்சம் 30 விநாடிகள்)",
