@@ -59,9 +59,9 @@ export interface RoutineServiceCustomerListDTOResultData {
   CustomerDetailsid?: number;
 }
 
-// ---- from DTO/FSR/GetAllFSR_ChkPoint_WithCategory.java ----
-export interface GetAllFSR_ChkPoint_WithCategory {
-  ResultData?: GetAllFSR_ChkPoint_WithCategoryResultData[];
+// ---- from DTO/FSR/GetAllFSRChkPointWithCategory.java ----
+export interface GetAllFSRChkPointWithCategory {
+  ResultData?: GetAllFSRChkPointWithCategoryResultData[];
   RecordCount?: number;
   PageSize?: number;
   PageIndex?: number;
@@ -69,12 +69,12 @@ export interface GetAllFSR_ChkPoint_WithCategory {
   Code?: string;
 }
 
-export interface GetAllFSR_ChkPoint_WithCategoryResultData {
-  lstInputTextCategoryDTo?: GetAllFSR_ChkPoint_WithCategoryLstInputTextCategoryDTo[];
-  lstSelectedCheckpointDTo?: GetAllFSR_ChkPoint_WithCategoryLstSelectedCheckpointDTo[];
-  lstCheckpointStatusDTo?: GetAllFSR_ChkPoint_WithCategoryLstCheckpointStatusDTo[];
-  lstInputTextForm?: GetAllFSR_ChkPoint_WithCategoryLstInputTextForm[];
-  lstFSRCategories?: GetAllFSR_ChkPoint_WithCategoryLstFSRCategories[];
+export interface GetAllFSRChkPointWithCategoryResultData {
+  lstInputTextCategoryDTo?: GetAllFSRChkPointWithCategoryLstInputTextCategoryDTo[];
+  lstSelectedCheckpointDTo?: GetAllFSRChkPointWithCategoryLstSelectedCheckpointDTo[];
+  lstCheckpointStatusDTo?: GetAllFSRChkPointWithCategoryLstCheckpointStatusDTo[];
+  lstInputTextForm?: GetAllFSRChkPointWithCategoryLstInputTextForm[];
+  lstFSRCategories?: GetAllFSRChkPointWithCategoryLstFSRCategories[];
   IsInputText?: boolean;
   IsFSR?: boolean;
   InputTextDescription?: string;
@@ -90,7 +90,7 @@ export interface GetAllFSR_ChkPoint_WithCategoryResultData {
   IsInputTextCategory?: boolean;
 }
 
-export interface GetAllFSR_ChkPoint_WithCategoryLstInputTextCategoryDTo {
+export interface GetAllFSRChkPointWithCategoryLstInputTextCategoryDTo {
   InputTextId?: number;
   UpdatedDate?: string;
   UpdatedBy?: number;
@@ -102,7 +102,7 @@ export interface GetAllFSR_ChkPoint_WithCategoryLstInputTextCategoryDTo {
   InputTextCategoryId?: number;
 }
 
-export interface GetAllFSR_ChkPoint_WithCategoryLstSelectedCheckpointDTo {
+export interface GetAllFSRChkPointWithCategoryLstSelectedCheckpointDTo {
   IsActive?: boolean;
   UpdatedDate?: string;
   UpdatedBy?: number;
@@ -115,7 +115,7 @@ export interface GetAllFSR_ChkPoint_WithCategoryLstSelectedCheckpointDTo {
   SelectedCheckpointId?: number;
 }
 
-export interface GetAllFSR_ChkPoint_WithCategoryLstCheckpointStatusDTo {
+export interface GetAllFSRChkPointWithCategoryLstCheckpointStatusDTo {
   UpdatedDate?: string;
   UpdatedBy?: number;
   CreatedDate?: string;
@@ -126,8 +126,8 @@ export interface GetAllFSR_ChkPoint_WithCategoryLstCheckpointStatusDTo {
   CheckpointStatusId?: number;
 }
 
-export interface GetAllFSR_ChkPoint_WithCategoryLstInputTextForm {
-  lstInputTextCategoryDtos?: GetAllFSR_ChkPoint_WithCategoryLstInputTextCategoryDtos[];
+export interface GetAllFSRChkPointWithCategoryLstInputTextForm {
+  lstInputTextCategoryDtos?: GetAllFSRChkPointWithCategoryLstInputTextCategoryDtos[];
   UpdatedDate?: string;
   UpdatedBy?: number;
   CreatedDate?: string;
@@ -139,7 +139,7 @@ export interface GetAllFSR_ChkPoint_WithCategoryLstInputTextForm {
   Id?: number;
 }
 
-export interface GetAllFSR_ChkPoint_WithCategoryLstInputTextCategoryDtos {
+export interface GetAllFSRChkPointWithCategoryLstInputTextCategoryDtos {
   InputTextId?: number;
   UpdatedDate?: string;
   UpdatedBy?: number;
@@ -151,8 +151,8 @@ export interface GetAllFSR_ChkPoint_WithCategoryLstInputTextCategoryDtos {
   InputTextCategoryId?: number;
 }
 
-export interface GetAllFSR_ChkPoint_WithCategoryLstFSRCategories {
-  lstCheckpointDTo?: GetAllFSR_ChkPoint_WithCategoryLstCheckpointDTo[];
+export interface GetAllFSRChkPointWithCategoryLstFSRCategories {
+  lstCheckpointDTo?: GetAllFSRChkPointWithCategoryLstCheckpointDTo[];
   CategoryDescription?: string;
   FSRId?: number;
   UpdatedDate?: string;
@@ -165,7 +165,7 @@ export interface GetAllFSR_ChkPoint_WithCategoryLstFSRCategories {
   CategoryId?: number;
 }
 
-export interface GetAllFSR_ChkPoint_WithCategoryLstCheckpointDTo {
+export interface GetAllFSRChkPointWithCategoryLstCheckpointDTo {
   CheckpointDescription?: string;
   CheckpointName?: string;
   FSRCategoryId?: number;

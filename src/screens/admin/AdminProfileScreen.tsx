@@ -3,10 +3,7 @@
 import { launchCameraWithPermission } from '../../utils/cameraPermission';
 import { numpadAccessoryId } from '../../components/NumpadDoneBar';
 import React, { useEffect, useState } from 'react';
-import {
-  View, Text, TextInput, StyleSheet, Image, ScrollView,
-  Pressable, ActivityIndicator, StatusBar, TouchableOpacity, Share,
-} from 'react-native';
+import { View, Text, TextInput, StyleSheet, Image, ScrollView, Pressable, ActivityIndicator, Share } from 'react-native';
 import Modal from '../../components/AppModal';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { COLORS } from '../../theme/theme';
@@ -114,7 +111,7 @@ const hasNoSpacesAndNotEmpty = (value: string) => {
 const isValidGstOrPan = (value: string) => value.trim().length >= 6 && value.trim().length <= 15;
 // Company and VAT registration numbers: letters and digits only, upper case, max 12 characters.
 const sanitizeRegistrationNo = (value: string) =>
-  value.replace(/[^0-9A-Za-z]/g, '').toUpperCase().slice(0, 12);
+  value.replaceAll(/[^0-9A-Za-z]/g, '').toUpperCase().slice(0, 12);
 
 // Ported from isValidWebsite()'s WebUrl regex.
 const WEBSITE_SCHEME = /^(?:ftp|https?):\/\//;
@@ -140,7 +137,7 @@ const isValidEmployeeCount = (value: string) => /^[1-9][0-9]?$|^100$/.test(value
 
 // Image file names from the server can contain spaces (e.g. "FieldWeb Invoice Generation Workflow.png").
 // Java's Picasso encodes them; React Native's Image on Android does not and silently fails.
-const encodeImageUrl = (url?: string) => (url ?? '').replace(/ /g, '%20');
+const encodeImageUrl = (url?: string) => (url ?? '').replaceAll(/ /g, '%20');
 
 const CONTACT_COUNTRY_CODE = '+91';
 
@@ -204,7 +201,7 @@ const getCompanyLogoUri = (pickedBase64: string | null | undefined, logo: string
   pickedBase64 ? `data:image/jpeg;base64,${pickedBase64}` : encodeImageUrl(logo ?? undefined);
 
 const formatDob = (dob?: string | null) =>
-  dob ? new Date(dob).toLocaleDateString('en-GB').replace(/\//g, '-') : null;
+  dob ? new Date(dob).toLocaleDateString('en-GB').replaceAll(/\//g, '-') : null;
 
 export default function AdminProfileScreen() {
   const {t} = useTranslation();
@@ -659,9 +656,9 @@ export default function AdminProfileScreen() {
         </View>
 
         <Field label={t('first_name')} value={profile?.FirstName} maxLength={16}
-          onChange={(v) => setProfile(prev => prev ? { ...prev, FirstName: v.replace(/[^A-Za-z]/g, '') } : prev)} />
+          onChange={(v) => setProfile(prev => prev ? { ...prev, FirstName: v.replaceAll(/[^A-Za-z]/g, '') } : prev)} />
         <Field label={t('last_name')} value={profile?.LastName} maxLength={16}
-          onChange={(v) => setProfile(prev => prev ? { ...prev, LastName: v.replace(/[^A-Za-z]/g, '') } : prev)} />
+          onChange={(v) => setProfile(prev => prev ? { ...prev, LastName: v.replaceAll(/[^A-Za-z]/g, '') } : prev)} />
 
         {/* Contact No — read-only once set, edit via OTP (imageView_editMobile) */}
         <Field
@@ -755,7 +752,7 @@ export default function AdminProfileScreen() {
           onPress={() => setPlaceSearchFor('companyAddress')} />
         <Field label={t('city')} value={companyCity} maxLength={200} onChange={setCompanyCity} />
         <Field label={t('rn_gst_pan_no')} value={gstOrPan} maxLength={15}
-          onChange={(v) => setGstOrPan(v.replace(/[^0-9A-Za-z]/g, '').toUpperCase())} />
+          onChange={(v) => setGstOrPan(v.replaceAll(/[^0-9A-Za-z]/g, '').toUpperCase())} />
         <Field label="Company Registration Number" value={companyRegistrationNo} maxLength={12}
           onChange={(v) => setCompanyRegistrationNo(sanitizeRegistrationNo(v))} />
         <Field label="VAT Registration No." value={vatRegistrationNo} maxLength={12}

@@ -13,22 +13,12 @@
 import {useConfirmDelete} from '../../components/ConfirmDeleteDialog';
 import {setHeaderBack} from '../../state/headerBack';
 import React, {useCallback, useEffect, useState} from 'react';
-import {
-  ActivityIndicator,
-  BackHandler,
-  FlatList,
-  Image,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, BackHandler, FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import UnderlineSearch from '../../components/UnderlineSearch';
 import {DefaultItemIcon, DeleteAccIcon, EditProfileIcon, ItemOptionIcon} from '../../components/JavaIcons';
 import {COLORS} from '../../theme/theme';
-import {ms, scale, sp, vs} from '../../utils/responsive';
+import { ms, sp } from '../../utils/responsive';
 import {ensureSuccess} from '../../utils/apiResponse';
 import {
   deleteBrand,

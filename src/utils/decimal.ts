@@ -10,13 +10,13 @@ export const sanitizeDecimalInput = (
   text: string,
   maxDecimals: number = AMOUNT_DECIMALS,
 ): string => {
-  const cleaned = text.replace(/[^0-9.]/g, '');
+  const cleaned = text.replaceAll(/[^0-9.]/g, '');
   const dot = cleaned.indexOf('.');
   if (dot === -1) {
     return cleaned;
   }
   const whole = cleaned.slice(0, dot);
-  const fraction = cleaned.slice(dot + 1).replace(/\./g, '').slice(0, maxDecimals);
+  const fraction = cleaned.slice(dot + 1).replaceAll(/\./g, '').slice(0, maxDecimals);
   return `${whole}.${fraction}`;
 };
 

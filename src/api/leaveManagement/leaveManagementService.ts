@@ -2,7 +2,7 @@
 // Auto-generated from URLConstant.java (LeaveManagement endpoints actually used by the Android app)
 // Request/response types sourced from the shared DTO.zip — see leaveManagement.types.ts
 import apiClient from '../apiClient';
-import type { ApplyForLeaveDTO, DeleteLeaveDTO, GetAllLeavesListDTO, GetAllLeavesListRequest, GetLeaveTypesDTO, GetLeaveTypesDTOResultData, LeavaBalanceSummaryDTO, LeavaBalanceSummaryDTOResultData, LeaveApproveRejectRequest } from './leaveManagement.types';
+import type { ApplyForLeaveDTO, DeleteLeaveDTO, GetAllLeavesListDTO, GetAllLeavesListRequest, GetLeaveTypesDTO, LeavaBalanceSummaryDTO, LeaveApproveRejectRequest } from './leaveManagement.types';
 
 /**
  * Source: URLConstant.LeaveManagement.GET_LEAVE_TYPES_LIST

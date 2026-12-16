@@ -120,7 +120,7 @@ const STATIC_PUSHED_SCREENS: PushedScreen[] = [
 // Screens that keep HomeActivityNew's own toolbar (hamburger + title + headset/bell)
 // instead of the back-arrow push header.
 // Profile reuses HomeActivityNew's own toolbar in Java (hamburger + "Profile" title), not a back-arrow header.
-const MAIN_HEADER_SCREENS = ['notification', 'help', 'TaskDetails', 'Profile', 'FieldWeb AI'];
+const MAIN_HEADER_SCREENS = new Set<string>(['notification', 'help', 'TaskDetails', 'Profile', 'FieldWeb AI']);
 
 // Task, CRM and Employee all need the owner's id, which none of these
 // screens can look up on their own — they take it as a prop. `component=`
@@ -364,7 +364,7 @@ export default function AdminTabs({ ownerId }: { ownerId: number | null }) {
             component={component}
             initialParams={initialParams}
             options={({ navigation, route }: any) =>
-              MAIN_HEADER_SCREENS.includes(name)
+              MAIN_HEADER_SCREENS.has(name)
                 ? { headerShown: false }
                 : pushedScreenOptions(title, navigation, route, undefined, insets.top)}
           />
@@ -447,7 +447,7 @@ function getHeaderBackHandler(props: AdminTabBarProps, route: AdminRoute): (() =
 
 function renderAdminTabBar(props: AdminTabBarProps, quickActions: QuickAction[]) {
   const currentRoute = props.state.routes[props.state.index];
-  const showHeader = MAIN_TABS.includes(currentRoute.name) || MAIN_HEADER_SCREENS.includes(currentRoute.name);
+  const showHeader = MAIN_TABS.includes(currentRoute.name) || MAIN_HEADER_SCREENS.has(currentRoute.name);
 
   return (
     <>

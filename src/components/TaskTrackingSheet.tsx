@@ -7,10 +7,7 @@ import { numpadAccessoryId } from './NumpadDoneBar';
 // (notification, late reject, resume deep links).
 import { pickPhoto } from '../utils/photoPicker';
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  View, Text, StyleSheet, Pressable, Image, TouchableOpacity,
-  ScrollView, TextInput, Linking,
-} from 'react-native';
+import { View, Text, StyleSheet, Pressable, Image, ScrollView, TextInput, Linking } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import Modal from './AppModal';
 import Ionicons from 'react-native-vector-icons/Ionicons';
@@ -376,7 +373,7 @@ function ResponseCodeInput({ value, onChange }: { value: string; onChange: (v: s
         <TextInput
           ref={inputRef}
           value={value}
-          onChangeText={t => onChange(t.replace(/[^0-9]/g, '').slice(0, 4))}
+          onChangeText={t => onChange(t.replace(/\D/g, '').slice(0, 4))}
           keyboardType="number-pad"
           inputAccessoryViewID={numpadAccessoryId("number-pad")}
           maxLength={4}

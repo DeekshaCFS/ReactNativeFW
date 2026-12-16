@@ -10,6 +10,7 @@
 // ever shown to the user.
 import {Platform, ToastAndroid} from 'react-native';
 import {sanitizeForUser} from './safeMessage';
+import { toText } from './toText';
 
 export const TOAST_DURATION_MS = 4000;
 
@@ -83,7 +84,7 @@ export const subscribeToasts = (listener: Listener) => {
 };
 
 const emit = (kind: ToastKind, message: unknown) => {
-  const raw = String(message ?? '').trim();
+  const raw = toText(message).trim();
   if (!raw) {
     return;
   }
@@ -101,7 +102,7 @@ export const showFailureMsg = (message?: unknown) => emit('failure', message);
 
 /** Java: Toast.makeText(context, message, Toast.LENGTH_SHORT / LONG). */
 export const showToast = (message?: unknown, long = false) => {
-  const raw = String(message ?? '').trim();
+  const raw = toText(message).trim();
   if (!raw) {
     return;
   }

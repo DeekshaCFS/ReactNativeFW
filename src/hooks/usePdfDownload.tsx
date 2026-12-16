@@ -13,7 +13,7 @@ const sanitize = (name: string) =>
   name.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 60) || 'document';
 
 const getExtension = (url: string) => {
-  const match = url.split('?')[0].match(/\.([a-zA-Z0-9]{2,5})$/);
+  const match = /\.([a-zA-Z0-9]{2,5})$/.exec(url.split('?')[0]);
   return match ? match[1].toLowerCase() : 'bin';
 };
 

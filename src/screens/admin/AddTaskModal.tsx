@@ -48,8 +48,7 @@ import type {FSRBindListDTOResultData} from '../../api/fsrManagement/fsrManageme
 import {getLargeItemAssignedUnassigned} from '../../api/item/itemService';
 import type {ItemsListResultData} from '../../api/item/item.types';
 import {getTaskTagList, reassignTaskNew, updateTask} from '../../api/task/taskService';
-import type {TasksListResultData} from '../../api/task/task.types';
-import type {TagListResultData} from '../../api/task/task.types';
+import type { TasksListResultData, TagListResultData } from '../../api/task/task.types';
 import {addTask} from '../../api/taskList/taskListService';
 import {
   getTaskWarrantyTypeList,
@@ -86,6 +85,7 @@ import DecimalInput from '../../components/DecimalInput';
 
 import {useTranslation} from 'react-i18next';
 import {trf, tr} from '../../i18n/tr';
+import { toText } from '../../utils/toText';
 Sound.setCategory('Playback');
 
 const BORDER = COLORS.lightGray; // TextInputLayoutStyle boxStrokeColor
@@ -516,7 +516,7 @@ export type TaskFormMode = 'add' | 'edit' | 'reassign' | 'reassignCompleted';
 
 // Safe readers for loosely-typed API records: str() takes the first non-null value as text,
 // num() reads a number and treats anything non-numeric as 0.
-const str = (...values: unknown[]): string => String(values.find(v => v !== null && v !== undefined) ?? '');
+const str = (...values: unknown[]): string => toText(values.find(v => v !== null && v !== undefined));
 const num = (value: unknown): number => Number(value) || 0;
 
 const toDateOnly = (value: string) => value.split('T')[0];
@@ -645,7 +645,7 @@ const getFieldworkerId = (item: UsersListResultData) => {
 export const isFieldworkerRecord = (item: UsersListResultData) => {
   const record = item as Record<string, unknown>;
   const roleId = record.RoleId ?? record.UserGroupCodeId ?? record.UserGroupId;
-  if (roleId !== undefined && roleId !== null && String(roleId).trim() !== '') {
+  if (roleId !== undefined && roleId !== null && toText(roleId).trim() !== '') {
     return Number(roleId) === 2;
   }
   const roleName = str(record.Role, record.UserGroupName).toLowerCase();
@@ -1532,12 +1532,12 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
     const base = new Date();
     if (kind === 'time') {
       const [h, m] = current.split(':').map(part => parseInt(part, 10));
-      if (!isNaN(h) && !isNaN(m)) {
+      if (!Number.isNaN(h) && !Number.isNaN(m)) {
         base.setHours(h, m, 0, 0);
       }
     } else if (/^\d{4}-\d{2}-\d{2}$/.test(current.trim())) {
       const parsed = new Date(`${current.trim()}T00:00:00`);
-      if (!isNaN(parsed.getTime())) {
+      if (!Number.isNaN(parsed.getTime())) {
         base.setTime(parsed.getTime());
       }
     }
@@ -2448,7 +2448,7 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
 
   const addItemRow = () => {
     const lastRow = taskItemRows[taskItemRows.length - 1];
-    if (lastRow && lastRow.itemName) {
+    if (lastRow?.itemName) {
       if (!lastRow.quantity || Number(lastRow.quantity) <= 0) {
         showFailureMsg(t('rn_item_quantity_should_not_be_zero'));
         return;

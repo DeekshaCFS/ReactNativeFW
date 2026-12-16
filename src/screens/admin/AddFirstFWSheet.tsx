@@ -6,10 +6,9 @@ import {
 } from 'react-native';
 import Modal from '../../components/AppModal';
 import { useState } from 'react';
-import Ionicons from 'react-native-vector-icons/Ionicons';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { COLORS } from '../../theme/theme';
-import { scale, vs, sp, ms, hp, wp } from '../../utils/responsive';
+import { scale, vs, sp, ms } from '../../utils/responsive';
 
 import {useTranslation} from 'react-i18next';
 const APP_ICON = ms(50);
@@ -102,7 +101,7 @@ export default function AddFirstFieldworkerSheet({ visible, onClose, onSubmit }:
               placeholder={t('phone_number')}
               placeholderTextColor={COLORS.textMuted}
               value={phoneNumber}
-              onChangeText={(t) => setPhoneNumber(t.replace(/[^0-9]/g, ''))}
+              onChangeText={(t) => setPhoneNumber(t.replace(/\D/g, ''))}
               keyboardType="number-pad"
               inputAccessoryViewID={numpadAccessoryId("number-pad")}
               maxLength={10}

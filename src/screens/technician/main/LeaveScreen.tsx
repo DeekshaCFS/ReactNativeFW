@@ -1,8 +1,6 @@
 // src/screens/technician/main/LeaveScreen.tsx
 import {useConfirmDelete} from '../../../components/ConfirmDeleteDialog';
-import {
-  View, Text, StyleSheet, FlatList, Pressable, Image, ScrollView,
-  StatusBar, TextInput, ActivityIndicator, RefreshControl, } from 'react-native';
+import { View, Text, StyleSheet, FlatList, Pressable, Image, ScrollView, TextInput, ActivityIndicator, RefreshControl } from 'react-native';
 import Modal from '../../../components/AppModal';
 import MonthYearPickerDialog from '../../../components/MonthYearPickerDialog';
 import SearchPickerModal from '../../../components/SearchPickerModal';
@@ -32,7 +30,7 @@ const LEAVE_STATUS_OPTIONS = ['Status', 'Approved', 'Declined', 'Pending'] as co
 type LeaveStatusOption = (typeof LEAVE_STATUS_OPTIONS)[number];
 // Java (AddUpdateServiceDialog): Full Day/Casual/Sick show From-To date;
 // everything else (including no type picked yet) shows a single Date field.
-const RANGE_DATE_LEAVE_TYPES: number[] = [2, 4, 5]; // Full Day, Casual, Sick
+const RANGE_DATE_LEAVE_TYPES = new Set<number>([2, 4, 5]); // Full Day, Casual, Sick
 
 interface LeaveFormState {
   leaveTypeId: number | null;
@@ -159,7 +157,7 @@ export default function LeaveScreen({ onSwitchTab }: { onSwitchTab?: () => void 
   const [errorLabel, setErrorLabel] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const isSingleDateType = form.leaveTypeId == null || !RANGE_DATE_LEAVE_TYPES.includes(form.leaveTypeId);
+  const isSingleDateType = form.leaveTypeId == null || !RANGE_DATE_LEAVE_TYPES.has(form.leaveTypeId);
 
   // ── Bootstrap ──
   useFocusEffect(
@@ -268,9 +266,9 @@ export default function LeaveScreen({ onSwitchTab }: { onSwitchTab?: () => void 
     setForm({
       leaveTypeId,
       leaveTypeName: leave.LeaveType ?? '',
-      leaveDate: leaveTypeId === null || !RANGE_DATE_LEAVE_TYPES.includes(leaveTypeId) ? splitDate(leave.LeaveStartDate) : '',
-      fromDate: leaveTypeId !== null && RANGE_DATE_LEAVE_TYPES.includes(leaveTypeId) ? splitDate(leave.LeaveStartDate) : '',
-      toDate: leaveTypeId !== null && RANGE_DATE_LEAVE_TYPES.includes(leaveTypeId) ? splitDate(leave.LeaveEndDate) : '',
+      leaveDate: leaveTypeId === null || !RANGE_DATE_LEAVE_TYPES.has(leaveTypeId) ? splitDate(leave.LeaveStartDate) : '',
+      fromDate: leaveTypeId !== null && RANGE_DATE_LEAVE_TYPES.has(leaveTypeId) ? splitDate(leave.LeaveStartDate) : '',
+      toDate: leaveTypeId !== null && RANGE_DATE_LEAVE_TYPES.has(leaveTypeId) ? splitDate(leave.LeaveEndDate) : '',
       reason: leave.ReasonOfLeave ?? '',
     });
     setErrorLabel('');

@@ -7,7 +7,7 @@ import React from 'react';
 import {ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import {COLORS} from '../theme/theme';
-import {ms, scale, sp, vs} from '../utils/responsive';
+import { scale, sp, vs } from '../utils/responsive';
 import {formatAmount} from '../utils/decimal';
 
 import i18n from 'i18next';

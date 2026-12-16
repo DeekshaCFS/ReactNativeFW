@@ -24,6 +24,7 @@ import {useTranslation} from 'react-i18next';
 import { tr } from '../../i18n/tr';
 import TourTarget from '../../tour/TourTarget';
 import { withKeys } from '../../utils/listKeys';
+import { toText } from '../../utils/toText';
 export type DayFilter = 'Today' | 'Week' | 'Month' | 'Year';
 
 const RING_SIZE = ms(170);
@@ -180,7 +181,7 @@ const OwnerDashboardScreen = ({
         let customerRating = '0.00';
 
         tasksCountList.forEach(item => {
-          const name = String(item.name ?? item.Name ?? '').toLowerCase();
+          const name = toText(item.name ?? item.Name).toLowerCase();
           const taskStatusId = toNumber(item.taskStatusId ?? item.TaskStatusId, -1);
           const count = toNumber(item.taskcount ?? item.Taskcount ?? item.taskCount);
 
@@ -197,12 +198,8 @@ const OwnerDashboardScreen = ({
           }
 
           if (taskStatusId === 1 || name === 'completed') {
-            resolutionTime = String(
-              item.avgResolutionTime ?? item.AvgResolutionTime ?? resolutionTime,
-            );
-            customerRating = String(
-              item.avgCustomerRating ?? item.AvgCustomerRating ?? customerRating,
-            );
+            resolutionTime = toText(item.avgResolutionTime ?? item.AvgResolutionTime ?? resolutionTime);
+            customerRating = toText(item.avgCustomerRating ?? item.AvgCustomerRating ?? customerRating);
             matchedCompleted = true;
           }
         });
@@ -311,7 +308,7 @@ const OwnerDashboardScreen = ({
     return Array.from({length: RING_SEGMENTS}, (_, index) => {
       const mid = index + 0.5;
       const match = boundaries.find(boundary => mid <= boundary.upTo);
-      return match ? match.color : boundaries[boundaries.length - 1]?.color ?? '#E5E7EB';
+      return match ? match.color : boundaries.at(-1)?.color ?? '#E5E7EB';
     });
   }, [taskChartItems, totalTasks]);
 

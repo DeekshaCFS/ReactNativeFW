@@ -11,33 +11,16 @@ import {OutlinedInput, OutlinedSelect} from '../../components/OutlinedInput';
 import {getCurrentCountryCode, getCurrentUserId, getCurrentUserProfile} from '../../state/session';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import AddTaskModal, {type AddTaskInitialValues} from './AddTaskModal';
-import {
-  ActivityIndicator,
-  BackHandler,
-  Image,
-  Linking,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ActivityIndicator, BackHandler, Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Modal from '../../components/AppModal';
-import {
-  type LeadListItem,
-  type LeadDetailsResponse,
-  type LeadStatusItem,
-  type LeadStatusResponse,
-} from './adminLegacyApiTypes';
+import { type LeadListItem, type LeadStatusItem, type LeadStatusResponse } from './adminLegacyApiTypes';
 import { getLeadstatusList, getLeadetailsByLeadId, updateLeadStatus as updateLeadStatusApi } from '../../api/lead/leadService';
 import { showFailureMsg, showSuccessMsg, showToast } from '../../utils/toast';
 import {BASE_URL} from '../../api/apiClient';
 import {useTranslation} from 'react-i18next';
 import MapView, {Marker, PROVIDER_GOOGLE} from 'react-native-maps';
 import { withKeys } from '../../utils/listKeys';
+import { toText } from '../../utils/toText';
 type LeadDetailsScreenProps = {
   /** Technician view: no Update Status / delete (Java LeadDetailsFragment). */
   technician?: boolean;
@@ -235,13 +218,13 @@ const LeadDetailsScreen = ({
         IsActive: true,
         // The lead's own Description stays as is; the note is FollowUpNotes.
         FollowUpNotes: updateNotes || 'Updated from app',
-        Description: String(pick('Description', 'description') ?? ''),
-        CustomerName: String(pick('CustomerName', 'customerName') ?? ''),
-        MobileNumber: String(pick('MobileNumber', 'mobileNumber') ?? ''),
-        Address: String(pick('Address', 'address') ?? ''),
-        LocName: String(pick('LocName', 'locName') ?? ''),
+        Description: toText(pick('Description', 'description')),
+        CustomerName: toText(pick('CustomerName', 'customerName')),
+        MobileNumber: toText(pick('MobileNumber', 'mobileNumber')),
+        Address: toText(pick('Address', 'address')),
+        LocName: toText(pick('LocName', 'locName')),
         LocationId: Number(pick('LocationId', 'locationId') ?? 0),
-        ServiceName: String(pick('ServiceName', 'serviceName') ?? ''),
+        ServiceName: toText(pick('ServiceName', 'serviceName')),
         ServicesId: Number(pick('ServicesId', 'servicesId') ?? 0),
       }));
 
@@ -324,7 +307,7 @@ const LeadDetailsScreen = ({
       });
 
       const list = getLookupResultData<LeadListItem>(response);
-      if (list && list.length > 0) {
+      if (list?.length > 0) {
         setLead(list[0]);
         // Prioritize non-empty history from either root or the lead item
         const h1 = getHistoryData(response);
@@ -430,7 +413,7 @@ const LeadDetailsScreen = ({
     // Try common ISO-like patterns first and preserve the date portion.
     // Drop an optional fraction / timezone suffix first; only the date and time parts are used.
     const isoRegex = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/;
-    const isoMatch = trimmed.replace(/(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?$/, '').match(isoRegex);
+    const isoMatch = isoRegex.exec(trimmed.replace(/(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?$/, ''));
     if (isoMatch) {
       const [, year, month, day, hour = '0', minute = '0', second = '0'] = isoMatch;
       const y = Number(year);
@@ -449,7 +432,7 @@ const LeadDetailsScreen = ({
     }
 
     // Try YYYY/MM/DD formats.
-    const ymdSlashMatch = trimmed.match(/^(\d{4})\/(\d{2})\/(\d{2})/);
+    const ymdSlashMatch = /^(\d{4})\/(\d{2})\/(\d{2})/.exec(trimmed);
     if (ymdSlashMatch) {
       const [, year, month, day] = ymdSlashMatch;
       const y = Number(year);
@@ -460,7 +443,7 @@ const LeadDetailsScreen = ({
     }
 
     // Try DD-MM-YYYY or DD/MM/YYYY.
-    const dmyMatch = trimmed.match(/^(\d{2})[-/](\d{2})[-/](\d{4})/);
+    const dmyMatch = /^(\d{2})[-/](\d{2})[-/](\d{4})/.exec(trimmed);
     if (dmyMatch) {
       const [, day, month, year] = dmyMatch;
       const y = Number(year);
@@ -502,7 +485,7 @@ const LeadDetailsScreen = ({
 
   const getLeadDateLabel = (item: LeadListItem, rawDate: string): string => {
     const trimmedDate = rawDate.trim();
-    const dMatch = trimmedDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const dMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmedDate);
     if (dMatch && dMatch[1] !== '0001') return `${dMatch[3]}-${dMatch[2]}-${dMatch[1]}`;
 
     const d = parseDateRobust(trimmedDate);
@@ -517,7 +500,7 @@ const LeadDetailsScreen = ({
   };
 
   const getLeadTimeLabel = (rawDate: string, rawTime: string): string => {
-    const tMatch = pickTimeText(rawDate, rawTime).match(/^(\d{1,2}):(\d{2})/);
+    const tMatch = /^(\d{1,2}):(\d{2})/.exec(pickTimeText(rawDate, rawTime));
     if (!tMatch) return '';
     const h = Number(tMatch[1]);
     const m = Number(tMatch[2]);
@@ -629,7 +612,7 @@ const LeadDetailsScreen = ({
     getStringValue(lead, ['PhotoPath1', 'photopath1', 'photoPath1']),
     getStringValue(lead, ['PhotoPath2', 'photopath2', 'photoPath2']),
   ];
-  const hasPhotos = photoPaths.some(path => Boolean(path && path.trim() && path.trim().toUpperCase() !== 'NA'));
+  const hasPhotos = photoPaths.some(path => Boolean(path?.trim() && path.trim().toUpperCase() !== 'NA'));
   const photoUrl = (path: string) =>
     path.startsWith('http')
       ? path
@@ -729,7 +712,7 @@ const LeadDetailsScreen = ({
               <View style={styles.photoRow}>
                 {withKeys(photoPaths).map(({ item: path, key: indexKey }) => (
                   <View key={indexKey} style={{flex: 1}}>
-                    <PhotoSlot url={path && path.trim() && path.trim().toUpperCase() !== 'NA' ? photoUrl(path) : null} />
+                    <PhotoSlot url={path?.trim() && path.trim().toUpperCase() !== 'NA' ? photoUrl(path) : null} />
                   </View>
                 ))}
               </View>

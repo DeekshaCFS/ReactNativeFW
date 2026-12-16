@@ -15,7 +15,7 @@ export type LatLng = { latitude: number; longitude: number };
 const GEOCODE = 'https://maps.googleapis.com/maps/api/geocode/json';
 const DIRECTIONS = 'https://maps.googleapis.com/maps/api/directions/json';
 
-async function getJson(url: string, timeoutMs = 8000): Promise<any | null> {
+async function getJson(url: string, timeoutMs = 8000): Promise<any> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -66,7 +66,7 @@ export function decodePolyline(encoded: string): LatLng[] {
     let result = 0;
     let byte: number;
     do {
-      byte = encoded.charCodeAt(index++) - 63;
+      byte = (encoded.codePointAt(index++) ?? 0) - 63;
       result |= (byte & 0x1f) << shift;
       shift += 5;
     } while (byte >= 0x20);
@@ -74,7 +74,7 @@ export function decodePolyline(encoded: string): LatLng[] {
     shift = 0;
     result = 0;
     do {
-      byte = encoded.charCodeAt(index++) - 63;
+      byte = (encoded.codePointAt(index++) ?? 0) - 63;
       result |= (byte & 0x1f) << shift;
       shift += 5;
     } while (byte >= 0x20);

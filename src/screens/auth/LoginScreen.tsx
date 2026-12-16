@@ -1,14 +1,9 @@
 // src/screens/auth/LoginScreen.tsx
 // Java: LoginTouchlessActivity / activity_login_touchless.xml
-import {
-  View, TextInput, Text, Image, ImageBackground,
-  Pressable, Platform, KeyboardAvoidingView,
-  ScrollView, StatusBar,
-} from 'react-native';
+import { View, TextInput, Text, Image, ImageBackground, Pressable, Platform, KeyboardAvoidingView, ScrollView, StatusBar, StyleSheet } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useState, useEffect } from 'react';
-import { StyleSheet } from 'react-native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { isBiometricAvailable, isAccountEnabled, promptBiometric, addBiometricAccount } from '../../utils/biometricAuth';
 import { completeLogin, fetchBiometricSession } from '../../utils/completeLogin';

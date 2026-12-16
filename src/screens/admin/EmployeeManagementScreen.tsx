@@ -44,7 +44,8 @@ import SearchPickerModal from '../../components/SearchPickerModal';
 import {showFailureMsg, showToast} from '../../utils/toast';
 import {usePdfDownload} from '../../hooks/usePdfDownload';
 import {useTranslation} from 'react-i18next';
-import {tr, trf} from '../../i18n/tr';
+import { tr } from '../../i18n/tr';
+import { toText } from '../../utils/toText';
 
 type EmployeeManagementScreenProps = {
   ownerId: number;
@@ -179,7 +180,7 @@ const formatDate = (value: string | null | undefined) => {
     return value;
   }
 
-  return date.toLocaleDateString('en-GB').replace(/\//g, '-');
+  return date.toLocaleDateString('en-GB').replaceAll(/\//g, '-');
 };
 
 const formatDateTime = (value: string | null | undefined) => {
@@ -192,7 +193,7 @@ const formatDateTime = (value: string | null | undefined) => {
     return value;
   }
 
-  const dateLabel = date.toLocaleDateString('en-GB').replace(/\//g, '-');
+  const dateLabel = date.toLocaleDateString('en-GB').replaceAll(/\//g, '-');
   let hours = date.getHours();
   const minutes = date.getMinutes();
   const suffix = hours >= 12 ? 'PM' : 'AM';
@@ -205,14 +206,14 @@ const formatDateTime = (value: string | null | undefined) => {
 const getLeaveEmployeeName = (item: LeaveListItem) =>
   `${String(item.FirstName ?? '').trim()} ${String(item.LastName ?? '').trim()}`
     .trim()
-    .replace(/\s+/g, ' ') || `Employee ${item.UserID ?? '-'}`;
+    .replaceAll(/\s+/g, ' ') || `Employee ${item.UserID ?? '-'}`;
 
 const errorMessageOr = (error: unknown, fallback: string): string =>
   error instanceof Error ? error.message : fallback;
 
 // Empty string for missing / "NA" values so the card can hide them.
 const cleanDisplayValue = (v: unknown): string => {
-  const text = String(v ?? '').trim();
+  const text = toText(v).trim();
   return text && text !== 'NA' ? text : '';
 };
 
@@ -671,8 +672,8 @@ const EmployeeManagementScreen = ({
           | Record<string, unknown>
           | undefined;
         setSelectedEmployeeExtra({
-          contact: String(data?.ContactNo ?? ''),
-          address: String(data?.EmpAddress ?? ''),
+          contact: toText(data?.ContactNo),
+          address: toText(data?.EmpAddress),
         });
       })
       .catch(() => {});

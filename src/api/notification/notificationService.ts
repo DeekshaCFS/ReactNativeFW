@@ -2,7 +2,7 @@
 // Auto-generated from URLConstant.java (Notification endpoints actually used by the Android app)
 // Request/response types sourced from the shared DTO.zip — see notification.types.ts
 import apiClient from '../apiClient';
-import type { Notification, NotificationResultData, RegisterDeviceId, RegisterDeviceIdResultData, UpdateNotificationIsRead } from './notification.types';
+import type { Notification, RegisterDeviceId, RegisterDeviceIdResultData, UpdateNotificationIsRead } from './notification.types';
 
 /**
  * Source: URLConstant.Notification.REGISTER_DEVICE_ID

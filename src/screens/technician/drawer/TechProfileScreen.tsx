@@ -5,11 +5,8 @@ import { numpadAccessoryId } from '../../../components/NumpadDoneBar';
 // toolbar retitled "Profile" (hamburger + location/headset/bell, no back arrow) -- handled by
 // TechnicianTabs, not this screen -- then a single white rounded card with no gap below it.
 import { launchCameraWithPermission } from '../../../utils/cameraPermission';
-import React, { useEffect, useState, useRef } from 'react';
-import {
-  View, Text, TextInput, StyleSheet, Image, ScrollView,
-  Pressable, ActivityIndicator, TouchableOpacity,
-} from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, TextInput, StyleSheet, Image, ScrollView, Pressable, ActivityIndicator } from 'react-native';
 import Modal from '../../../components/AppModal';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useNavigation } from '@react-navigation/native';
@@ -29,7 +26,7 @@ import {
 } from '../../../api/users/usersService';
 import type { UserDetailsResultData, UpdateUserResultData } from '../../../api/users/users.types';
 import { getKycList } from '../../../api/umEmployeeList/umEmployeeListService';
-import type { KYC_List_DTOResultData } from '../../../api/umEmployeeList/umEmployeeList.types';
+import type { KYCListDTOResultData } from '../../../api/umEmployeeList/umEmployeeList.types';
 import { ms, sp, scale, vs, useAppHeaderHeight } from '../../../utils/responsive';
 import { PencilEditIcon, EditFieldIcon } from '../../../components/DialogIcons';
 import PlaceSearchModal from '../../../components/PlaceSearchModal';
@@ -44,8 +41,8 @@ import { tr } from '../../../i18n/tr';
 // DocTypeId/DocTypeName are narrowed back to required — every entry the KYC
 // list API actually returns (and the static fallback list below) has both.
 type UserResultData = UserDetailsResultData;
-type KycDocType = Required<Pick<KYC_List_DTOResultData, 'DocTypeId' | 'DocTypeName'>> &
-  Omit<KYC_List_DTOResultData, 'DocTypeId' | 'DocTypeName'>;
+type KycDocType = Required<Pick<KYCListDTOResultData, 'DocTypeId' | 'DocTypeName'>> &
+  Omit<KYCListDTOResultData, 'DocTypeId' | 'DocTypeName'>;
 
 // ─── Field Component ────────────────────────────────────────────────────────
 // Java's TextInputLayoutStyle: 1dp light_gray outlined pill with a floating hint.
@@ -135,12 +132,12 @@ const isValidEmailFormat = (value: string) =>
 
 // Java's editText_firstname/lastname `digits` attribute only allows A-Z/a-z — no digits,
 // symbols or even spaces — so names can never contain a space through typing.
-const stripToLetters = (raw: string) => raw.replace(/[^A-Za-z]/g, '');
+const stripToLetters = (raw: string) => raw.replaceAll(/[^A-Za-z]/g, '');
 
 // Ported from medtAadharCard's TextWatcher: insert a space after every 4 digits,
 // capped at the 14-char "9999 9999 9999" format.
 const formatAadhar = (raw: string) => {
-  const digits = raw.replace(/\D/g, '').slice(0, 12);
+  const digits = raw.replaceAll(/\D/g, '').slice(0, 12);
   const groups = digits.match(/.{1,4}/g) ?? [];
   return groups.join(' ');
 };
@@ -185,7 +182,7 @@ const fieldStyles = StyleSheet.create({
 // ─── Screen ─────────────────────────────────────────────────────────────────
 
 const formatDob = (dob?: string | null) =>
-  dob ? new Date(dob).toLocaleDateString('en-GB').replace(/\//g, '-') : null;
+  dob ? new Date(dob).toLocaleDateString('en-GB').replaceAll(/\//g, '-') : null;
 
 const DEFAULT_AVATAR = require('../../../../assets/images/image.png');
 
@@ -810,7 +807,7 @@ export default function TechProfileScreen() {
                       inputAccessoryViewID={numpadAccessoryId("number-pad")}
                       maxLength={4}
                       value={otpModal.otpValue}
-                      onChangeText={(v) => setOtpModal(prev => ({ ...prev, otpValue: v.replace(/[^0-9]/g, '') }))}
+                      onChangeText={(v) => setOtpModal(prev => ({ ...prev, otpValue: v.replaceAll(/\D/g, '') }))}
                     />
                   </View>
                 </View>

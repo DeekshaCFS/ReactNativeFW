@@ -1,3 +1,5 @@
+import { toText } from './toText';
+
 // src/utils/safeMessage.ts
 // Makes any message safe to show users: no server addresses, paths or raw network text.
 
@@ -18,7 +20,7 @@ const ADDRESS_PATTERNS: RegExp[] = [
 ];
 
 export const sanitizeForUser = (input: unknown, fallback = GENERIC_ERROR): string => {
-  const raw = String(input ?? '').trim();
+  const raw = toText(input).trim();
   if (!raw) {
     return fallback;
   }

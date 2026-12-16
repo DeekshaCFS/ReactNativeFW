@@ -1,22 +1,10 @@
 // src/screens/admin/AccountsScreen.tsx
 
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import TabStrip from '../../components/TabStrip';
 import UnderlineSearch from '../../components/UnderlineSearch';
-import {
-  ActivityIndicator,
-  FlatList,
-  Image,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ActivityIndicator, FlatList, Image, Pressable, RefreshControl, StyleSheet, Text, TouchableOpacity, View, BackHandler } from 'react-native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
-import {BackHandler} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import {getQuotationList} from '../../api/quotation/quotationService';
 import type {QuotationListDTOResultData} from '../../api/quotation/quotation.types';
@@ -272,6 +260,7 @@ const AccountsScreen = ({ownerId}: AccountsScreenProps) => {
         }
         setPageIndex(nextPage);
       } catch (error) {
+        // Non-fatal: the fallback below is used instead.
         if (replace) {
           if (activeTab === 'quotation') {
             setQuotations([]);

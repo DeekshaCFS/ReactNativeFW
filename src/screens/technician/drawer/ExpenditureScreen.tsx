@@ -6,9 +6,7 @@
 // TechnicianExpenseDetailsModal) and lets the technician add a new expense
 // with a photo via Expenditure/AddExpense.
 import { launchCameraWithPermission } from '../../../utils/cameraPermission';
-import {
-  View, Text, StyleSheet, ScrollView, Pressable, TextInput, Image, ActivityIndicator, Alert,
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Image, ActivityIndicator } from 'react-native';
 import Modal from '../../../components/AppModal';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import AppDateTimePicker from '../../../components/AppDateTimePicker';
@@ -25,8 +23,7 @@ import {
   getExpenditureDetails,
   updateAddExpense,
 } from '../../../api/expenditure/expenditureService';
-import type { ExpenseDetailsExpenseList, ExpenseDetailsResultData } from '../../../api/expenditure/expenditure.types';
-import { formatAmount } from '../../../utils/decimal';
+import type { ExpenseDetailsResultData } from '../../../api/expenditure/expenditure.types';
 import { getCurrentUserId, getCurrentUserProfile } from '../../../state/session';
 import { usePassbookTabOrder } from '../../../state/passbookTabOrder';
 import ExpenseDetailsBody, {

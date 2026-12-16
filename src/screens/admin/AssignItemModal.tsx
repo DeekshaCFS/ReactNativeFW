@@ -1,18 +1,10 @@
 // src/screens/admin/AssignItemModal.tsx
 
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import {ms, sp} from '../../utils/responsive';
 import {ensureSuccess} from '../../utils/apiResponse';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ActivityIndicator, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import Modal from '../../components/AppModal';
 import {getAllItemAssignedUnassigned, issueItem} from '../../api/item/itemService';
 import type {IssueItemResultData, ItemsListResultData} from '../../api/item/item.types';
@@ -21,13 +13,7 @@ import type {UsersListResultData} from '../../api/users/users.types';
 
 type AssignItemRequest = IssueItemResultData;
 type ItemInventoryListItem = ItemsListResultData;
-import {
-  THEME_PRIMARY,
-  extractArray,
-  getNumberField,
-  getStringField,
-  styles as sharedStyles,
-} from './crmShared';
+import { extractArray, getNumberField, getStringField, styles as sharedStyles } from './crmShared';
 import {isFieldworkerRecord, taskStyles} from './AddTaskModal';
 import {AssignItemIcon} from '../../components/FabIcons';
 import SearchPickerModal from '../../components/SearchPickerModal';

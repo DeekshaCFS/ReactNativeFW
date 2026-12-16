@@ -34,7 +34,7 @@ export default function SpotlightOverlay() {
 
   if (!activeStep || !activeMeasurement) return null;
 
-  const measuredTextH = textLayout && textLayout.key === activeStep.key ? textLayout.h : null;
+  const measuredTextH = textLayout?.key === activeStep.key ? textLayout.h : null;
 
   const ox = origin?.x ?? 0;
   const oy = origin?.y ?? 0;
@@ -74,7 +74,7 @@ export default function SpotlightOverlay() {
       pointerEvents="auto"
       onLayout={() => {
         rootRef.current?.measureInWindow((x, y) => {
-          setOrigin(prev => (prev && prev.x === x && prev.y === y ? prev : {x, y}));
+          setOrigin(prev => (prev?.x === x && prev.y === y ? prev : {x, y}));
         });
       }}
     >

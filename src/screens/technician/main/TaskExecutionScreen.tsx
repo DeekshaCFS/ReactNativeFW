@@ -1,21 +1,6 @@
 //src/screens/technician/main/TaskExecutionScreen.tsx
 import React, { useState, useEffect, useRef } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  TextInput,
-  Image,
-  ActivityIndicator,
-  TouchableOpacity,
-  ScrollView,
-  KeyboardAvoidingView,
-  Platform,
-
-  Linking,
-  } from 'react-native';
-import Modal from '../../../components/AppModal';
+import { View, Text, StyleSheet, Pressable, TextInput, Image, ActivityIndicator, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { COLORS } from '../../../theme/theme';
 import { scale, vs, sp, wps, ms } from '../../../utils/responsive';

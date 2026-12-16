@@ -679,7 +679,7 @@ const formatTimeLabel = (rawTime: string) => {
 
   // ActivationTime comes back as a bare "HH:mm:ss" (no date part), which
   // `new Date(rawTime)` can't parse -- handle it directly first.
-  const bareTimeMatch = rawTime.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  const bareTimeMatch = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(rawTime);
   if (bareTimeMatch) {
     const hours = Number(bareTimeMatch[1]);
     const minutes = bareTimeMatch[2];

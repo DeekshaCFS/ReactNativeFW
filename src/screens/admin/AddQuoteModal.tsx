@@ -291,6 +291,7 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
       const response = await getEnquiryServiceTypeList({OwnerId: technician ? getCurrentUserId() : ownerId});
       setServiceTypes(response.ResultData ?? []);
     } catch (error) {
+      // Non-fatal: the fallback below is used instead.
       setServiceTypes([]);
     } finally {
       setIsLoadingServiceTypes(false);
@@ -303,6 +304,7 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
       const response = await getCustomerList({UserId: ownerId, CustomerTagId: 0});
       setCustomers(response?.ResultData ?? []);
     } catch (error) {
+      // Non-fatal: the fallback below is used instead.
       setCustomers([]);
     }
   }, [ownerId]);
@@ -314,6 +316,7 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
       const response = await getCustomerList({UserId: ownerId, CustomerTagId: 0});
       setCustomers(response?.ResultData ?? []);
     } catch (error) {
+      // Non-fatal: the fallback below is used instead.
       setCustomers([]);
     }
     try {
@@ -332,6 +335,7 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
         }),
       );
     } catch (error) {
+      // Non-fatal: the fallback below is used instead.
       showFailureMsg(t('rn_unable_to_load_tax_details_please_try_agai'));
       onClose();
     }
@@ -345,6 +349,7 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
       const resultData = response.ResultData ?? [];
       setItems(Array.isArray(resultData) ? resultData : [resultData]);
     } catch (error) {
+      // Non-fatal: the fallback below is used instead.
       setItems([]);
     } finally {
       setIsLoadingItems(false);
@@ -424,7 +429,7 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
   // Java AddQuoteServiceAdapter: qty is a whole number (max 3 digits); typing it sets the row price to
   // qty x the service's master price; the price box is a free decimal (max 3 places, 9 chars).
   const onServiceQtyChange = (rowId: string, text: string) => {
-    const qty = text.replace(/[^0-9]/g, '').slice(0, 3);
+    const qty = text.replace(/\D/g, '').slice(0, 3);
     if (qty && /^0+$/.test(qty)) {
       showToast(t('rn_qty_should_not_be_zero'));
     }
@@ -464,7 +469,7 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
 
   // Java admin item row: qty (max 3 digits) x the item's sales price fills the disabled price box.
   const onItemQtyChange = (rowId: string, text: string) => {
-    const qty = text.replace(/[^0-9]/g, '').slice(0, 3);
+    const qty = text.replace(/\D/g, '').slice(0, 3);
     setItemRows(prev =>
       prev.map(r => {
         if (r.id !== rowId) {
@@ -600,7 +605,7 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
   const openDatePicker = (field: 'quote' | 'validity') => {
     const current = field === 'quote' ? quoteDate : validityDate;
     const parsed = DATE_RE.test(current.trim()) ? new Date(current.trim()) : new Date();
-    setDatePickerValue(isNaN(parsed.getTime()) ? new Date() : parsed);
+    setDatePickerValue(Number.isNaN(parsed.getTime()) ? new Date() : parsed);
     setDatePickerField(field);
   };
 
@@ -1153,7 +1158,7 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
           return r;
         }
         if (technician) {
-          return {...r, itemId: id, itemName: name, unitPrice: price, price: r.price ? r.price : String(price || '')};
+          return {...r, itemId: id, itemName: name, unitPrice: price, price: r.price || String(price || '')};
         }
         return {
           ...r,
@@ -1344,7 +1349,7 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
                     maxLength={12}
                     value={phoneNumber}
                     onChangeText={text => {
-                      setPhoneNumber(technician ? text.replace(/[^0-9]/g, '') : text);
+                      setPhoneNumber(technician ? text.replace(/\D/g, '') : text);
                       setSuggestFor('phone');
                       clearError('phone');
                       setCustomerId(0);
@@ -1496,7 +1501,7 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
                     inputAccessoryViewID={numpadAccessoryId("number-pad")}
                     maxLength={2}
                     value={discountPercent}
-                    onChangeText={v => setDiscountPercent(v.replace(/[^0-9]/g, ''))}
+                    onChangeText={v => setDiscountPercent(v.replace(/\D/g, ''))}
                   />
                   <View style={[styles.fieldRow, styles.taxRow]}>
                     {/* Java spin_tax + spin_percent: two 50/50 spinners; the second is invisible unless "With Tax". */}

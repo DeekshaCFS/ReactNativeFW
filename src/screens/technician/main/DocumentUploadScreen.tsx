@@ -12,17 +12,7 @@
 //   Capture - up to 5 photos (camera or gallery), each with its own document type.
 
 import React, { useEffect, useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  ScrollView,
-  Alert,
-  FlatList,
-  Image,
-  ActivityIndicator,
-} from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView, FlatList, Image, ActivityIndicator } from 'react-native';
 import Modal from '../../../components/AppModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from 'react-native-vector-icons/Ionicons';

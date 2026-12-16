@@ -10,19 +10,7 @@ import { numpadAccessoryId } from '../../components/NumpadDoneBar';
 
 import { launchCameraWithPermission } from '../../utils/cameraPermission';
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  StyleSheet,
-  ScrollView,
-  Pressable,
-  Alert,
-  ActivityIndicator,
-  Image,
-  KeyboardAvoidingView,
-  Platform,
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, Image, KeyboardAvoidingView, Platform } from 'react-native';
 import Modal from '../../components/AppModal';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -356,7 +344,7 @@ export default function AddLeadModal({ visible, onClose, onSuccess, technician =
           style={styles.input}
           value={mobile}
           onChangeText={t => {
-            setMobile(t.replace(/[^0-9]/g, ''));
+            setMobile(t.replace(/\D/g, ''));
             setShowNumberSuggestions(true);
             setShowSuggestions(false);
             // typing a different number detaches it from a previously picked customer
@@ -419,7 +407,7 @@ export default function AddLeadModal({ visible, onClose, onSuccess, technician =
           <OutlinedInput
             style={[styles.input, styles.half]}
             value={pincode}
-            onChangeText={t => setPincode(t.replace(/[^0-9]/g, ''))}
+            onChangeText={t => setPincode(t.replace(/\D/g, ''))}
             keyboardType="number-pad"
             inputAccessoryViewID={numpadAccessoryId("number-pad")}
             maxLength={10}

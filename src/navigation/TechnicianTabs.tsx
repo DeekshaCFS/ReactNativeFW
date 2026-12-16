@@ -1,8 +1,7 @@
 // src/navigation/TechnicianTabs.tsx
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, StyleSheet } from 'react-native';
-import { useEffect, useRef, useState } from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Geolocation from 'react-native-geolocation-service';
@@ -112,7 +111,7 @@ const PUSHED_SCREENS: {
 ];
 
 // Java shows these sheets under the plain "FieldWeb" header with no bottom navigation.
-const SHEET_SCREENS = ['TaskRouteMap', 'ItemRequest', 'TaskInput'];
+const SHEET_SCREENS = new Set<string>(['TaskRouteMap', 'ItemRequest', 'TaskInput']);
 const PUSHED_BACK_TARGET: Record<string, string | undefined> = { TaskClosure: 'Task', FOCDetails: 'Requested Items' };
 
 // Tab.Screen's typed name only accepts the four tab names; these are dynamic.
@@ -217,7 +216,7 @@ export default function TechnicianTabs() {
             headerTitle = passbookTabOrder === 'passbookFirst' ? 'Passbook' : 'FieldWeb';
           } else if (currentRoute === 'FieldWeb AI') {
             headerTitle = 'FieldWeb AI';
-          } else if (currentRoute === 'Leads' || SHEET_SCREENS.includes(currentRoute)) {
+          } else if (currentRoute === 'Leads' || SHEET_SCREENS.has(currentRoute)) {
             headerTitle = 'FieldWeb';
           }
 
@@ -227,7 +226,7 @@ export default function TechnicianTabs() {
               {/* Leave is the Leaves sub-tab of Attendance in Java: same header + tab. */}
               {/* Profile reuses HomeActivityNew's own toolbar in Java (hamburger + "Profile"
                   title + location/headset/bell icons), not a back-arrow push header. */}
-              {(MAIN_TABS.includes(currentRoute) || currentRoute === 'Leave' || currentRoute === 'Expenditure' || currentRoute === 'Leads' || currentRoute === 'Profile' || currentRoute === 'FieldWeb AI' || SHEET_SCREENS.includes(currentRoute)) && (
+              {(MAIN_TABS.includes(currentRoute) || currentRoute === 'Leave' || currentRoute === 'Expenditure' || currentRoute === 'Leads' || currentRoute === 'Profile' || currentRoute === 'FieldWeb AI' || SHEET_SCREENS.has(currentRoute)) && (
                 <AppHeader
                   title={headerTitle}
                   navigation={props.navigation as any}
@@ -235,7 +234,7 @@ export default function TechnicianTabs() {
               )}
 
               {/* Java hides the bottom navigation on the route map. */}
-              {!SHEET_SCREENS.includes(currentRoute) && currentRoute !== 'FieldWeb AI' && (
+              {!SHEET_SCREENS.has(currentRoute) && currentRoute !== 'FieldWeb AI' && (
               <BottomTabBar
                 {...props}
                 visibleTabs={MAIN_TABS}
@@ -264,7 +263,7 @@ export default function TechnicianTabs() {
             component={component}
             initialParams={initialParams}
             options={({ navigation, route }: any) =>
-              name === 'Leave' || name === 'Expenditure' || name === 'Leads' || name === 'Profile' || name === 'FieldWeb AI' || SHEET_SCREENS.includes(name)
+              name === 'Leave' || name === 'Expenditure' || name === 'Leads' || name === 'Profile' || name === 'FieldWeb AI' || SHEET_SCREENS.has(name)
                 ? { headerShown: false }
                 // Task Details: the header arrow goes back to the task list, not Home.
                 : pushedScreenOptions(

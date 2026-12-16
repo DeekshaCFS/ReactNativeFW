@@ -33,6 +33,7 @@ import {usePdfDownload} from '../../hooks/usePdfDownload';
 import {useTranslation} from 'react-i18next';
 
 import { withKeys } from '../../utils/listKeys';
+import { toText } from '../../utils/toText';
 type AnyRecord = Record<string, unknown>;
 
 export type TaskClosureSectionHandle = {
@@ -64,11 +65,11 @@ type Props = {
 const NA = 'NA';
 // Java prints a double reading as "2.0" (Double.toString), never "2".
 const javaDouble = (v: unknown) => {
-  const text = (v === null || v === undefined ? '' : String(v)).trim();
+  const text = (v === null || v === undefined ? '' : toText(v)).trim();
   const n = Number(text);
   return text !== '' && Number.isFinite(n) && Number.isInteger(n) ? `${n}.0` : text;
 };
-const str = (v: unknown) => (v === null || v === undefined ? '' : String(v)).trim();
+const str = (v: unknown) => (v === null || v === undefined ? '' : toText(v)).trim();
 const arr = (v: unknown) => (Array.isArray(v) ? (v as AnyRecord[]) : []);
 const rec = (v: unknown) => (v && typeof v === 'object' ? (v as AnyRecord) : {});
 
@@ -110,7 +111,7 @@ const groupQrScans = (response: any): QrScan[] => {
 
 // The closure record of a successful response (a rejected task nests it inside a list), else null.
 const parseClosureResponse = (response: any, isRejected: boolean): AnyRecord | null => {
-  const ok = response?.Code === '200' && String(response?.Message ?? '').toLowerCase() === 'success';
+  const ok = response?.Code === '200' && toText(response?.Message).toLowerCase() === 'success';
   if (!ok) return null;
   return isRejected
     ? arr((response as AnyRecord)?.ResultData)[0] ?? null

@@ -1,17 +1,13 @@
 // src/screens/technician/main/AttendanceScreen.tsx
-import {
-  View, Text, StyleSheet, ScrollView, Pressable,
-  Platform, StatusBar,
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { useState, useCallback, useEffect } from 'react';
 import { COLORS } from '../../../theme/theme';
 import { scale, vs, sp, ms, useAppHeaderHeight } from '../../../utils/responsive';
-import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import { useNavigation, useFocusEffect, CompositeNavigationProp } from '@react-navigation/native';
 import { TechnicianTabParamList } from '../../../navigation/TechnicianTabs';
 import { TechnicianStackParamList } from '../../../navigation/TechStack';
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { CompositeNavigationProp } from '@react-navigation/native';
 import { getAttendanceTechMonthly } from '../../../api/attendance/attendanceService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -222,7 +218,7 @@ export default function AttendanceScreen({ onSwitchTab }: { onSwitchTab?: () => 
             <Text style={styles.lineText} numberOfLines={1}>
               {selectedFullDate.toLocaleDateString('ja-JP', {
                 year: 'numeric', month: '2-digit', day: '2-digit',
-              }).replace(/\//g, '-')}
+              }).replaceAll(/\//g, '-')}
             </Text>
             <Text style={styles.lineLabel}>{t('title_check_out') + ' :'}</Text>
             <Text style={styles.lineTime}>{formatTime(selectedAttendance?.CheckOut)}</Text>

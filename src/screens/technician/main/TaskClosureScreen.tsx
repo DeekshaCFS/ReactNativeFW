@@ -627,7 +627,7 @@ export default function TaskClosure({ navigation, route }: any) {
   const [selectedWorkMode, setSelectedWorkMode] = useState<WorkModeOption | null>(null);
 
   // ── Field photos (3 slots) ──
-  const [fieldPhotos, setFieldPhotos] = useState<(PhotoAsset | null)[]>(Array(12).fill(null));
+  const [fieldPhotos, setFieldPhotos] = useState<(PhotoAsset | null)[]>(new Array(12).fill(null));
 
   // ── Technical notes ──
   const [technicalNotes, setTechnicalNotes] = useState<{ text: string }[]>([]);
@@ -790,6 +790,7 @@ export default function TaskClosure({ navigation, route }: any) {
         setFsrCompletedCount(Object.keys(preSelected).length);
       }
     } catch (err) {
+      // Non-fatal: the fallback below is used instead.
       showFailureMsg(t('rn_could_not_load_fsr_checkpoints_please_try_'));
     } finally {
       setFsrLoading(false);
@@ -862,6 +863,7 @@ export default function TaskClosure({ navigation, route }: any) {
       await postChkpointData(payload);
       setShowFSRSheet(false);
     } catch (err) {
+      // Non-fatal: the fallback below is used instead.
       showFailureMsg(t('rn_could_not_save_checkpoints_please_try_agai'));
     } finally {
       setFsrSubmitting(false);
@@ -892,6 +894,7 @@ export default function TaskClosure({ navigation, route }: any) {
           })),
       );
     } catch {
+      // Non-fatal: the fallback below is used instead.
       showFailureMsg(t('rn_unable_to_load_items_please_try_again'));
     } finally {
       setIssueListLoading(false);
@@ -1978,7 +1981,7 @@ export default function TaskClosure({ navigation, route }: any) {
                         value={slot.usedQty}
                         onChangeText={val => {
                           const num = Number(val);
-                          if (val !== '' && (isNaN(num) || num > slot.AssignedQty)) return;
+                          if (val !== '' && (Number.isNaN(num) || num > slot.AssignedQty)) return;
                           setAssignedSlots(prev =>
                             prev.map((s, i) => (i === idx ? { ...s, usedQty: val } : s))
                           );
@@ -2050,7 +2053,7 @@ export default function TaskClosure({ navigation, route }: any) {
                             value={slot?.usedQty ?? ''}
                             onChangeText={val => {
                               const num = Number(val);
-                              if (val !== '' && isNaN(num)) return;
+                              if (val !== '' && Number.isNaN(num)) return;
                               setAdHocSlots(prev => {
                                 const updated = [...prev];
                                 const existing = updated[idx];

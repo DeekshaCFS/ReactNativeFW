@@ -1,20 +1,7 @@
 // src/screens/admin/MainTaskFragmentNewScreen.tsx
 
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {
-  ActivityIndicator,
-  FlatList,
-  Image,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
-import Modal from '../../components/AppModal';
+import { ActivityIndicator, FlatList, Image, Pressable, RefreshControl, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import {getTaskListSearchNew} from '../../api/taskList/taskListService';
@@ -147,7 +134,7 @@ const getRecentTaskMonthOptions = (): MonthYearOption[] => {
 
 const getDefaultTaskMonthYear = () => {
   const options = getRecentTaskMonthOptions();
-  return options[options.length - 1];
+  return options.at(-1) as (typeof options)[number];
 };
 
 const formatMonthYearLabel = (month: number, year: number) => {

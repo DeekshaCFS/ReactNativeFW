@@ -5,18 +5,14 @@
 // task, pick AMC/Rate and (if Rate) a wage, optionally pick an FSR, then creates the
 // self-assigned task directly (no separate Add Task form).
 import React, { useEffect, useState } from 'react';
-import {
-  View, Text, StyleSheet, TextInput, Pressable,
-  ActivityIndicator, Linking, FlatList,
-} from 'react-native';
+import { View, Text, StyleSheet, TextInput, Pressable, ActivityIndicator, Linking } from 'react-native';
 import Modal from '../../../components/AppModal';
 import SearchPickerModal from '../../../components/SearchPickerModal';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { COLORS } from '../../../theme/theme';
 import { ms, sp, scale } from '../../../utils/responsive';
 import { getFsrBindList } from '../../../api/fsrManagement/fsrManagementService';
-import type { FSRBindListDTOResultData } from '../../../api/fsrManagement/fsrManagement.types';
-import type { RoutineServiceCustomerListDTOResultData } from '../../../api/fsrManagement/fsrManagement.types';
+import type { FSRBindListDTOResultData, RoutineServiceCustomerListDTOResultData } from '../../../api/fsrManagement/fsrManagement.types';
 import { addTaskRoutineService, updateTaskStatus } from '../../../api/task/taskService';
 import { getTaskListSearchNew } from '../../../api/taskList/taskListService';
 import type { TasksListResultData as Task } from '../../../api/task/task.types';

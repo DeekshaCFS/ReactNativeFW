@@ -2,7 +2,7 @@
 // Auto-generated from URLConstant.java (Item endpoints actually used by the Android app)
 // Request/response types sourced from the shared DTO.zip — see item.types.ts
 import apiClient from '../apiClient';
-import type { AddDeductUsedItem, AddItem, AllItemIssueList, AllItemIssueListResultData, DeleteItem, DeleteItemPortal, DeleteItemPortalResultData, EditItem, EditItemResultData, GetUsedItemList, GetUsedItemListResultData, IssueItem, IssueItemResultData, ItemIssueList, ItemIssueListResultData, ItemUnitType, ItemUnitTypeResultData, ItemsList, ItemsListResultData, ReturnItem, TechWiseItemList, TechWiseItemListResultData, UnAssignItem } from './item.types';
+import type { AddDeductUsedItem, AddItem, AllItemIssueList, DeleteItem, DeleteItemPortal, EditItem, EditItemResultData, GetUsedItemList, IssueItem, IssueItemResultData, ItemIssueList, ItemUnitType, ItemsList, ReturnItem, TechWiseItemList, UnAssignItem } from './item.types';
 
 /**
  * Source: URLConstant.Item.GET_ALL_ITEM_ISSUE_LIST

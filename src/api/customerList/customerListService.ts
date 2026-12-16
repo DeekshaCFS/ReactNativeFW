@@ -2,7 +2,7 @@
 // Auto-generated from URLConstant.java (CustomerList endpoints actually used by the Android app)
 // Request/response types sourced from the shared DTO.zip — see customerList.types.ts
 import apiClient from '../apiClient';
-import type { AddCustDTO, AddCustDTOResultData, CRMCustomerTagList, CRMCustomerTagListResultData, CityDTO, CityDTOResultData, CustomerList, CustomerListResultData, DeleteCustDTO, DeleteCustDTOResultData, StateDTO, StateDTOResultData, UpdateCustDTO, UpdateCustDTOResultData } from './customerList.types';
+import type { AddCustDTO, AddCustDTOResultData, CRMCustomerTagList, CityDTO, CustomerList, DeleteCustDTO, StateDTO, UpdateCustDTO, UpdateCustDTOResultData } from './customerList.types';
 
 /**
  * Source: URLConstant.Customer.GET_CUSTOMER_LIST

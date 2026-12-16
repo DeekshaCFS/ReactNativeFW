@@ -20,8 +20,8 @@ import {
 } from '../../../api/focItemRequest/focItemRequestService';
 import type {
   GetFOCListResultData,
-  GetFOCListFOC_ItemList,
-  FOC_UpdateItemRequestDTOFOC_Item_Request_Details,
+  GetFOCListFOCItemList,
+  FOCUpdateItemRequestDTOFOCItemRequestDetails,
 } from '../../../api/focItemRequest/focItemRequest.types';
 import { getCurrentUserId } from '../../../state/session';
 import DeleteFocDialog from '../../../components/DeleteFocDialog';
@@ -34,7 +34,7 @@ import { withKeys } from '../../../utils/listKeys';
 const formatDate = (iso?: string): string => {
   if (!iso) return 'NA';
   const d = new Date(iso);
-  if (isNaN(d.getTime())) return 'NA';
+  if (Number.isNaN(d.getTime())) return 'NA';
   const dd = String(d.getDate()).padStart(2, '0');
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   return `${dd}-${mm}-${d.getFullYear()}`;
@@ -123,7 +123,7 @@ export default function FOCDetailsScreen({ navigation, route, focRequest: focReq
   );
   const pdf = usePdfDownload();
 
-  const [items, setItems] = useState<GetFOCListFOC_ItemList[]>(focRequest?.FOC_ItemList ?? []);
+  const [items, setItems] = useState<GetFOCListFOCItemList[]>(focRequest?.FOC_ItemList ?? []);
   const [localState, setLocalState] = useState<Record<number, ItemLocalState>>(() => {
     const initial: Record<number, ItemLocalState> = {};
     (focRequest?.FOC_ItemList ?? []).forEach(it => {
@@ -185,10 +185,10 @@ export default function FOCDetailsScreen({ navigation, route, focRequest: focReq
   };
 
   // Java: "Update All" posts every locally-touched item in one
-  // POST FOC_Request_Details_Update_Status (FOC_UpdateItemRequestDTO.ResultData).
+  // POST FOC_Request_Details_Update_Status (FOCUpdateItemRequestDTO.ResultData).
   const handleUpdateAll = async () => {
     const userId = getCurrentUserId();
-    const touched: FOC_UpdateItemRequestDTOFOC_Item_Request_Details[] = items
+    const touched: FOCUpdateItemRequestDTOFOCItemRequestDetails[] = items
       .filter(it => it.ItemRequestId != null && localState[it.ItemRequestId]?.itemReceived != null)
       .map(it => {
         const st = localState[it.ItemRequestId!];

@@ -39,7 +39,7 @@ export const formatTaskDateTime = (item: Task) => {
 /** Java: "₹ 100.000" for Rs, otherwise "<symbol> 100.000"; blank when wages <= 0. */
 const formatWages = (wages?: number) => {
   const value = Number(wages ?? 0);
-  if (!(value > 0)) return '';
+  if (value <= 0 || Number.isNaN(value)) return '';
   const symbol = getCurrentCurrencySymbol();
   return `${!symbol || symbol === 'Rs' ? '₹' : symbol} ${value.toFixed(3)}`;
 };

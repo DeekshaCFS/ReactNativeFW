@@ -225,7 +225,7 @@ const parseDateRobust = (dateStr: string) => {
   // Try common ISO-like patterns first and preserve the date portion.
   // Drop an optional fraction / timezone suffix first; only the date and time parts are used.
   const isoRegex = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/;
-  const isoMatch = trimmed.replace(/(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?$/, '').match(isoRegex);
+  const isoMatch = isoRegex.exec(trimmed.replace(/(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?$/, ''));
   if (isoMatch) {
     const [, year, month, day, hour = '0', minute = '0', second = '0'] = isoMatch;
     const y = Number(year);
@@ -244,7 +244,7 @@ const parseDateRobust = (dateStr: string) => {
   }
 
   // Try YYYY/MM/DD formats.
-  const ymdSlashMatch = trimmed.match(/^(\d{4})\/(\d{2})\/(\d{2})/);
+  const ymdSlashMatch = /^(\d{4})\/(\d{2})\/(\d{2})/.exec(trimmed);
   if (ymdSlashMatch) {
     const [, year, month, day] = ymdSlashMatch;
     const y = Number(year);
@@ -255,7 +255,7 @@ const parseDateRobust = (dateStr: string) => {
   }
 
   // Try DD-MM-YYYY or DD/MM/YYYY.
-  const dmyMatch = trimmed.match(/^(\d{2})[-/](\d{2})[-/](\d{4})/);
+  const dmyMatch = /^(\d{2})[-/](\d{2})[-/](\d{4})/.exec(trimmed);
   if (dmyMatch) {
     const [, day, month, year] = dmyMatch;
     const y = Number(year);
@@ -292,7 +292,7 @@ const getFallbackDateLabel = (item: LeadListItem): string => {
 
 const getLeadDateLabel = (item: LeadListItem, rawDate: string): string => {
   const trimmedDate = rawDate.trim();
-  const dMatch = trimmedDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const dMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmedDate);
   if (dMatch && dMatch[1] !== '0001') return `${dMatch[3]}-${dMatch[2]}-${dMatch[1]}`;
 
   const d = parseDateRobust(trimmedDate);
@@ -307,7 +307,7 @@ const pickTimeText = (rawDate: string, rawTime: string): string => {
 };
 
 const getLeadTimeLabel = (rawDate: string, rawTime: string): string => {
-  const tMatch = pickTimeText(rawDate, rawTime).match(/^(\d{1,2}):(\d{2})/);
+  const tMatch = /^(\d{1,2}):(\d{2})/.exec(pickTimeText(rawDate, rawTime));
   if (!tMatch) return '';
   const h = Number(tMatch[1]);
   const m = Number(tMatch[2]);

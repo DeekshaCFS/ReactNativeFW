@@ -2,7 +2,7 @@
 // Auto-generated from URLConstant.java (UM_Designations endpoints actually used by the Android app)
 // Request/response types sourced from the shared DTO.zip — see umDesignations.types.ts
 import apiClient from '../apiClient';
-import type { DesignationDTO, DesignationDTOResultData, DesignationTypeDTO, DesignationTypeDTOResultData } from './umDesignations.types';
+import type { DesignationDTO, DesignationTypeDTO } from './umDesignations.types';
 
 /**
  * Source: URLConstant.UserManagement.GET_DESIGNATION_TYPE

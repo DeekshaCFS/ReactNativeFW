@@ -33,7 +33,6 @@ import { getCrmAmclist } from '../../api/amc/amcService';
 import { getCrmEnquiryList } from '../../api/customerInquiry/customerInquiryService';
 import { getCrmQuotationList } from '../../api/quotation/quotationService';
 import { getCrmInvoiceList } from '../../api/accountManagement/accountManagementService';
-import { formatAmount } from '../../utils/decimal';
 import QuotationDetailsScreen from './QuotationDetailsScreen';
 import InvoiceDetailsScreen from './InvoiceDetailsScreen';
 import {
@@ -210,7 +209,7 @@ const toRecord = (item: unknown) => item as Record<string, unknown>;
 // yyyy-MM-dd[THH:mm:ss] -> dd-MM-yyyy (DateUtils.convertDateFormat in the Java adapters).
 const toListDate = (raw: string) => {
   const day = raw.split('T')[0];
-  const match = day.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
   return match ? `${match[3]}-${match[2]}-${match[1]}` : raw;
 };
 

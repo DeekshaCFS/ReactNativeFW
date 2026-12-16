@@ -43,10 +43,10 @@ import {getTaskClosureDetails} from '../../api/taskList/taskListService';
 import {showFailureMsg} from '../../utils/toast';
 import {usePdfDownload} from '../../hooks/usePdfDownload';
 import {useTranslation} from 'react-i18next';
-import {tr} from '../../i18n/tr';
 import { toUserMessage } from '../../utils/userErrorMessage';
 
 import { withKeys } from '../../utils/listKeys';
+import { toText } from '../../utils/toText';
 type TaskDetailsTask = TasksListResultData | TaskListItem;
 
 type TaskDetailsScreenProps = {
@@ -136,7 +136,7 @@ const getFieldworkerAvailability = (status: string) => {
 
 const NA = 'NA';
 
-const valueOrNA = (value: string) => (value ? value : NA);
+const valueOrNA = (value: string) => (value || NA);
 
 // Java: DateUtils.getDate(epochMillis, "dd-MM-yyyy hh:mm aa") for start/end, and
 // convertDateFormat(iso, ..., "dd-MM-yyyy h:mm a") for the OnHold date.
@@ -144,7 +144,7 @@ const formatJavaDateTime = (raw: unknown, padHour: boolean) => {
   if (raw === null || raw === undefined || raw === '' || raw === 0) {
     return '';
   }
-  const date = typeof raw === 'number' ? new Date(raw) : new Date(String(raw));
+  const date = typeof raw === 'number' ? new Date(raw) : new Date(toText(raw));
   if (Number.isNaN(date.getTime())) {
     return '';
   }
@@ -610,7 +610,7 @@ const TaskDetailsScreen = ({
   const onHoldDateTime = formatJavaDateTime(firstDefined(onHold.CreatedDate, onHold.createdDate), false);
   const onHoldReason = getStringField(onHold, ['onHoldNotes', 'OnHoldNotes']);
   const onHoldPhotos = [onHold.Pick1, onHold.Pick2, onHold.Pick3]
-    .map(p => String(p ?? '').trim())
+    .map(p => toText(p).trim())
     .filter(Boolean);
 
   const renderOnHoldPhotos = () =>
@@ -1007,7 +1007,7 @@ const TaskDetailsScreen = ({
       <View style={styles.fieldRow}>
         <Text style={styles.fieldLabel}>{t('landmark')}</Text>
         <Text style={styles.fieldValue}>
-          {landmark ? landmark : 'na'}
+          {landmark || 'na'}
         </Text>
       </View>
 

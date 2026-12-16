@@ -2,16 +2,7 @@ import { numpadAccessoryId } from '../../components/NumpadDoneBar';
 // src/screens/admin/AddFieldworkerModal.tsx
 
 import React, {useMemo, useState} from 'react';
-import {
-  ActivityIndicator,
-  Platform,
-  ScrollView,
-  StatusBar,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Platform, ScrollView, StatusBar, Text, TouchableOpacity, View } from 'react-native';
 import Modal from '../../components/AppModal';
 import {addBulkFieldworkers} from '../../api/umEmployeeList/umEmployeeListService';
 import {isIndiaCountryDetailsId} from '../../state/session';
@@ -355,7 +346,7 @@ const AddFieldworkerModal: React.FC<AddFieldworkerModalProps> = ({
                     value={row.contact}
                     onChangeText={value =>
                       updateRow(index, {
-                        contact: isIndia ? value.replace(/[^0-9]/g, '') : value,
+                        contact: isIndia ? value.replace(/\D/g, '') : value,
                       })
                     }
                     placeholder={isIndia ? tr('Phone Number') : tr('Email Id')}

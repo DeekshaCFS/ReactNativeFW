@@ -122,7 +122,7 @@ export interface TaskClosureResultData {
   Tsk_Doc_Base64?: string;
   TaskAddress?: TaskClosureTaskAddress;
   CustomeFieldDTO?: TaskClosureCustomeFieldDTO[];
-  Task_Excess_Amount_Dtls?: TaskClosureTask_Excess_Amount_Dtls[];
+  Task_Excess_Amount_Dtls?: TaskClosureTaskExcessAmountDtls[];
   SelectedCheckpointList?: TaskClosureSelectedCheckpointList[];
   RatingRemark?: string;
   CustomerImage?: string;
@@ -183,7 +183,7 @@ export interface TaskClosureCustomeFieldDTO {
   SerialNo?: number;
 }
 
-export interface TaskClosureTask_Excess_Amount_Dtls {
+export interface TaskClosureTaskExcessAmountDtls {
   UpdatedDate?: string;
   UpdatedBy?: number;
   CreatedDate?: string;
@@ -324,7 +324,7 @@ export interface RejectedTaskDetailsDTOResultData {
   ServiceName?: string;
   ServiceId?: number;
   WagesPerHoursOldBk?: number;
-  Task_Excess_Amount_Dtls?: RejectedTaskDetailsDTOTask_Excess_Amount_Dtls[];
+  Task_Excess_Amount_Dtls?: RejectedTaskDetailsDTOTaskExcessAmountDtls[];
   CountryCode?: string;
   InvoiceCode?: string;
   InvoiceId?: number;
@@ -430,7 +430,7 @@ export interface RejectedTaskDetailsDTOCustomeFieldDTO {
   SerialNo?: number;
 }
 
-export interface RejectedTaskDetailsDTOTask_Excess_Amount_Dtls {
+export interface RejectedTaskDetailsDTOTaskExcessAmountDtls {
   UpdatedDate?: string;
   UpdatedBy?: number;
   CreatedDate?: string;

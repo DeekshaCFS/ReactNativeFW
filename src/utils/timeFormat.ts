@@ -20,9 +20,7 @@ export const formatTimeHHMMSS = (value: unknown): string => {
     return '';
   }
 
-  const match = text.match(
-    /^(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?(?:\.\d+)?\s*([AaPp][Mm])?$/,
-  );
+  const match = /^(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?(?:\.\d+)?\s*([AaPp][Mm])?$/.exec(text);
   if (!match) {
     return text;
   }

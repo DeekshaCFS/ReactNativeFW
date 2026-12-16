@@ -14,7 +14,7 @@ export interface GetFOCList {
 
 export interface GetFOCListResultData {
   ChangedByDesigationName?: string;
-  FOC_ItemList?: GetFOCListFOC_ItemList[];
+  FOC_ItemList?: GetFOCListFOCItemList[];
   UpdatedDate?: string;
   UpdatedBy?: number;
   CreatedDate?: any;
@@ -54,7 +54,7 @@ export interface GetFOCListResultData {
   EmployeeNumber?: number;
 }
 
-export interface GetFOCListFOC_ItemList {
+export interface GetFOCListFOCItemList {
   UpdatedDate?: string;
   UpdatedBy?: number;
   CreatedDate?: string;
@@ -137,7 +137,7 @@ export interface AddFocDTO {
 }
 
 export interface AddFocDTOResultData {
-  FOC_Item_Request_Details?: AddFocDTOFOC_Item_Request_Details[];
+  FOC_Item_Request_Details?: AddFocDTOFOCItemRequestDetails[];
   isSyncDone?: string;
   UpdatedDate?: string;
   UpdatedBy?: number;
@@ -157,7 +157,7 @@ export interface AddFocDTOResultData {
   FocRequestId?: number;
 }
 
-export interface AddFocDTOFOC_Item_Request_Details {
+export interface AddFocDTOFOCItemRequestDetails {
   UpdatedDate?: string;
   UpdatedBy?: number;
   CreatedDate?: string;
@@ -187,9 +187,9 @@ export interface AddFocDTOFOC_Item_Request_Details {
   isSyncDone?: string;
 }
 
-// ---- from DTO/FOC/FOC_UpdateItemRequestDTO.java ----
-export interface FOC_UpdateItemRequestDTO {
-  ResultData?: FOC_UpdateItemRequestDTOResultData;
+// ---- from DTO/FOC/FOCUpdateItemRequestDTO.java ----
+export interface FOCUpdateItemRequestDTO {
+  ResultData?: FOCUpdateItemRequestDTOResultData;
   RecordCount?: number;
   PageSize?: number;
   PageIndex?: number;
@@ -197,8 +197,8 @@ export interface FOC_UpdateItemRequestDTO {
   Code?: string;
 }
 
-export interface FOC_UpdateItemRequestDTOResultData {
-  FOC_Item_Request_Details?: FOC_UpdateItemRequestDTOFOC_Item_Request_Details[];
+export interface FOCUpdateItemRequestDTOResultData {
+  FOC_Item_Request_Details?: FOCUpdateItemRequestDTOFOCItemRequestDetails[];
   UpdatedDate?: string;
   UpdatedBy?: number;
   CreatedDate?: string;
@@ -217,7 +217,7 @@ export interface FOC_UpdateItemRequestDTOResultData {
   FocRequestId?: number;
 }
 
-export interface FOC_UpdateItemRequestDTOFOC_Item_Request_Details {
+export interface FOCUpdateItemRequestDTOFOCItemRequestDetails {
   UpdatedDate?: string;
   UpdatedBy?: number;
   CreatedDate?: string;

@@ -2,7 +2,7 @@
 // Auto-generated from URLConstant.java (AccountManagement endpoints actually used by the Android app)
 // Request/response types sourced from the shared DTO.zip — see accountManagement.types.ts
 import apiClient from '../apiClient';
-import type { DeleteInvoiceDetailsDTO, DownloadInvoicePdfDTO, DownloadInvoicePdfDTOResultData, GetInvoicePdfParams, InvoiceDetailsDTO, InvoiceDetailsDTOResultData, InvoiceFollowUpNotesDTO, InvoiceFollowUpRequest, InvoiceListDTO, InvoiceListDTOResultData, InvoicePaymentStatusDTO, InvoicePaymentStatusDTOResultData, SaveInvoicePaymentAmountDetailsDTO, SaveInvoicePaymentRequest } from './accountManagement.types';
+import type { DeleteInvoiceDetailsDTO, DownloadInvoicePdfDTO, GetInvoicePdfParams, InvoiceDetailsDTO, InvoiceFollowUpNotesDTO, InvoiceFollowUpRequest, InvoiceListDTO, InvoicePaymentStatusDTO, SaveInvoicePaymentAmountDetailsDTO, SaveInvoicePaymentRequest } from './accountManagement.types';
 
 /**
  * Source: URLConstant.Accounts.GET_INVOICE_PDF

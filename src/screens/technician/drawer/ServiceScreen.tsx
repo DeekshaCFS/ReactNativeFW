@@ -8,17 +8,14 @@ import { numpadAccessoryId } from '../../../components/NumpadDoneBar';
 // picker). This screen is Fieldworker/Technician-only in Android (hidden
 // from Owner/Manager/Sub-Admin in HomeActivityNew's drawer setup), so
 // there's no admin-side equivalent to build.
-import {
-  View, StyleSheet, Text, TextInput,
-  Pressable, Platform, StatusBar, ActivityIndicator,
-} from 'react-native';
+import { View, StyleSheet, Text, TextInput, Pressable, ActivityIndicator } from 'react-native';
 import Modal from '../../../components/AppModal';
 import { COLORS } from '../../../theme/theme';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ms, sp, scale, hp, vs, wp, wps } from '../../../utils/responsive';
+import { ms, sp, scale, vs, wps } from '../../../utils/responsive';
 import { getRoutineCustomerList } from '../../../api/fsrManagement/fsrManagementService';
 import type { RoutineServiceCustomerListDTOResultData } from '../../../api/fsrManagement/fsrManagement.types';
 import RoutineServiceAcceptModal from './RoutineServiceAcceptModal';
@@ -35,7 +32,7 @@ const FILTER_OPTIONS: FilterType[] = ['Asset', 'Customer No.'];
 
 // Asset IDs are upper-case letters + digits; customer numbers are digits only (Java android:digits).
 const sanitizeLookupInput = (filter: FilterType, text: string) =>
-  filter === 'Asset' ? text.toUpperCase().replace(/[^A-Z0-9]/g, '') : text.replace(/[^0-9]/g, '');
+  filter === 'Asset' ? text.toUpperCase().replace(/[^A-Z0-9]/g, '') : text.replace(/\D/g, '');
 
 const fetchOwnerCustomers = async (): Promise<CustomerListResultData[]> => {
   const ownerId = Number(await AsyncStorage.getItem('owner_id')) || 0;

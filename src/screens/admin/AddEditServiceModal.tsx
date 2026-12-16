@@ -10,25 +10,13 @@ import { numpadAccessoryId } from '../../components/NumpadDoneBar';
 
 import { launchCameraWithPermission } from '../../utils/cameraPermission';
 import React, {useEffect, useRef, useState} from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Modal from '../../components/AppModal';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import {OutlinedInput} from '../../components/OutlinedInput';
 import {launchImageLibrary, type Asset} from 'react-native-image-picker';
 import {COLORS} from '../../theme/theme';
-import {ms, scale, sp, vs} from '../../utils/responsive';
+import { ms, sp } from '../../utils/responsive';
 import {ensureSuccess} from '../../utils/apiResponse';
 import {sanitizeDecimalInput} from '../../utils/decimal';
 import {postServiceTypeList, updateServiceTypeList} from '../../api/services/servicesService';
@@ -290,7 +278,7 @@ const AddEditServiceModal: React.FC<Props> = ({
         placeholder={t('rn_service_contact_number')}
         placeholderTextColor={COLORS.lightGray}
         value={contactNo}
-        onChangeText={v => setContactNo(v.replace(/[^0-9]/g, ''))}
+        onChangeText={v => setContactNo(v.replace(/\D/g, ''))}
         keyboardType="number-pad"
         inputAccessoryViewID={numpadAccessoryId("number-pad")}
         maxLength={10}

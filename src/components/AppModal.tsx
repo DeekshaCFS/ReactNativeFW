@@ -72,7 +72,7 @@ const AppModal: React.FC<ModalProps> = ({ children, visible, ...props }) => {
   }, [stacked, visible]);
 
   // Only the top-most real modal draws content that was opened from inside modals.
-  const isTop = openModals[openModals.length - 1] === id;
+  const isTop = openModals.at(-1) === id;
 
   return (
     <RNModal visible={visible && !stacked} {...props}>

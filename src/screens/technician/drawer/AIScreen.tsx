@@ -67,6 +67,7 @@ export default function AIScreen({ navigation }: any) {
         setErrored(true);
       }
     } catch (e) {
+      // Non-fatal: the fallback below is used instead.
       setErrored(true);
     } finally {
       setSending(false);

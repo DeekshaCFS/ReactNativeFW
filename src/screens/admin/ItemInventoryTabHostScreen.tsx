@@ -52,7 +52,7 @@ import { showFailureMsg } from '../../utils/toast';
 import DecimalInput from '../../components/DecimalInput';
 
 import {useTranslation} from 'react-i18next';
-import {tr, trf} from '../../i18n/tr';
+import { tr } from '../../i18n/tr';
 type ItemInventoryTabHostScreenProps = {
   ownerId: number;
   isFieldWorker?: boolean;

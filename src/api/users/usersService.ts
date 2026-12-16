@@ -1,7 +1,7 @@
 // src/api/users/usersService.ts
 
 import apiClient from '../apiClient';
-import type { AddBulkTech, AddBulkTechResultData, AddTech, AuthMobileEmail, AuthMobileEmailResultData, ChangePassword, CustomFieldDTO, CustomFieldDTOResultData, CustomFieldTypeDTO, CustomFieldTypeDTOResultData, DeleteEmp, DeleteEmpResultData, DeleteOwnerTechnician, DeleteOwnerTechnicianResultData, DeleteUserName, TechnicianList, TechnicianListResultData, TravelledPathHistory, TravelledPathHistoryResultData, UpdateProfilePic, UpdateUser, UpdateUserResultData, UserDetails, UserDetailsResultData, UsersList, UsersListResultData } from './users.types';
+import type { AddBulkTech, AddBulkTechResultData, AddTech, AuthMobileEmail, ChangePassword, CustomFieldDTO, CustomFieldDTOResultData, CustomFieldTypeDTO, DeleteEmp, DeleteEmpResultData, DeleteOwnerTechnician, DeleteUserName, TechnicianList, TravelledPathHistory, TravelledPathHistoryResultData, UpdateProfilePic, UpdateUser, UpdateUserResultData, UserDetails } from './users.types';
 
 /**
  * Source: URLConstant.Users.GET_ALL_USER_LIST

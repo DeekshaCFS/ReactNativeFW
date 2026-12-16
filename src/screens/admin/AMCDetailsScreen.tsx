@@ -21,7 +21,7 @@ import Modal from '../../components/AppModal';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { getAmcReportDetails, getAmcDetailsForEdit, putAmcDetails, deleteAmc, getAmcRenewalDetails, renewAmcDetails, getServiceOccurrenceList, getReminderModeList, getAmcUpcomingValidation } from '../../api/amc/amcService';
+import { getAmcReportDetails, getAmcDetailsForEdit, putAmcDetails, deleteAmc, renewAmcDetails, getServiceOccurrenceList, getReminderModeList, getAmcUpcomingValidation } from '../../api/amc/amcService';
 import SearchPickerModal, { type PickerOption } from '../../components/SearchPickerModal';
 import AppDateTimePicker from '../../components/AppDateTimePicker';
 import { getResultData, normalizeLookupOption } from './AMCDashboardScreen';
@@ -41,6 +41,7 @@ import {useTranslation} from 'react-i18next';
 import {trf, tr} from '../../i18n/tr';
 import { toUserMessage } from '../../utils/userErrorMessage';
 import { withKeys } from '../../utils/listKeys';
+import { toText } from '../../utils/toText';
 type AMCDetailsScreenProps = NativeStackScreenProps<AdminStackParamList, 'AMCDetails'>;
 
 const THEME_PRIMARY = '#d30035';
@@ -563,7 +564,7 @@ const getNestedValue = (obj: Record<string, unknown>, path: string): unknown => 
 const getFirstValue = (obj: Record<string, unknown>, paths: string[]): unknown => {
   for (const path of paths) {
     const value = getNestedValue(obj, path);
-    if (value !== null && value !== undefined && String(value).trim() !== '') {
+    if (value !== null && value !== undefined && toText(value).trim() !== '') {
       return value;
     }
   }
@@ -572,13 +573,13 @@ const getFirstValue = (obj: Record<string, unknown>, paths: string[]): unknown =
 
 const formatDate = (rawDate: unknown): string => {
   if (!rawDate) return 'NA';
-  const dateStr = String(rawDate);
+  const dateStr = toText(rawDate);
   try {
     const date = new Date(dateStr);
     if (Number.isNaN(date.getTime())) return dateStr;
     // en-GB gives DD/MM/YYYY; the rest of the app (EmployeeManagementScreen,
     // profile screens, etc.) normalizes this to DD-MM-YYYY, so match that.
-    return date.toLocaleDateString('en-GB').replace(/\//g, '-');
+    return date.toLocaleDateString('en-GB').replaceAll(/\//g, '-');
   } catch {
     return dateStr;
   }
@@ -586,7 +587,7 @@ const formatDate = (rawDate: unknown): string => {
 
 const toDateInputValue = (rawDate: unknown): string => {
   if (!rawDate) return '';
-  const dateText = String(rawDate);
+  const dateText = toText(rawDate);
   if (/^\d{4}-\d{2}-\d{2}/.test(dateText)) {
     return dateText.slice(0, 10);
   }
@@ -637,7 +638,7 @@ const getNumberFromPaths = (
 ): number => toNumberValue(getFirstValue(obj, paths), fallback);
 
 const readText = (obj: Record<string, unknown>, path: string): string =>
-  String(getFirstValue(obj, [path]) ?? '');
+  toText(getFirstValue(obj, [path]));
 
 const readNumber = (obj: Record<string, unknown>, path: string): number =>
   toNumberValue(getFirstValue(obj, [path]));
@@ -766,10 +767,10 @@ const buildAmcUpdatePayload = (
     AMCSetReminderId: reminderId,
     AMCsId: amcId,
     ActivationDate: toApiDateValue(form.activationDate, getFirstValue(sourceData, ['ActivationDate'])),
-    ActivationTime: form.activationTime.trim() || String(getFirstValue(sourceData, ['ActivationTime']) || '00:00'),
+    ActivationTime: form.activationTime.trim() || toText(getFirstValue(sourceData, ['ActivationTime']) || '00:00'),
     ContractDate: toApiDateValue(form.contractDate, getFirstValue(sourceData, ['ContractDate'])),
     CreatedBy: toNumberValue(getFirstValue(sourceData, ['CreatedBy'])),
-    CreatedDate: toApiDateValue(String(getFirstValue(sourceData, ['CreatedDate']) || ''), new Date().toISOString()),
+    CreatedDate: toApiDateValue(toText(getFirstValue(sourceData, ['CreatedDate']) || ''), new Date().toISOString()),
     ExpiryDate: toApiDateValue(form.expiryDate, getFirstValue(sourceData, ['ExpiryDate'])),
     ProductDetail: {
       CreatedBy: toNumberValue(productDetail.CreatedBy),
@@ -777,7 +778,7 @@ const buildAmcUpdatePayload = (
       CustomerLocationId: customerLocationId,
       CustomerDetail: {
         CreatedBy: toNumberValue(customerDetail.CreatedBy),
-        CreatedDate: toApiDateValue(String(customerDetail.CreatedDate || getFirstValue(sourceData, ['CreatedDate']) || ''), new Date().toISOString()),
+        CreatedDate: toApiDateValue(toText(customerDetail.CreatedDate || getFirstValue(sourceData, ['CreatedDate']) || ''), new Date().toISOString()),
         CustomerDetailsid: customerId,
         CustomerName: toEditableText(form.customerName),
         EmailId: toEditableText(form.customerEmail),
@@ -791,14 +792,14 @@ const buildAmcUpdatePayload = (
       Location: {
         Address: toEditableText(form.address),
         CreatedBy: toNumberValue(locationDetail.CreatedBy),
-        Description: toEditableText(String(locationDetail.Description || form.landmark)),
+        Description: toEditableText(toText(locationDetail.Description || form.landmark)),
         Id: customerLocationId,
         IsActive: true,
-        Longitude: String(form.longitude ?? (locationDetail.Longitude || '')),
+        Longitude: toText(form.longitude ?? (locationDetail.Longitude || '')),
         Name: '',
         PinCode: form.pinCode.trim(),
         UpdatedBy: toNumberValue(locationDetail.UpdatedBy),
-        latitude: String(form.latitude ?? (locationDetail.latitude || locationDetail.Latitude || '')),
+        latitude: toText(form.latitude ?? (locationDetail.latitude || locationDetail.Latitude || '')),
       },
       ProductBrand: toEditableText(form.productBrand),
       ProductDetailsId: productId,
@@ -819,7 +820,7 @@ const buildAmcUpdatePayload = (
 
 // Only the server's "allow to task assing" answer (code 200) opens Add Task.
 const isAddTaskAllowed = (validation?: { Code?: unknown; Message?: unknown } | null): boolean =>
-  validation?.Code === '200' && String(validation?.Message ?? '').toLowerCase() === 'allow to task assing';
+  validation?.Code === '200' && toText(validation?.Message).toLowerCase() === 'allow to task assing';
 
 type AmcSummary = Partial<Record<'amcName' | 'address' | 'landmark' | 'customerName' | 'customerNumber' | 'productBrand' | 'serialNumber', string>>;
 
@@ -829,7 +830,7 @@ const buildAddTaskInitialValues = (
   customerId: number,
   amcServiceDetailsId: unknown,
 ) => ({
-  title: String(getFirstValue(sourceRecord, ['AMCName', 'ProductDetail.ProductName']) || details?.amcName || ''),
+  title: toText(getFirstValue(sourceRecord, ['AMCName', 'ProductDetail.ProductName']) || details?.amcName || ''),
   address: String(details?.address || ''),
   state: '',
   city: String(details?.landmark || ''),
@@ -962,51 +963,51 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
   };
 
   const buildEditFormData = (data: Record<string, unknown>): EditFormData => ({
-    amcName: String(getFirstValue(data, ['AMCName', 'amcName']) || ''),
-    customerName: String(getFirstValue(data, [
+    amcName: toText(getFirstValue(data, ['AMCName', 'amcName']) || ''),
+    customerName: toText(getFirstValue(data, [
       'ProductDetail.CustomerDetail.CustomerName',
       'ProductDetail.CustomerDetailInfoDto.CustomerName',
       'CustomerName',
     ]) || ''),
-    customerNumber: String(getFirstValue(data, [
+    customerNumber: toText(getFirstValue(data, [
       'ProductDetail.CustomerDetail.MobileNumber',
       'ProductDetail.CustomerDetailInfoDto.MobileNumber',
       'MobileNumber',
     ]) || ''),
-    customerEmail: String(getFirstValue(data, [
+    customerEmail: toText(getFirstValue(data, [
       'ProductDetail.CustomerDetail.EmailId',
       'ProductDetail.CustomerDetailInfoDto.EmailId',
       'EmailId',
     ]) || ''),
-    address: String(getFirstValue(data, [
+    address: toText(getFirstValue(data, [
       'ProductDetail.Location.Address',
       'ProductDetail.CustomerLocationInfoDto.Address',
       'Address',
     ]) || ''),
-    landmark: String(getFirstValue(data, [
+    landmark: toText(getFirstValue(data, [
       'ProductDetail.Location.Name',
       'ProductDetail.Location.Description',
       'ProductDetail.CustomerLocationInfoDto.City',
       'ProductDetail.CustomerLocationInfoDto.Description',
       'landmark',
     ]) || ''),
-    pinCode: String(getFirstValue(data, [
+    pinCode: toText(getFirstValue(data, [
       'ProductDetail.Location.PinCode',
       'ProductDetail.CustomerLocationInfoDto.PinCode',
       'PinCode',
     ]) || ''),
-    productBrand: String(getFirstValue(data, ['ProductDetail.ProductBrand', 'ProductBrand']) || ''),
-    productName: String(getFirstValue(data, ['ProductDetail.ProductName', 'ProductName']) || ''),
-    serialNumber: String(getFirstValue(data, ['ProductDetail.ProductSerialNo', 'ProductSerialNo']) || ''),
+    productBrand: toText(getFirstValue(data, ['ProductDetail.ProductBrand', 'ProductBrand']) || ''),
+    productName: toText(getFirstValue(data, ['ProductDetail.ProductName', 'ProductName']) || ''),
+    serialNumber: toText(getFirstValue(data, ['ProductDetail.ProductSerialNo', 'ProductSerialNo']) || ''),
     underWarranty: Boolean(getFirstValue(data, ['ProductDetail.UnderWarranty', 'UnderWarranty'])),
     activationDate: toDateInputValue(getFirstValue(data, ['ActivationDate'])),
-    activationTime: String(getFirstValue(data, ['ActivationTime']) || ''),
+    activationTime: toText(getFirstValue(data, ['ActivationTime']) || ''),
     contractDate: toDateInputValue(getFirstValue(data, ['ContractDate'])),
-    totalServices: String(getFirstValue(data, ['TotalServices']) || ''),
-    amcAmount: String(getFirstValue(data, ['AMCAmount', 'AMCAmountValue']) ?? ''),
-    receivedAmount: String(getFirstValue(data, ['ReceivedAmount', 'ReceivedAmt']) ?? ''),
+    totalServices: toText(getFirstValue(data, ['TotalServices']) || ''),
+    amcAmount: toText(getFirstValue(data, ['AMCAmount', 'AMCAmountValue'])),
+    receivedAmount: toText(getFirstValue(data, ['ReceivedAmount', 'ReceivedAmt'])),
     expiryDate: toDateInputValue(getFirstValue(data, ['ExpiryDate'])),
-    note: String(getFirstValue(data, ['AMCNotes', 'Note']) || ''),
+    note: toText(getFirstValue(data, ['AMCNotes', 'Note']) || ''),
     occurrenceId: getNumberFromPaths(data, OCCURRENCE_ID_PATHS),
     reminderId: getNumberFromPaths(data, REMINDER_ID_PATHS),
   });
@@ -1158,7 +1159,7 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
       for (const path of paths) {
         const value = getNestedValue(data, path);
         if (value !== null && value !== undefined) {
-          const strVal = String(value).trim();
+          const strVal = toText(value).trim();
           if (strVal && strVal !== 'null' && strVal !== 'undefined') {
             return strVal;
           }
@@ -1318,7 +1319,7 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
       showToast(t('contact_no_is_not_available'));
       return;
     }
-    const digits = phone.replace(/[^0-9]/g, '');
+    const digits = phone.replaceAll(/\D/g, '');
     Linking.openURL(`https://wa.me/${digits}`).catch(() => {
       showToast(t('rn_unable_to_open_whatsapp'));
     });
@@ -1444,11 +1445,11 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
   const toHms = (d: Date) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
   const dateFromText = (value: string) => {
     const d = /^\d{4}-\d{2}-\d{2}$/.test(value.trim()) ? new Date(`${value.trim()}T00:00:00`) : new Date();
-    return isNaN(d.getTime()) ? new Date() : d;
+    return Number.isNaN(d.getTime()) ? new Date() : d;
   };
   const timeFromText = (value: string) => {
     const d = new Date();
-    const match = value.trim().match(/^(\d{1,2}):(\d{2})/);
+    const match = /^(\d{1,2}):(\d{2})/.exec(value.trim());
     if (match) d.setHours(Number(match[1]), Number(match[2]), 0, 0);
     return d;
   };
@@ -1490,15 +1491,15 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
                 </View>
                 <ScrollView horizontal>
                   {withKeys(historyRows).map(({ item: row, key: indexKey }, index: number) => {
-                    const day = (v: unknown) => String(v ?? '').split('T')[0];
+                    const day = (v: unknown) => toText(v).split('T')[0];
                     const cells = [
                       String(index + 1),
-                      'AMC' + String(row.AMCsId ?? row.amcsId ?? ''),
-                      String(row.AMCName ?? row.amcName ?? ''),
+                      'AMC' + toText(row.AMCsId ?? row.amcsId),
+                      toText(row.AMCName ?? row.amcName),
                       day(row.CreatedDate ?? row.createdDate),
                       day(row.ActivationDate ?? row.activationDate),
                       day(row.ExpiryDate ?? row.expiryDate),
-                      String(row.TotalServices ?? row.totalServices ?? ''),
+                      toText(row.TotalServices ?? row.totalServices),
                       formatAmount(row.AMCAmount ?? row.amcAmount),
                       formatAmount(row.ReceivedAmount ?? row.receivedAmount),
                     ];
@@ -1816,7 +1817,7 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
             };
             const current = (renewDatePicker && renewDateByPicker[renewDatePicker]) || '';
             const d = new Date(`${current.trim()}T00:00:00`);
-            return isNaN(d.getTime()) ? new Date() : d;
+            return Number.isNaN(d.getTime()) ? new Date() : d;
           })()}
           onConfirm={picked => {
             const pad = (n: number) => String(n).padStart(2, '0');

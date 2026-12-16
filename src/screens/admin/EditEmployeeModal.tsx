@@ -38,6 +38,7 @@ import {showFailureMsg, showSuccessMsg} from '../../utils/toast';
 import {usePdfDownload} from '../../hooks/usePdfDownload';
 import {useTranslation} from 'react-i18next';
 import {tr} from '../../i18n/tr';
+import { toText } from '../../utils/toText';
 
 type Props = {
   visible: boolean;
@@ -62,14 +63,14 @@ const rows = <T,>(response: unknown): T[] => {
 
 // "2024-05-01T00:00:00" -> "01-05-2024" (Java shows dd-MM-yyyy).
 const toDisplayDate = (value: unknown): string => {
-  const text = String(value ?? '').trim();
-  const match = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const text = toText(value).trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
   return match ? `${match[3]}-${match[2]}-${match[1]}` : '';
 };
 
 // "01-05-2024" -> "2024-05-01T00:00:00"
 const toApiDate = (value: string): string | undefined => {
-  const match = value.trim().match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  const match = /^(\d{2})-(\d{2})-(\d{4})$/.exec(value.trim());
   return match ? `${match[3]}-${match[2]}-${match[1]}T00:00:00` : undefined;
 };
 
@@ -96,7 +97,7 @@ const getFormErrorKey = ({firstName, lastName, hasContactNo, contactNo, email, j
   return null;
 };
 
-const toOption = (id: unknown, label: unknown): PickerOption => ({id: Number(id) || 0, label: String(label ?? '')});
+const toOption = (id: unknown, label: unknown): PickerOption => ({id: Number(id) || 0, label: toText(label)});
 
 // Loads the list behind one of the four pickers (empty labels are dropped by the caller).
 const fetchPickerOptions = async (
@@ -222,20 +223,20 @@ const EditEmployeeModal: React.FC<Props> = ({
           return;
         }
         const data = extractEmployeeData(response);
-        setFirstName(String(data.FirstnameM ?? ''));
-        setLastName(String(data.LastnameM ?? ''));
-        setHasContactNo(data.ContactNo != null && String(data.ContactNo).trim() !== '');
-        setContactNo(String(data.ContactNo ?? '').replace('+91-', ''));
-        setEmail(String(data.EmailId ?? ''));
-        setAddress(String(data.EmpAddress ?? ''));
-        setLandmark(String(data.LandMark ?? ''));
+        setFirstName(toText(data.FirstnameM));
+        setLastName(toText(data.LastnameM));
+        setHasContactNo(data.ContactNo != null && toText(data.ContactNo).trim() !== '');
+        setContactNo(toText(data.ContactNo).replace('+91-', ''));
+        setEmail(toText(data.EmailId));
+        setAddress(toText(data.EmpAddress));
+        setLandmark(toText(data.LandMark));
         setJoiningDate(toDisplayDate(data.JoiningDate));
         setUserGroupCodeId(Number(data.UserGroupCodeId) || 0);
         setDesignation(optionOrNull(data.DesignationId, designationName || 'Designation'));
         setZone(optionOrNull(data.ServiceZoneMId, zoneName || 'Zone'));
         setManager(optionOrNull(data.ManagerId, 'Manager'));
-        setKycType(optionOrNull(data.EmpDocType, String(data.EmpDocument ?? 'Document')));
-        setKycDocName(String(data.EmpDocument ?? ''));
+        setKycType(optionOrNull(data.EmpDocType, toText(data.EmpDocument ?? 'Document')));
+        setKycDocName(toText(data.EmpDocument));
       })
       .catch(error => {
         showFailureMsg(error instanceof Error ? error.message : tr('Unable to load employee details.'));

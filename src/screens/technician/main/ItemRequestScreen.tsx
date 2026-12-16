@@ -215,7 +215,7 @@ export default function ItemRequestScreen({ navigation, route }: any) {
     let initial = new Date();
     if (currentValue) {
       const [yyyy, mm, dd] = currentValue.split('-').map(Number);
-      if (!isNaN(dd) && !isNaN(mm) && !isNaN(yyyy)) {
+      if (!Number.isNaN(dd) && !Number.isNaN(mm) && !Number.isNaN(yyyy)) {
         initial = new Date(yyyy, mm - 1, dd);
       }
     }

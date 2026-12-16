@@ -2,7 +2,7 @@
 // Auto-generated from URLConstant.java (TaskList endpoints actually used by the Android app)
 // Request/response types sourced from the shared DTO.zip — see taskList.types.ts
 import apiClient from '../apiClient';
-import type { AddTask, AddTaskResultData, GetBeforeAfterOnHoldTaskImgDTO, GetBeforeAfterOnHoldTaskImgDTOResultData, GetPostedTaskDocDTO, GetPostedTaskDocDTOResultData, DocAttachmentType, QRGetScannedDTO, QRPostDataDTO, RejectedTaskDetailsDTO, RejectedTaskDetailsDTOResultData, TaskClosure, TaskClosureResultData, TasksList, TasksListResultData, UploadTaskDocDTO } from './taskList.types';
+import type { AddTask, AddTaskResultData, GetBeforeAfterOnHoldTaskImgDTO, GetPostedTaskDocDTO, DocAttachmentType, QRGetScannedDTO, QRPostDataDTO, RejectedTaskDetailsDTO, TaskClosure, TasksList, UploadTaskDocDTO } from './taskList.types';
 
 /**
  * Source: URLConstant.Task.ADD_TASK

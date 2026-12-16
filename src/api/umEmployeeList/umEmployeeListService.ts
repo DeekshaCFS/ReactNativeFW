@@ -2,7 +2,7 @@
 // Auto-generated from URLConstant.java (UM_EmployeeList endpoints actually used by the Android app)
 // Request/response types sourced from the shared DTO.zip — see umEmployeeList.types.ts
 import apiClient from '../apiClient';
-import type { AddBulkFWDTO, AddBulkFWDTOResultData, EditEmpDTO, EditEmpDTOResultData, EmployListDTO, EmployListDTOResultData, KYC_List_DTO, KYC_List_DTOResultData, UpdateEmpDetails, UpdateEmpDetailsResultData } from './umEmployeeList.types';
+import type { EditEmpDTO, EmployListDTO, KYCListDTO, UpdateEmpDetails, UpdateEmpDetailsResultData } from './umEmployeeList.types';
 
 /**
  * Source: URLConstant.Users.GET_ALL_EMP_LIST
@@ -37,7 +37,7 @@ export async function addBulkFieldworkers(payload: Array<{
  * Source: URLConstant.UserManagement.GET_KYC_LIST
  * Endpoint: GET UM_EmployeeList/GetDocumentTypeListByUserId
  */
-export const getKycList = async (params?: Record<string, any>): Promise<KYC_List_DTO> => {
+export const getKycList = async (params?: Record<string, any>): Promise<KYCListDTO> => {
   const response = await apiClient.get('UM_EmployeeList/GetDocumentTypeListByUserId', { params });
   return response.data;
 };

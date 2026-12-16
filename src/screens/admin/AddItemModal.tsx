@@ -1,24 +1,11 @@
 // src/screens/admin/AddItemModal.tsx
 
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {ms, sp} from '../../utils/responsive';
 import {ensureSuccess} from '../../utils/apiResponse';
 import {sanitizeDecimalInput} from '../../utils/decimal';
 import Ionicons from 'react-native-vector-icons/Ionicons';
-import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Modal from '../../components/AppModal';
 import SearchPickerModal from '../../components/SearchPickerModal';
 import {
@@ -28,12 +15,7 @@ import {
 import { launchCameraWithPermission } from '../../utils/cameraPermission';
 import {addItem, editItem, getItemGroup, getItemUnitType} from '../../api/item/itemService';
 import type {AddItem, ItemUnitTypeResultData} from '../../api/item/item.types';
-import {
-  THEME_PRIMARY,
-  getNumberField,
-  getStringField,
-  styles as sharedStyles,
-} from './crmShared';
+import { getNumberField, getStringField, styles as sharedStyles } from './crmShared';
 import {taskStyles} from './AddTaskModal';
 import OutlinedInput from '../../components/OutlinedInput';
 import {QuoteIcon} from '../../components/FabIcons';

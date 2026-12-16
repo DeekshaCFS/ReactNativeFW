@@ -101,7 +101,7 @@ export default function TaskRouteMapScreen({ navigation, route }: Props) {
   const chevronRotation = useRef(new Animated.Value(0));
 
   const toggleCard = (forceExpand?: boolean) => {
-    const shouldExpand = forceExpand !== undefined ? forceExpand : !cardExpanded;
+    const shouldExpand = forceExpand ?? !cardExpanded;
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setCardExpanded(shouldExpand);
     Animated.timing(chevronRotation.current, {
@@ -172,7 +172,7 @@ export default function TaskRouteMapScreen({ navigation, route }: Props) {
     navigation.navigate('TaskExecution', { task });
   };
 
-  const customerNumber = task.ContactNo && task.ContactNo.trim() ? task.ContactNo : 'NA';
+  const customerNumber = task.ContactNo?.trim() ? task.ContactNo : 'NA';
   // Java: with the TeleCMI module on, the customer's number is hidden.
   const masked = getCurrentUserProfile().teleCmiModuleFlag === 'true';
 
@@ -180,7 +180,7 @@ export default function TaskRouteMapScreen({ navigation, route }: Props) {
     const phone = task.ContactNo ?? task.TechContactNo;
     // Java: TeleCMI module on -> bridged call (number stays hidden); otherwise the dialer.
     if (masked) void placeTeleCmiCall(phone);
-    else if (phone && phone.trim()) void Linking.openURL(`tel:${phone}`);
+    else if (phone?.trim()) void Linking.openURL(`tel:${phone}`);
     else showToast(t('contact_no_is_not_available'));
   };
 

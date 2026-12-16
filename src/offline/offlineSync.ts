@@ -6,12 +6,11 @@
 //   accept -> start/end -> before photos + note -> FSR checkpoints -> closure (tech notes,
 //   devices, after photos, ...) -> payment -> documents
 
-import { updateTaskStatus as updateTaskStatusApi } from '../api';
+import { updateTaskStatus as updateTaskStatusApi, getTaskListValidate } from '../api';
 import { addPhotoBeforeTask, addTaskClosure } from '../api/task/taskService';
 import { postChkpointData } from '../api/fsrManagement/fsrManagementService';
 import { updateTaskWithEarnedAmount } from '../api/passbook/passbookService';
 import { uploadTaskDoc } from '../api/taskList/taskListService';
-import { getTaskListValidate } from '../api';
 import { TASK_STATUS_ID } from '../constants/taskStatus';
 import { isNetworkAvailable } from './networkQuality';
 import { getPendingTask, getPendingTasks, removePendingSection, removePendingTask } from './offlineStore';

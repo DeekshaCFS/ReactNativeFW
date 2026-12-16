@@ -4,7 +4,6 @@ import Ionicons from 'react-native-vector-icons/Ionicons';
 import { COLORS } from '../../../theme/theme';
 import { useNavigation } from '@react-navigation/native';
 import { ms, sp } from '../../../utils/responsive';
-import { HELP_CHAT_URL } from './HelpChatScreen';
 
 import { useTranslation } from 'react-i18next';
 // Only the admin stack still uses this screen (technician Help is HelpChatScreen).
@@ -14,7 +13,7 @@ import { useTranslation } from 'react-i18next';
 // elsewhere in the Java app but never successfully initialized at runtime
 // (missing string resources meant Intercom.initialize() always threw and was
 // silently swallowed) — tawk.to is what technicians actually see today.
-export { HELP_CHAT_URL };
+export { HELP_CHAT_URL } from './HelpChatScreen';
 
 export default function HelpScreen() {
   const { t } = useTranslation();

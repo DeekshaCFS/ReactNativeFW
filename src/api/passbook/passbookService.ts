@@ -2,7 +2,7 @@
 // Auto-generated from URLConstant.java (Passbook endpoints actually used by the Android app)
 // Request/response types sourced from the shared DTO.zip — see passbook.types.ts
 import apiClient from '../apiClient';
-import type { DailyPassbook, DailyPassbookResultData, EarningDashboard, EarningDashboardResultData, MonthlyPassbook, MonthlyPassbookResultData, TodayPassbook, TodayPassbookResultData, UpdatePassbook, UpdateTaskWithEarnedAmount, UpdateTaskWithEarnedAmountRequest, WeeklyPassbook, WeeklyPassbookResultData, YearlyPassbook, YearlyPassbookResultData } from './passbook.types';
+import type { DailyPassbook, EarningDashboard, MonthlyPassbook, TodayPassbook, UpdatePassbook, UpdateTaskWithEarnedAmount, UpdateTaskWithEarnedAmountRequest, WeeklyPassbook, YearlyPassbook } from './passbook.types';
 
 /**
  * Source: URLConstant.Passbook.GET_TODAY_PASSBOOK

@@ -499,7 +499,7 @@ export default function HomeScreen({ navigation }: any) {
   // ── date label for stats header ───────────────────────────────────────────
 
   const dateLabel = (() => {
-    const fmt = (d: Date) => d.toLocaleDateString('en-GB').replace(/\//g, '-');
+    const fmt = (d: Date) => d.toLocaleDateString('en-GB').replaceAll(/\//g, '-');
     const today = new Date();
     if (filter === 'Today') return fmt(today);
     if (filter === 'Week') {

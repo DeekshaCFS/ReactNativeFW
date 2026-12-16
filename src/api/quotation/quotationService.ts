@@ -2,7 +2,7 @@
 // Auto-generated from URLConstant.java (Quotation endpoints actually used by the Android app)
 // Request/response types sourced from the shared DTO.zip — see quotation.types.ts
 import apiClient from '../apiClient';
-import type { CRMQuotationDTO, CRMQuotationDTOResultData, DeleteQuotationDetailsDTO, DownloadQuotationPdfDTO, DownloadQuotationPdfDTOResultData, QuotationDetailsDTO, QuotationDetailsDTOResultData, QuotationListDTO, QuotationListDTOResultData, QuoteBindListDTO, QuoteBindListDTOResultData, SaveQuotationDTO, SaveQuotationsNonOwnerDTO, SelfInvoiceCreateDTO, TaxDetails, TaxDetailsResultData, UpdateQuotationStatusDTO, UpdateQuotationStatusRequest } from './quotation.types';
+import type { CRMQuotationDTO, DeleteQuotationDetailsDTO, DownloadQuotationPdfDTO, QuotationDetailsDTO, QuotationListDTO, QuoteBindListDTO, SaveQuotationDTO, SaveQuotationsNonOwnerDTO, SelfInvoiceCreateDTO, TaxDetails, UpdateQuotationStatusDTO, UpdateQuotationStatusRequest } from './quotation.types';
 
 /**
  * Source: URLConstant.Accounts.GET_QuotationList

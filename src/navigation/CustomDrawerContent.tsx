@@ -1,5 +1,5 @@
 // src/navigation/CustomDrawerContent.tsx
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, Pressable, Image, PermissionsAndroid, Platform } from 'react-native';
 import Modal from '../components/AppModal';
 import RippleTouchable from '../components/RippleTouchable';
@@ -20,7 +20,6 @@ import { PencilEditIcon } from '../components/DialogIcons';
 import { DrawerContentComponentProps } from '@react-navigation/drawer';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '../theme/theme';
-import { useState, useEffect } from 'react';
 import { usesAdminShell, needsCheckIn } from '../utils/userRole';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Geolocation from 'react-native-geolocation-service';

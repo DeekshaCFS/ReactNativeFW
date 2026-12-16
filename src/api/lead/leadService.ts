@@ -2,7 +2,7 @@
 // Auto-generated from URLConstant.java (Lead endpoints actually used by the Android app)
 // Request/response types sourced from the shared DTO.zip — see lead.types.ts
 import apiClient from '../apiClient';
-import type { DeleteLeadDetailsDTO, DeleteLeadDetailsDTOResultData, LeadDetailsDTO, LeadDetailsDTOResultData, LeadListDTO, LeadListDTOResultData, LeadStatusListDTO, LeadStatusListDTOResultData } from './lead.types';
+import type { DeleteLeadDetailsDTO, LeadDetailsDTO, LeadListDTO, LeadStatusListDTO } from './lead.types';
 
 /**
  * Source: URLConstant.Lead.GET_ALL_LEADList

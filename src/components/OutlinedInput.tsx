@@ -10,17 +10,17 @@ import Ionicons from 'react-native-vector-icons/Ionicons';
 import { COLORS } from '../theme/theme';
 import { ms, sp } from '../utils/responsive';
 
-const WRAPPER_KEYS = [
+const WRAPPER_KEYS = new Set<string>([
   'flex', 'flexGrow', 'flexShrink', 'flexBasis', 'width', 'margin', 'marginTop', 'marginBottom',
   'marginLeft', 'marginRight', 'marginHorizontal', 'marginVertical',
-];
+]);
 
 function splitStyle(style: any) {
   const flat: Record<string, any> = StyleSheet.flatten(style) ?? {};
   const wrapper: Record<string, any> = {};
   const rest: Record<string, any> = {};
   Object.keys(flat).forEach(k => {
-    if (WRAPPER_KEYS.includes(k)) wrapper[k] = flat[k];
+    if (WRAPPER_KEYS.has(k)) wrapper[k] = flat[k];
     else rest[k] = flat[k];
   });
   return { wrapper, rest };

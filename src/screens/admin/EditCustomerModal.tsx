@@ -56,6 +56,7 @@ import {showFailureMsg, showSuccessMsg} from '../../utils/toast';
 
 import {useTranslation} from 'react-i18next';
 import {tr} from '../../i18n/tr';
+import { toText } from '../../utils/toText';
 
 const STATE_KEYS = ['state', 'State', 'stateName', 'StateName'];
 const CITY_KEYS = ['city', 'City', 'cityName', 'CityName'];
@@ -223,12 +224,12 @@ const findMissingRequiredField = (form: typeof EMPTY_FORM): string | null => {
 // The API answers with either camelCase or PascalCase keys.
 const readResponseCode = (response: unknown): string => {
   const record = (response ?? {}) as Record<string, unknown>;
-  return String(record.code ?? record.Code ?? '');
+  return toText(record.code ?? record.Code);
 };
 
 const readResponseMessage = (response: unknown): string => {
   const record = (response ?? {}) as Record<string, unknown>;
-  return String(record.message ?? record.Message ?? '').trim();
+  return toText(record.message ?? record.Message).trim();
 };
 
 // Java (EnquiryDialogNew add-customer): same fields as update, plus
@@ -530,8 +531,8 @@ const EditCustomerModal = ({
         UpdatedBy: ownerId,
         // Java re-sends the stored coordinates on update; omitting them risks
         // clearing the customer's saved map location.
-        latitude: pickedCoords?.latitude ?? String(customer?.latitude ?? customer?.Latitude ?? ''),
-        Longitude: pickedCoords?.longitude ?? String(customer?.Longitude ?? customer?.longitude ?? ''),
+        latitude: pickedCoords?.latitude ?? toText(customer?.latitude ?? customer?.Latitude),
+        Longitude: pickedCoords?.longitude ?? toText(customer?.Longitude ?? customer?.longitude),
       };
 
       if (isAddMode) {
@@ -678,7 +679,7 @@ const EditCustomerModal = ({
                     value={form.pinCode}
                     keyboardType="number-pad"
                     maxLength={6}
-                    onChangeText={text => setField('pinCode', text.replace(/[^0-9]/g, '').slice(0, 6))}
+                    onChangeText={text => setField('pinCode', text.replace(/\D/g, '').slice(0, 6))}
                   />
                 </View>
                 <View style={styles.halfWrap}>

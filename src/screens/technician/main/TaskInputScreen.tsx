@@ -97,6 +97,7 @@ export default function TaskInputScreen({ navigation, route }: any) {
         });
         setValues(prefill);
       } catch (err) {
+        // Non-fatal: the fallback below is used instead.
         showToast(t('rn_could_not_load_task_input_fields'));
       } finally {
         setLoading(false);
@@ -161,7 +162,7 @@ export default function TaskInputScreen({ navigation, route }: any) {
 
     const missing = fields.filter(f => f.IsRequired && f.FieldId != null && !values[f.FieldId]?.trim());
     if (missing.length > 0) {
-      toast(`Field '${missing[missing.length - 1].Label}' is required!`);
+      toast(`Field '${missing.at(-1)?.Label}' is required!`);
       return;
     }
 
@@ -175,7 +176,7 @@ export default function TaskInputScreen({ navigation, route }: any) {
       // sent. Untouched optional fields are omitted entirely rather than
       // sent with an empty UserValue.
       const payload: CustomFieldDTOResultData[] = fields
-        .filter(f => f.FieldId != null && Object.prototype.hasOwnProperty.call(values, f.FieldId))
+        .filter(f => f.FieldId != null && Object.hasOwn(values, f.FieldId))
         .map(f => ({
           SerialNo: f.SerialNo,
           FieldId: f.FieldId,
@@ -197,6 +198,7 @@ export default function TaskInputScreen({ navigation, route }: any) {
         toast(res.Message || 'Failed to save task input.');
       }
     } catch (err) {
+      // Non-fatal: the fallback below is used instead.
       toast('Could not save task input. Please try again.');
     } finally {
       setSubmitting(false);

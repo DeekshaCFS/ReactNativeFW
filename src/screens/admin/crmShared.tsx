@@ -202,11 +202,11 @@ export const formatDisplayDate = (raw: string) => {
   if (!raw || raw.startsWith('0001-01-01')) {
     return '';
   }
-  const isoMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw);
   if (isoMatch) {
     return `${isoMatch[3]}-${isoMatch[2]}-${isoMatch[1]}`;
   }
-  const dmyMatch = raw.match(/^(\d{2})[-/](\d{2})[-/](\d{4})/);
+  const dmyMatch = /^(\d{2})[-/](\d{2})[-/](\d{4})/.exec(raw);
   if (dmyMatch) {
     return `${dmyMatch[1]}-${dmyMatch[2]}-${dmyMatch[3]}`;
   }

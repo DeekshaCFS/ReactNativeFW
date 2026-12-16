@@ -5,15 +5,13 @@ import {
   KeyboardAvoidingView, ScrollView, Platform, StatusBar,
 } from 'react-native';
 import { useState, useRef, useEffect } from 'react';
-import { useRoute, useNavigation } from '@react-navigation/native';
-import { RouteProp } from '@react-navigation/native';
+import { useRoute, useNavigation, RouteProp } from '@react-navigation/native';
 import { COLORS } from '../../theme/theme';
 import { GlobalStyles } from '../../styles/globalStyles';
 import { AuthBackButton } from '../../components/AuthExtras';
-import { completeLogin } from '../../utils/completeLogin';
+import { completeLogin, type LoginSession } from '../../utils/completeLogin';
 import { isAccountEnabled, isBiometricAvailable, promptBiometric, addBiometricAccount } from '../../utils/biometricAuth';
 import BiometricEnableDialog from '../../components/BiometricEnableDialog';
-import type { LoginSession } from '../../utils/completeLogin';
 import { urlLogin } from '../../api/auth/loginService';
 import { getOtpRegister } from '../../api/signUp/signUpService';
 import { getAndroidId } from '../../utils/deviceId';
@@ -53,7 +51,7 @@ export default function OtpScreen() {
     flow, countryDetailsId, touchlessSignupId,
   } = route.params;
 
-  const [otp, setOtp] = useState<string[]>(Array(OTP_LENGTH).fill(''));
+  const [otp, setOtp] = useState<string[]>(new Array(OTP_LENGTH).fill(''));
   const [, setFocusedIndex] = useState(0);
   const [expiryTimer, setExpiryTimer] = useState(OTP_EXPIRY_SECONDS);
   const [resendTimer, setResendTimer] = useState(0);
@@ -74,7 +72,7 @@ export default function OtpScreen() {
     await completeLogin(sess);
   };
 
-  const inputRefs = useRef<Array<TextInput | null>>(Array(OTP_LENGTH).fill(null));
+  const inputRefs = useRef<Array<TextInput | null>>(new Array(OTP_LENGTH).fill(null));
   const isOtpComplete = otp.every((d) => d !== '');
 
   useEffect(() => { inputRefs.current[0]?.focus(); }, []);
@@ -157,7 +155,7 @@ export default function OtpScreen() {
         });
         newOtp = Number(response?.ResultData?.OTP);
       }
-      setOtp(Array(OTP_LENGTH).fill(''));
+      setOtp(new Array(OTP_LENGTH).fill(''));
       setExpiryTimer(OTP_EXPIRY_SECONDS);
       setOtpExpired(false);
       setResendTimer(RESEND_COOLDOWN);

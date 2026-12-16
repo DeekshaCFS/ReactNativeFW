@@ -5,7 +5,7 @@ import {
   ActivityIndicator, RefreshControl, } from 'react-native';
 import { COLORS } from '../../../theme/theme';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
-import { ms, sp, scale, hp } from '../../../utils/responsive';
+import { ms, sp, scale } from '../../../utils/responsive';
 import { getFocList, getFocStatusTagList, getDeleteFocRequestItem } from '../../../api/focItemRequest/focItemRequestService';
 import type { GetFOCListResultData, GetFOCStatusTagListResultData } from '../../../api/focItemRequest/focItemRequest.types';
 import { getCurrentUserId } from '../../../state/session';

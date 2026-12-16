@@ -2,7 +2,6 @@
 //
 // Directions and Places share one key, kept in the git-ignored ./mapsKey.ts.
 import { Platform } from 'react-native';
-import { GOOGLE_API_KEY } from './env';
 //
 // Google Directions API key used by the owner task-tracking map
 // (Java: R.string.direction_api_key, injected per build type from
@@ -10,14 +9,14 @@ import { GOOGLE_API_KEY } from './env';
 // fill it in (or wire it from a build-time env mechanism) before release.
 // While empty, the tracking map draws a straight line and shows Distance /
 // Time as "NA" -- the same as Java when the Directions call fails.
-export const DIRECTIONS_API_KEY = GOOGLE_API_KEY;
+export { GOOGLE_API_KEY as DIRECTIONS_API_KEY } from './env';
 
 // Google Places API key used by the address search (Java: R.string.place_api_key, injected per
 // build type from FW_Android/app/build.gradle -> PLACE_API_KEY). Left empty on purpose, like
 // DIRECTIONS_API_KEY above: fill it in (or wire it from a build-time env mechanism) before
 // release. While empty, the address search has no suggestions to offer and lets the person
 // confirm the text they typed (lat/long stay 0).
-export const PLACES_API_KEY = GOOGLE_API_KEY;
+export { GOOGLE_API_KEY as PLACES_API_KEY } from './env';
 
 // A Google key restricted to "Android apps" only accepts web-service calls (Places / Directions
 // over HTTP) that identify the calling app with these headers. The RN app is a different app

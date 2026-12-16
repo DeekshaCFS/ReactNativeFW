@@ -90,7 +90,7 @@ export const NotificationCard = ({
           </View>
         )}
 
-        {actions && actions.length > 0 && (
+        {!!actions?.length && (
           <View style={styles.actionsRow}>
             {actions.map(action => (
               <Pressable key={action.label} style={styles.actionBtn} onPress={action.onPress}>

@@ -393,7 +393,7 @@ const InvoiceDetailsScreen = ({
                 <View key={indexKey} style={styles.listRow}>
                   <Text style={[styles.rowCell, styles.eq, {textAlign: 'left'}]}>{line.ItemName ?? ''}</Text>
                   {/* Java InvoiceItemDetailsListAdapter: quantity 0 is shown as 1. */}
-                  <Text style={[styles.rowCell, styles.eq]}>{line.Quantity ? line.Quantity : 1}</Text>
+                  <Text style={[styles.rowCell, styles.eq]}>{line.Quantity || 1}</Text>
                   <Text style={[styles.rowCell, styles.eq]}>₹ {formatAmount(line.UnitPrice)}</Text>
                   <Text style={[styles.rowCell, styles.eq]}>₹ {formatAmount(line.TotalPrice)}</Text>
                 </View>

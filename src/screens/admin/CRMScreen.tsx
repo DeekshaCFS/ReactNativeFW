@@ -9,7 +9,7 @@ import {ms, sp} from '../../utils/responsive';
 import {COLORS} from '../../theme/theme';
 import {ensureSuccess} from '../../utils/apiResponse';
 import Ionicons from 'react-native-vector-icons/Ionicons';
-import {getCustomerTagList} from '../../api/customerList/customerListService';
+import { getCustomerTagList, getCustomerList, getStateList, getCityList, deleteCustomerDetails } from '../../api/customerList/customerListService';
 import SearchPickerModal, {type PickerOption} from '../../components/SearchPickerModal';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {HEADER_CONTENT_HEIGHT} from '../../components/AppHeader';
@@ -41,7 +41,6 @@ import RNFS from 'react-native-fs';
 import {getEnquiryList, addEnquiry, updateEnquiry} from '../../api/customerInquiry/customerInquiryService';
 import AppDateTimePicker from '../../components/AppDateTimePicker';
 import type {EnquiryListResultData} from '../../api/customerInquiry/customerInquiry.types';
-import {getCustomerList, getStateList, getCityList, deleteCustomerDetails} from '../../api/customerList/customerListService';
 import type {CustomerListResultData, StateDTOResultData, CityDTOResultData} from '../../api/customerList/customerList.types';
 import {getAdvanceServiceList} from '../../api/services/servicesService';
 import type {ServiceTypeListDTOResultData} from '../../api/services/services.types';
@@ -134,92 +133,7 @@ import PlaceSearchModal from '../../components/PlaceSearchModal';
 import {EnquiryIcon, InvoiceIcon, WhatsappIcon} from '../../components/FabIcons';
 import CustomerDetailsScreen from './CustomerDetailsScreen';
 import EditCustomerModal from './EditCustomerModal';
-import {
-  type ServiceNode,
-  type TaskTagOption,
-  THEME_PRIMARY,
-  HEADER_PRIMARY,
-  pad2,
-  getTodayDateString,
-  getTaskStartTimeString,
-  buildPhotoFileName,
-  getStringField,
-  getNumberField,
-  findFirstArrayDeep,
-  extractArray,
-  getCode,
-  getMessage,
-  isSuccessOrNoData,
-  normalizePhone,
-  formatPhoneWithCountryCode,
-  USER_ID_DIGIT_CODES,
-  encryptUserId,
-  formatDisplayDate,
-  type CustomerOption,
-  CUSTOMER_NAME_KEYS,
-  CUSTOMER_ID_KEYS,
-  CUSTOMER_PHONE_KEYS,
-  CUSTOMER_ADDRESS_KEYS,
-  CUSTOMER_STATE_KEYS,
-  CUSTOMER_CITY_KEYS,
-  CUSTOMER_PINCODE_KEYS,
-  CUSTOMER_LANDMARK_KEYS,
-  CUSTOMER_BRAND_KEYS,
-  CUSTOMER_LATITUDE_KEYS,
-  CUSTOMER_LONGITUDE_KEYS,
-  normalizeCustomerOption,
-  filterCustomerOptions,
-  type StateOption,
-  type CityOption,
-  LOOKUP_ID_KEYS,
-  LOOKUP_NAME_KEYS,
-  normalizeStateOption,
-  normalizeCityOption,
-  filterLookupOptions,
-  getEnquiryId,
-  getEnquiryDisplayNo,
-  getEnquiryCustomerName,
-  getEnquiryAddress,
-  getEnquiryPhone,
-  getEnquiryDate,
-  getEnquiryType,
-  getEnquiryTechnicalProblem,
-  getEnquirySpecialInstruction,
-  getEnquiryCustomerId,
-  getEnquiryState,
-  getEnquiryCity,
-  getEnquiryPinCode,
-  getEnquiryLandmark,
-  getEnquiryTime,
-  getEnquiryServiceTypeId,
-  getEnquiryServiceTypeName,
-  getEnquiryTaskTagId,
-  getEnquiryTaskTagName,
-  getEnquiryLocationId,
-  getEnquiryLongitude,
-  getEnquiryLocDescription,
-  getEnquiryLocName,
-  getEnquiryInquaryState,
-  getEnquiryReferenceId,
-  getEnquiryTaskId,
-  getEnquiryTaskTypeId,
-  getEnquiryTechnicalNote,
-  ENQUIRY_IMAGE_FIELD_SETS,
-  IMAGE_EXTENSION_PATTERN,
-  resolveImageOrigin,
-  looksLikeImagePath,
-  resolveImageUrl,
-  getEnquiryImageSlotSources,
-  fetchImageAsBase64,
-  SERVICE_CHILD_KEYS,
-  SERVICE_LABEL_KEYS,
-  SERVICE_ID_KEYS,
-  getServiceChildArray,
-  buildServiceTree,
-  filterServiceTree,
-  normalizeTaskTag,
-  styles,
-} from './crmShared';
+import { type ServiceNode, type TaskTagOption, THEME_PRIMARY, getTodayDateString, getTaskStartTimeString, buildPhotoFileName, getStringField, getNumberField, extractArray, getCode, getMessage, isSuccessOrNoData, normalizePhone, formatPhoneWithCountryCode, encryptUserId, type CustomerOption, CUSTOMER_NAME_KEYS, CUSTOMER_ID_KEYS, CUSTOMER_PHONE_KEYS, CUSTOMER_ADDRESS_KEYS, CUSTOMER_STATE_KEYS, CUSTOMER_CITY_KEYS, CUSTOMER_PINCODE_KEYS, CUSTOMER_LANDMARK_KEYS, normalizeCustomerOption, filterCustomerOptions, type StateOption, type CityOption, normalizeStateOption, normalizeCityOption, filterLookupOptions, getEnquiryId, getEnquiryDisplayNo, getEnquiryCustomerName, getEnquiryAddress, getEnquiryPhone, getEnquiryDate, getEnquiryType, getEnquiryTechnicalProblem, getEnquirySpecialInstruction, getEnquiryCustomerId, getEnquiryState, getEnquiryCity, getEnquiryPinCode, getEnquiryLandmark, getEnquiryTime, getEnquiryServiceTypeId, getEnquiryServiceTypeName, getEnquiryTaskTagId, getEnquiryTaskTagName, getEnquiryLocationId, getEnquiryLongitude, getEnquiryLocDescription, getEnquiryLocName, getEnquiryInquaryState, getEnquiryReferenceId, getEnquiryTaskId, getEnquiryTaskTypeId, getEnquiryTechnicalNote, getEnquiryImageSlotSources, fetchImageAsBase64, buildServiceTree, filterServiceTree, normalizeTaskTag, styles } from './crmShared';
 import {formatTimeHHMMSS} from '../../utils/timeFormat';
 import TabStrip from '../../components/TabStrip';
 import { showFailureMsg, showSuccessMsg, showToast } from '../../utils/toast';
@@ -765,11 +679,11 @@ const CRMScreen = ({
   // Picker values from the stored strings (yyyy-mm-dd / HH:mm:ss), today or now when empty.
   const enquiryDateValue = (() => {
     const d = new Date(`${enquiryDate.trim()}T00:00:00`);
-    return isNaN(d.getTime()) ? new Date() : d;
+    return Number.isNaN(d.getTime()) ? new Date() : d;
   })();
   const enquiryTimeValue = (() => {
     const d = new Date();
-    const match = enquiryTime.trim().match(/^(\d{1,2}):(\d{2})/);
+    const match = /^(\d{1,2}):(\d{2})/.exec(enquiryTime.trim());
     if (match) d.setHours(Number(match[1]), Number(match[2]), 0, 0);
     return d;
   })();
@@ -1446,7 +1360,7 @@ const CRMScreen = ({
     );
 
     imageSlots.forEach((slot, index) => {
-      if (slot && slot.isRemoteUrl) {
+      if (slot?.isRemoteUrl) {
         fetchImageAsBase64(slot.uri)
           .then(base64 => {
             if (!base64) {
@@ -2358,7 +2272,7 @@ const CRMScreen = ({
                       placeholderTextColor={COLORS.lightGray}
                       value={pinCode}
                       onChangeText={text =>
-                        setPinCode(text.replace(/[^0-9]/g, '').slice(0, 6))
+                        setPinCode(text.replace(/\D/g, '').slice(0, 6))
                       }
                       keyboardType="number-pad"
                       inputAccessoryViewID={numpadAccessoryId("number-pad")}

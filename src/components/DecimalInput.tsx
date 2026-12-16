@@ -28,10 +28,10 @@ export const padDecimal = (text: string, decimals: number = AMOUNT_DECIMALS): st
   return Number.isFinite(n) ? n.toFixed(decimals) : t;
 };
 
-const WRAPPER_KEYS = [
+const WRAPPER_KEYS = new Set<string>([
   'flex', 'flexGrow', 'flexShrink', 'flexBasis', 'width', 'minWidth', 'maxWidth', 'margin', 'marginTop',
   'marginBottom', 'marginLeft', 'marginRight', 'marginHorizontal', 'marginVertical', 'alignSelf',
-];
+]);
 
 type Props = Omit<React.ComponentProps<typeof TextInput>, 'keyboardType' | 'maxLength'> & {
   /** Floating caption on the border (used when the field has no separate label). */
@@ -116,14 +116,14 @@ export default function DecimalInput({
 function pickWrapperKeys(style: any) {
   const flat: Record<string, any> = StyleSheet.flatten(style) ?? {};
   const out: Record<string, any> = {};
-  Object.keys(flat).forEach(k => { if (WRAPPER_KEYS.includes(k)) out[k] = flat[k]; });
+  Object.keys(flat).forEach(k => { if (WRAPPER_KEYS.has(k)) out[k] = flat[k]; });
   return out;
 }
 
 function omitWrapperKeys(style: any) {
   const flat: Record<string, any> = StyleSheet.flatten(style) ?? {};
   const out: Record<string, any> = {};
-  Object.keys(flat).forEach(k => { if (!WRAPPER_KEYS.includes(k)) out[k] = flat[k]; });
+  Object.keys(flat).forEach(k => { if (!WRAPPER_KEYS.has(k)) out[k] = flat[k]; });
   return out;
 }
 

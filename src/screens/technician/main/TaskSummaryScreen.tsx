@@ -19,7 +19,7 @@ import type { AllChkPointInputFormDTOResultData } from '../../../api/fsrManageme
 import { getCurrentCountryCode, getCurrentCurrencySymbol, getCurrentUserProfile } from '../../../state/session';
 import { getIsHNGClient } from '../../../api/users/usersService';
 import type { TasksListResultData as Task, TaskClosureResultData as TaskClosurePayload, UpdateReIssuedItemsMultipleItemAssigned } from '../../../api/task/task.types';
-import { resetToTabsThen, finishTaskFlowToHome } from '../../../navigation/taskFlowNavigation';
+import { resetToTabsThen } from '../../../navigation/taskFlowNavigation';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { showFailureMsg, showSuccessMsg } from '../../../utils/toast';
 import { getNetworkQuality, isPostable } from '../../../offline/networkQuality';
