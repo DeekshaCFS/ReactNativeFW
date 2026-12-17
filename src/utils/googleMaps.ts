@@ -98,7 +98,8 @@ const ROUTES = 'https://routes.googleapis.com/directions/v2:computeRoutes';
 // recently -- it answers REQUEST_DENIED -- so the Routes API is tried first. Same Google road
 // network and the same leg numbers; English + metric keep the text in Java's "15.3 km" /
 // "23 mins" style whatever the device language is.
-async function routesApiDirections(from: LatLng, to: LatLng): Promise<GoogleRoute | null> {
+// 'no-route': the API answered but there is no drivable route, so the legacy call cannot help.
+async function routesApiDirections(from: LatLng, to: LatLng): Promise<GoogleRoute | 'no-route' | null> {
   if (!PLACES_API_KEY) return null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
@@ -128,7 +129,10 @@ async function routesApiDirections(from: LatLng, to: LatLng): Promise<GoogleRout
     }
     const route = data?.routes?.[0];
     const encoded = route?.polyline?.encodedPolyline;
-    if (!route || !encoded) return null;
+    if (!route || !encoded) {
+      console.warn('Google routes: no driving route between', from, to);
+      return 'no-route';
+    }
     const seconds = parseInt(String(route.duration ?? '0').replace('s', ''), 10) || 0;
     const distanceKm = (route.distanceMeters ?? 0) / 1000;
     return {
@@ -147,6 +151,7 @@ async function routesApiDirections(from: LatLng, to: LatLng): Promise<GoogleRout
 
 export async function googleDirections(from: LatLng, to: LatLng): Promise<GoogleRoute | null> {
   const viaRoutesApi = await routesApiDirections(from, to);
+  if (viaRoutesApi === 'no-route') return null;
   if (viaRoutesApi) return viaRoutesApi;
 
   if (!PLACES_API_KEY) return null;
