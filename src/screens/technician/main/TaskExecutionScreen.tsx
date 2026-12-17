@@ -86,6 +86,9 @@ const readOfflineBeforeInfo = async (taskId: number) => {
   return { photos, note: before.DeviceInfoNotes };
 };
 
+const secondsSince = (startedAt: number): number =>
+  startedAt > 0 ? Math.max(0, Math.floor((Date.now() - startedAt) / 1000)) : 0;
+
 // Java: the task was already started (or is on hold after having been started), so offer CONTINUE.
 const canContinueTask = (task: Task): boolean =>
   !!task.StartDate && (task.TaskState === 1 || (task.TaskState === 0 && task.TaskStatus === 'OnHold'));
@@ -132,6 +135,9 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
   const [uid, setUid] = useState<string | null>(null);
   const [seconds, setSeconds] = useState(0);
   const [isRunning, setIsRunning] = useState(false);
+  // Like Java's Chronometer, the timer is "now - base", so it keeps counting in the background.
+  const startedAtRef = useRef(0);
+  const resumingRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const [showUploadSheet, setShowUploadSheet] = useState(false);
@@ -195,7 +201,9 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
 
   useEffect(() => {
     if (isRunning) {
-      timerRef.current = setInterval(() => setSeconds(prev => prev + 1), 1000);
+      const tick = () => setSeconds(secondsSince(startedAtRef.current));
+      tick();
+      timerRef.current = setInterval(tick, 1000);
     } else if (timerRef.current) {
       clearInterval(timerRef.current);
     }
@@ -218,6 +226,7 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
       // (now - StartDate).
       setSeconds(0);
       setIsRunning(false);
+      startedAtRef.current = 0;
 
       if (canContinueTask(routeTask)) {
         setShowContinue(true);
@@ -297,11 +306,9 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
   const handleStart = () => {
     if (showContinue) {
       // Java: already-running task (STARTED_NOT_ENDED) just resumes the timer from
-      // (now - StartDate) with no API call. An on-hold task restarts from 0.
+      // (now - StartDate). An on-hold task restarts from 0.
       if (routeTask.TaskState === 1 && routeTask.StartDate) {
-        setSeconds(Math.max(0, Math.floor((Date.now() - Number(routeTask.StartDate)) / 1000)));
-        setShowContinue(false);
-        setIsRunning(true);
+        void resumeTimer();
         return;
       }
       setShowContinue(false);
@@ -313,6 +320,26 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
     // which starts with empty slots.
     setUploadPhotos([]);
     setShowUploadSheet(true);
+  };
+
+  // Unlike Java, which trusts the row it was opened from: the Task tab's list
+  // (TaskList/AllTasksListByUserId) returns StartDate shifted by the time-zone offset (5 h 30 min
+  // early in India), while Home's list does not. Read it from the single-task record instead.
+  const resumeTimer = async () => {
+    if (resumingRef.current) return;
+    resumingRef.current = true;
+    try {
+      const userId = Number(uid || (await AsyncStorage.getItem('uid')));
+      const record: any = await getTaskById({ UserId: userId, TaskID: routeTask.Id })
+        .then(response => response?.ResultData?.[0])
+        .catch(() => null); // offline: the row's value is all there is
+      startedAtRef.current = Number(record?.StartDate || routeTask.StartDate);
+      setSeconds(secondsSince(startedAtRef.current));
+      setShowContinue(false);
+      setIsRunning(true);
+    } finally {
+      resumingRef.current = false;
+    }
   };
 
   const startTask = async () => {
@@ -327,6 +354,8 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
       console.log('START RESPONSE', response);
 
       if (response?.Code === '200') {
+        startedAtRef.current = Date.now();
+        setSeconds(0);
         setShowContinue(false);
         setIsRunning(true);
 
@@ -391,6 +420,8 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
         // Show the photos taken in the start sheet in the before-task row.
         setPhotos(presentPhotos);
         setShowUploadSheet(false);
+        startedAtRef.current = Date.now();
+        setSeconds(0);
         setShowContinue(false);
         setIsRunning(true);
         setTaskDetail(prev => (prev ? { ...prev, TaskState: 1 } : prev));
@@ -578,7 +609,7 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
     // this screen (where START would post TaskState 1 and regress the task).
     resetToTabsThen(navigation, {
       name: 'TaskClosure',
-      params: { task: endedTask, elapsedSeconds: seconds },
+      params: { task: endedTask, elapsedSeconds: secondsSince(startedAtRef.current) },
     });
   };
 
