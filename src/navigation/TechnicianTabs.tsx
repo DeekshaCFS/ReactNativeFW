@@ -46,6 +46,7 @@ import AboutFieldwebScreen from '../screens/technician/drawer/AboutFieldweb';
 import { unmountOnBlur, pushedScreenOptions } from './tabScreenHelpers';
 import { requestLocationPermission } from '../utils/locationPermision';
 import { putLiveLocation } from '../utils/firebaseLiveLocation';
+import { acceptFix } from '../tracking/locationFilter';
 
 import {useTranslation} from 'react-i18next';
 export type TechnicianTabParamList = {
@@ -153,6 +154,7 @@ export default function TechnicianTabs() {
       const userId = Number(uid);
       watchIdRef.current = Geolocation.watchPosition(
         position => {
+          if (!acceptFix(position)) return;
           void putLiveLocation(userId, position.coords.latitude, position.coords.longitude);
         },
         () => {},

@@ -16,7 +16,8 @@ import { Platform } from 'react-native';
 import { addTravelledPathHistory } from '../api/travelledPath/travelledPathService';
 import type { TravelledPathPoint } from '../api/travelledPath/travelledPath.types';
 import { addUpdateDeviceStatus } from '../api/deviceStatus/deviceStatusService';
-import { getCurrentPosition } from '../utils/locationPermision';
+import { getCurrentFix } from '../utils/locationPermision';
+import { acceptFix } from './locationFilter';
 import { putLiveLocation } from '../utils/firebaseLiveLocation';
 import { trackingNative } from './trackingController';
 
@@ -68,8 +69,9 @@ const postDeviceStatus = async (tick: TrackingTick): Promise<void> => {
 
 const currentFix = async (): Promise<{ latitude: number; longitude: number } | null> => {
   try {
-    const position = await getCurrentPosition();
-    return { latitude: position.latitude, longitude: position.longitude };
+    const fix = await getCurrentFix();
+    if (!acceptFix(fix)) return null;
+    return { latitude: fix.coords.latitude, longitude: fix.coords.longitude };
   } catch (error) {
     console.log('[tracking] no fix this tick:', error);
     return null;

@@ -1,3 +1,4 @@
+import {HELP_VIDEOS, openHelpVideo} from '../../components/HelpVideoButton';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {ms, sp} from '../../utils/responsive';
 import {ensureSuccess} from '../../utils/apiResponse';
@@ -239,12 +240,12 @@ const ManageBalanceModal = ({
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.panelContent}>
-            <View style={styles.howToRow}>
+            <Pressable style={styles.howToRow} onPress={() => openHelpVideo(HELP_VIDEOS.balance)}>
               <View style={styles.howToPlayIcon}>
                 <Ionicons name="play" size={ms(11)} color="#FFFFFF" />
               </View>
               <Text style={styles.howToText}>{t('hadddecbal')}</Text>
-            </View>
+            </Pressable>
 
             <View style={styles.segmentGroup}>
               <Pressable

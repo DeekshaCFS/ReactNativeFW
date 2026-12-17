@@ -1,8 +1,9 @@
+import {HELP_VIDEOS, openHelpVideo} from '../../components/HelpVideoButton';
 import { numpadAccessoryId } from '../../components/NumpadDoneBar';
 // src/screens/admin/AddFieldworkerModal.tsx
 
 import React, {useMemo, useState} from 'react';
-import { ActivityIndicator, Platform, ScrollView, StatusBar, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Platform, ScrollView, StatusBar, Text, TouchableOpacity, View, Pressable} from 'react-native';
 import Modal from '../../components/AppModal';
 import {addBulkFieldworkers} from '../../api/umEmployeeList/umEmployeeListService';
 import {isIndiaCountryDetailsId} from '../../state/session';
@@ -271,12 +272,12 @@ const AddFieldworkerModal: React.FC<AddFieldworkerModalProps> = ({
           contentContainerStyle={scrollContentStyle}
           keyboardShouldPersistTaps="handled">
           <View style={topRowStyle}>
-            <View style={howToStyle}>
+            <Pressable style={howToStyle} onPress={() => openHelpVideo(HELP_VIDEOS.addTechnician)}>
               <View style={playIconStyle}>
                 <Ionicons name="play" size={scale(11)} color="#FFFFFF" />
               </View>
               <Text style={howToTextStyle}>{t('haddtech')}</Text>
-            </View>
+            </Pressable>
             <TouchableOpacity
               style={submitPillStyle}
               onPress={handleSubmit}

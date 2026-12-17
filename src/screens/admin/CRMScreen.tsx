@@ -1,3 +1,4 @@
+import HelpVideoButton, {HELP_VIDEOS} from '../../components/HelpVideoButton';
 import { numpadAccessoryId } from '../../components/NumpadDoneBar';
 // src/screens/admin/CRMScreen.tsx
 
@@ -2058,6 +2059,7 @@ const CRMScreen = ({
               <Text style={eq.modalHeaderTitle}>
                 {editingEnquiryId ? tr('Edit Enquiry') : tr('Enquiry')}
               </Text>
+              <HelpVideoButton videoId={HELP_VIDEOS.enquiry} />
               <TouchableOpacity onPress={closeAddEnquiryModal}>
                 <Ionicons name="close" style={eq.modalCloseIcon} />
               </TouchableOpacity>

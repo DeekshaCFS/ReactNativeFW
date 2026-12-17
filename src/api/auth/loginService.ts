@@ -49,3 +49,9 @@ export const urlLogin = async (data: TouchlessLoginRequest): Promise<TouchlessLo
   const response = await apiClient.post('Login/UserLoginMobile', data);
   return response.data;
 };
+
+/** Login after a fingerprint / face check (Java: doTouchlessBioMetricLogin). */
+export const biometricLogin = async (data: TouchlessLoginRequest): Promise<TouchlessLoginResponse> => {
+  const response = await apiClient.post('Login/BiometricUserLoginMobile', data);
+  return response.data;
+};

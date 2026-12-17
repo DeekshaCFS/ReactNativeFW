@@ -1,3 +1,4 @@
+import {userPreferLanguage} from '../api/auth/loginService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {I18nManager} from 'react-native';
 import i18n from 'i18next';
@@ -61,6 +62,14 @@ export async function setAppLanguage(code: LanguageCode): Promise<void> {
   await AsyncStorage.setItem(STORAGE_KEY, code);
   await i18n.changeLanguage(code);
   applyRTL(code);
+  await saveLanguageOnServer(code);
+}
+
+// Java HomeActivityNew.updatePrefLanguage: the server keeps the signed-in user's language.
+async function saveLanguageOnServer(code: LanguageCode) {
+  const userId = await AsyncStorage.getItem('uid');
+  if (!userId) return;
+  await userPreferLanguage({userId: Number(userId), PreferredLanguage: code}).catch(() => {});
 }
 
 export default i18n;

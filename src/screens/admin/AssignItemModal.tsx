@@ -1,5 +1,6 @@
 // src/screens/admin/AssignItemModal.tsx
 
+import HelpVideoButton, {HELP_VIDEOS} from '../../components/HelpVideoButton';
 import React, { useCallback, useEffect, useState } from 'react';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import {ms, sp} from '../../utils/responsive';
@@ -261,6 +262,7 @@ const AssignItemModal: React.FC<AssignItemModalProps> = ({
           <View style={styles.modalSheet}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalHeaderTitle}>{t('assign_item')}</Text>
+              <HelpVideoButton videoId={HELP_VIDEOS.addItem} />
               <TouchableOpacity onPress={handleClose}>
                 <Ionicons name="close" style={styles.modalCloseIcon} />
               </TouchableOpacity>

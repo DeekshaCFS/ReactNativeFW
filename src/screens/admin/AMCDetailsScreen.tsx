@@ -1,3 +1,5 @@
+import HelpVideoButton, {HELP_VIDEOS} from '../../components/HelpVideoButton';
+import {getCurrentUserId} from '../../state/session';
 import { numpadAccessoryId } from '../../components/NumpadDoneBar';
 // src/screens/admin/AMCDetailsScreen.tsx
 
@@ -21,7 +23,7 @@ import Modal from '../../components/AppModal';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { getAmcReportDetails, getAmcDetailsForEdit, putAmcDetails, deleteAmc, renewAmcDetails, getServiceOccurrenceList, getReminderModeList, getAmcUpcomingValidation } from '../../api/amc/amcService';
+import { getAmcReportDetails, getAmcDetailsForEdit, putAmcDetails, deleteAmc, renewAmcDetails, getAmcRenewalDetails, getServiceOccurrenceList, getReminderModeList, getAmcUpcomingValidation } from '../../api/amc/amcService';
 import SearchPickerModal, { type PickerOption } from '../../components/SearchPickerModal';
 import AppDateTimePicker from '../../components/AppDateTimePicker';
 import { getResultData, normalizeLookupOption } from './AMCDashboardScreen';
@@ -49,6 +51,7 @@ const THEME_GRAY_TEXT = '#525760';
 const THEME_BORDER = '#E5E7EB';
 
 const styles = StyleSheet.create({
+  historyLink: {color: COLORS.primary, fontWeight: '600', textAlign: 'right', paddingVertical: ms(6)},
   // fragment_amc_details_new.xml: red background, white card with 30dp top corners.
   safeArea: {
     flex: 1,
@@ -902,8 +905,8 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
   // Server refusal of the delete (Java shows it as a toast; here it stays in the sheet).
   const [deleteRefusal, setDeleteRefusal] = useState<string | null>(null);
   const [placeSearchOpen, setPlaceSearchOpen] = useState(false);
-  const [historyRows] = useState<Record<string, unknown>[]>([]);
-  const [isHistoryLoading] = useState(false);
+  const [historyRows, setHistoryRows] = useState<Record<string, unknown>[]>([]);
+  const [isHistoryLoading, setIsHistoryLoading] = useState(false);
   const [renewModalVisible, setRenewModalVisible] = useState(false);
   const [renewActivationDate, setRenewActivationDate] = useState('');
   const [renewContractDate, setRenewContractDate] = useState('');
@@ -1474,6 +1477,23 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
     reminder: {title: t('reminder'), options: reminderOptions},
   });
 
+  // Java shows the history only for a renewed AMC (RootAMCsId set).
+  const rootAmcId = toNumberValue(getFirstValue(getRawRecord(), ['RootAMCsId', 'rootAMCsId']));
+
+  const openHistory = async () => {
+    setHistoryVisible(true);
+    setIsHistoryLoading(true);
+    try {
+      const response = await getAmcRenewalDetails({UserId: getCurrentUserId() || ownerId, AmcsId: rootAmcId});
+      const rows: unknown = response?.ResultData;
+      setHistoryRows(Array.isArray(rows) ? (rows as Record<string, unknown>[]) : []);
+    } catch (err) {
+      showFailureMsg(toUserMessage(err, 'Could not load the renewal history.'));
+    } finally {
+      setIsHistoryLoading(false);
+    }
+  };
+
   const renderHistoryBody = () => {
     if (isHistoryLoading) {
       return <ActivityIndicator color={THEME_PRIMARY} style={{marginVertical: 24}} />;
@@ -1717,6 +1737,11 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
 
         <Text style={[styles.sectionTitle, {marginTop: 20}]}>{t('amc_details')}</Text>
         <View style={styles.sectionBody}>
+        {rootAmcId ? (
+          <Pressable onPress={openHistory}>
+            <Text style={styles.historyLink}>{tr('AMC History')}</Text>
+          </Pressable>
+        ) : null}
         <DetailRow label={t('activation_date')} value={details.activationDate} first />
         <DetailRow label={t('contract_date')} value={details.contractDate} />
         <DetailRow label={t('expiry_date')} value={details.expiryDate} />
@@ -1764,6 +1789,7 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
           <View style={styles.modalCard}>
             <View style={styles.modalHeaderRow}>
               <Text style={styles.modalTitle}>{t('rn_renew_amc')}</Text>
+              <HelpVideoButton videoId={HELP_VIDEOS.amc} color={COLORS.primary} />
               <Pressable onPress={() => setRenewModalVisible(false)} hitSlop={10}>
                 <Text style={styles.modalCloseIcon}>✕</Text>
               </Pressable>
@@ -1841,6 +1867,7 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
           <View style={styles.editModalPanel}>
             <View style={styles.editModalHeader}>
               <Text style={styles.editModalTitle}>{t('rn_update_amc')}</Text>
+              <HelpVideoButton videoId={HELP_VIDEOS.amc} />
               <Pressable
                 style={styles.editModalClose}
                 onPress={() => setEditModalVisible(false)}

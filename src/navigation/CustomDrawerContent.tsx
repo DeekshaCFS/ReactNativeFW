@@ -224,14 +224,14 @@ export default function CustomDrawerContent({ navigation }: DrawerContentCompone
             { icon: 'Passbook',                 label: t('title_passbook'),         section: 'Passbook' },
             { icon: 'Amc',              label: t('title_amc'),              section: 'AMC' },
             { icon: 'Services',                 label: t('title_add_services'),         section: 'Services' },
-            { icon: 'Accounts',          label: 'Accounts',         section: 'Accounts' },
-            { icon: 'Leads',                 label: 'Leads',            section: 'Leads' },
-            { icon: 'BrandPng',              label: 'Brand Management', section: 'Brand Management' },
+            { icon: 'Accounts',          label: tr('Accounts'),         section: 'Accounts' },
+            { icon: 'Leads',                 label: tr('Leads'),            section: 'Leads' },
+            { icon: 'BrandPng',              label: tr('Brand Management'), section: 'Brand Management' },
             ...(showAttendance
               ? [{ icon: 'Attendance', label: t('attendance'), screen: 'Attendance' }]
               : []),
             { icon: 'FieldwebAi',       label: t('AI'),      screen: 'FieldWeb AI' },
-            { icon: 'DemoPng',         label: 'Book App Demo',    screen: 'Book App Demo' },
+            { icon: 'DemoPng',         label: tr('Book App Demo'),    screen: 'Book App Demo' },
             { icon: 'Settings',               label: t('settings'),         screen: 'Settings' },
             ...(showCheckOut
               ? [{ icon: 'CheckOut',   label: t('title_check_out'),       screen: null }]
@@ -240,7 +240,7 @@ export default function CustomDrawerContent({ navigation }: DrawerContentCompone
         : [
             { icon: 'ItemInventory',                   label: t('item_inventory'),  screen: 'Issued Items' },
             { icon: 'Passbook',                   label: t('expenditure'),     screen: 'Expenditure' },
-            { icon: 'RoutineService',                   label: 'Routine Service', screen: 'Routine Service' },
+            { icon: 'RoutineService',                   label: tr('Routine Service'), screen: 'Routine Service' },
             { icon: 'FieldwebAi',       label: t('AI'),     screen: 'FieldWeb AI' },
             { icon: 'Settings',               label: t('settings'),        screen: 'Settings' },
             { icon: 'CheckOut',   label: t('title_check_out'),       screen: null },

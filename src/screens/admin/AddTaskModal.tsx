@@ -1,3 +1,4 @@
+import HelpVideoButton, {HELP_VIDEOS} from '../../components/HelpVideoButton';
 import { numpadAccessoryId } from '../../components/NumpadDoneBar';
 // src/screens/admin/AddTaskModal.tsx
 
@@ -3010,6 +3011,7 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
           <View style={styles.modalSheet}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalHeaderTitle}>{formTitle}</Text>
+              <HelpVideoButton videoId={HELP_VIDEOS.addTask} />
               <TouchableOpacity onPress={onClose}>
                 <Ionicons name="close" style={styles.modalCloseIcon} />
               </TouchableOpacity>
