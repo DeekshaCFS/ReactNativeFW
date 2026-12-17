@@ -1,3 +1,4 @@
+import {stampPhotoOnIos} from '../../utils/photoStamp';
 import HelpVideoButton, {HELP_VIDEOS} from '../../components/HelpVideoButton';
 import { numpadAccessoryId } from '../../components/NumpadDoneBar';
 // src/screens/admin/CRMScreen.tsx
@@ -1207,7 +1208,7 @@ const CRMScreen = ({
     }
     const asset = result.assets?.[0];
     if (asset) {
-      applyPickedPhoto(slotIndex, asset);
+      applyPickedPhoto(slotIndex, await stampPhotoOnIos(asset, 'camera'));
     }
   };
 
@@ -1227,7 +1228,7 @@ const CRMScreen = ({
     }
     const asset = result.assets?.[0];
     if (asset) {
-      applyPickedPhoto(slotIndex, asset);
+      applyPickedPhoto(slotIndex, await stampPhotoOnIos(asset, 'gallery'));
     }
   };
 

@@ -1,3 +1,4 @@
+import {stampPhotoOnIos} from '../../utils/photoStamp';
 import { numpadAccessoryId } from '../../components/NumpadDoneBar';
 // src/screens/admin/AddLeadModal.tsx
 //
@@ -217,14 +218,14 @@ export default function AddLeadModal({ visible, onClose, onSuccess, technician =
 
   const choosePhoto = (slot: number) => {
     const options = { mediaType: 'photo' as const, includeBase64: true, quality: 0.6 as const };
-    const handle = (result: any, label: string) => {
+    const handle = async (result: any, label: string) => {
       if (result.didCancel) return;
       if (result.errorCode) {
         showToast(result.errorMessage || `Unable to open ${label.toLowerCase()}.`);
         return;
       }
       const asset = result.assets?.[0];
-      if (asset) setPhoto(slot, asset);
+      if (asset) setPhoto(slot, await stampPhotoOnIos(asset, label === 'Camera' ? 'camera' : 'gallery'));
     };
     showImageSourceDialog(
       async () => handle(await launchCameraWithPermission(options), 'Camera'),

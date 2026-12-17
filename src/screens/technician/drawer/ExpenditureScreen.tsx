@@ -5,6 +5,7 @@
 // selected day (prev/next day arrows, same as the owner's read-only
 // TechnicianExpenseDetailsModal) and lets the technician add a new expense
 // with a photo via Expenditure/AddExpense.
+import {stampPhoto} from '../../../utils/photoStamp';
 import { launchCameraWithPermission } from '../../../utils/cameraPermission';
 import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Image, ActivityIndicator } from 'react-native';
 import Modal from '../../../components/AppModal';
@@ -105,7 +106,7 @@ export default function ExpenditureScreen() {
       return;
     }
     const asset = result.assets?.[0];
-    if (asset) applyPickedImage(asset);
+    if (asset) applyPickedImage(await stampPhoto(asset, 'camera'));
   };
 
   const pickImageFromGallery = async () => {
@@ -116,7 +117,7 @@ export default function ExpenditureScreen() {
       return;
     }
     const asset = result.assets?.[0];
-    if (asset) applyPickedImage(asset);
+    if (asset) applyPickedImage(await stampPhoto(asset, 'gallery'));
   };
 
   const choosePhotoSource = () => {

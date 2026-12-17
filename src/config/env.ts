@@ -35,4 +35,6 @@ export const BIOMETRIC_ENROLL_WITHOUT_OTP = !IS_PROD && flag('BIOMETRIC_ENROLL_W
 
 // ---- Per-environment values ----
 export const GOOGLE_API_KEY = read('GOOGLE_API_KEY');
+// Maps SDK for iOS; falls back to the shared key.
+export const GOOGLE_MAPS_IOS_KEY = read('GOOGLE_MAPS_IOS_KEY') || GOOGLE_API_KEY;
 export const ANDROID_CERT_SHA1 = read('ANDROID_CERT_SHA1');

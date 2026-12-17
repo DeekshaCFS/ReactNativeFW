@@ -18,6 +18,7 @@ class MainApplication : Application(), ReactApplication {
           add(BiometricAuthPackage())
           add(NetworkSpeedPackage())
           add(TrackingPackage())
+          add(PhotoStampPackage())
         },
     )
   }

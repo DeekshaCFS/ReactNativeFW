@@ -1,5 +1,6 @@
 // src/screens/technician/main/PaymentReceivedScreen.tsx
 
+import {stampPhoto} from '../../../utils/photoStamp';
 import { launchCameraWithPermission } from '../../../utils/cameraPermission';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -205,8 +206,9 @@ export default function PaymentReceivedScreen({ navigation, route }: any) {
   const pickProofPhoto = (source: 'camera' | 'gallery') => {
     const options = { mediaType: 'photo' as const, includeBase64: true, quality: 0.8 as const };
     const launch = source === 'camera' ? launchCameraWithPermission : launchImageLibrary;
-    launch(options).then(result => {
-      const asset = result.assets?.[0];
+    launch(options).then(async result => {
+      const picked = result.assets?.[0];
+      const asset = picked && (await stampPhoto(picked, source));
       if (asset?.uri && asset.base64) {
         setProofPhoto({ uri: asset.uri, base64: asset.base64 });
       }

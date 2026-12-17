@@ -12,6 +12,7 @@
 //     text), which blocks the JS thread for seconds. Photos are now capped at 1280 px.
 //  3. The default 'pageSheet' presentation can clash with a sheet that is already open. The
 //     picker is presented full screen instead.
+import {stampPhoto} from './photoStamp';
 import { Platform } from 'react-native';
 import { launchImageLibrary, type Asset } from 'react-native-image-picker';
 import { launchCameraWithPermission } from './cameraPermission';
@@ -69,7 +70,7 @@ export async function pickPhoto(source: PhotoSource): Promise<Asset | null> {
       return null;
     }
     const asset = result.assets?.[0];
-    return asset?.uri ? asset : null;
+    return asset?.uri ? await stampPhoto(asset, source) : null;
   } catch (e: any) {
     showFailureMsg(e?.message || 'Unable to open the camera');
     return null;

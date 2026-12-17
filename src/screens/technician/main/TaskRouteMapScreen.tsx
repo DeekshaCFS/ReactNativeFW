@@ -3,11 +3,12 @@
 // Java StartTaskTrackingFragmentNew (start_task_tracking_frag.xml): the map fills the screen, a
 // collapsible task card floats under the app header, START NAVIGATION / Skip sit at the bottom
 // and, once navigation was started or skipped, the "Have you reached your destination?" card.
+import {MAP_PROVIDER} from '../../../config/mapProvider';
 import React, { useState, useRef, useEffect } from 'react';
 import {
   View, Text, StyleSheet, Pressable, Animated, LayoutAnimation, Linking, Alert, Platform, Image,
 } from 'react-native';
-import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
+import MapView, { Marker, Polyline } from 'react-native-maps';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { COLORS } from '../../../theme/theme';
 import { ms, sp, useAppHeaderHeight } from '../../../utils/responsive';
@@ -224,7 +225,7 @@ export default function TaskRouteMapScreen({ navigation, route }: Props) {
       <MapView
         ref={mapRef}
         style={styles.map}
-        provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
+        provider={MAP_PROVIDER}
         customMapStyle={FIELDWEB_MAP_STYLE}
         // Java: my-location button off, zoom controls on; the technician is drawn as a marker.
         showsUserLocation={false}

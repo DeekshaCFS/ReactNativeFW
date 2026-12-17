@@ -1,5 +1,6 @@
 // src/screens/admin/TaskDetailsScreen.tsx
 
+import {MAP_PROVIDER} from '../../config/mapProvider';
 import React, {useEffect, useRef, useState} from 'react';
 import {
   ActivityIndicator,
@@ -7,7 +8,6 @@ import {
   Easing,
   Image,
   Linking,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -23,7 +23,7 @@ import type {
 import type {TaskListItem} from './adminLegacyApiTypes';
 import {getStringField, getNumberField} from './crmShared';
 import {ms, sp} from '../../utils/responsive';
-import MapView, {Marker, PROVIDER_GOOGLE} from 'react-native-maps';
+import MapView, {Marker} from 'react-native-maps';
 import {FieldWebLocationPin} from '../../components/MapMarkers';
 import {FIELDWEB_MAP_STYLE} from '../../config/mapStyle';
 import {formatAmount} from '../../utils/decimal';
@@ -179,7 +179,7 @@ const CompletedTaskMap = ({latitude, longitude, title, customerName}: {
     <View style={styles.completedMap}>
       <MapView
         style={StyleSheet.absoluteFill}
-        provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
+        provider={MAP_PROVIDER}
         customMapStyle={FIELDWEB_MAP_STYLE}
         showsUserLocation
         showsMyLocationButton={false}

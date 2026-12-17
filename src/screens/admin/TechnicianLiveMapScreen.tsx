@@ -6,10 +6,11 @@
 // button, no filters, no info window) -- see firebaseLiveLocation.ts for
 // the data source.
 
+import {MAP_PROVIDER} from '../../config/mapProvider';
 import React, {useEffect, useRef, useState} from 'react';
-import {ActivityIndicator, Platform, Pressable, StyleSheet, Text, View} from 'react-native';
+import {ActivityIndicator, Pressable, StyleSheet, Text, View} from 'react-native';
 import Modal from '../../components/AppModal';
-import MapView, {Marker, PROVIDER_GOOGLE} from 'react-native-maps';
+import MapView, {Marker} from 'react-native-maps';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {COLORS} from '../../theme/theme';
@@ -95,7 +96,7 @@ const TechnicianLiveMapScreen: React.FC<Props> = ({visible, employee, onClose}) 
           <MapView
             ref={mapRef}
             style={styles.map}
-            provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
+            provider={MAP_PROVIDER}
             initialRegion={{
               latitude: location.latitude,
               longitude: location.longitude,

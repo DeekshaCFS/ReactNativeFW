@@ -9,9 +9,10 @@
 //    route; a white 30dp card over the map shows Distance / Time.
 // The map itself reuses the technician route map's pieces (FIELDWEB_MAP_STYLE,
 // FieldWebLocationPin / FieldWebTechMarker, black polyline, fetchDrivingRoute).
+import {MAP_PROVIDER} from '../../config/mapProvider';
 import React, {useEffect, useRef, useState} from 'react';
-import {Platform, StyleSheet, Text, View} from 'react-native';
-import MapView, {Marker, Polyline, PROVIDER_GOOGLE} from 'react-native-maps';
+import { StyleSheet, Text, View} from 'react-native';
+import MapView, {Marker, Polyline} from 'react-native-maps';
 import {attendanceCheck} from '../../api/attendance/attendanceService';
 import {getLiveLocation} from '../../utils/firebaseLiveLocation';
 import {fetchDrivingRoute, type DrivingRoute} from '../../utils/routing';
@@ -127,7 +128,7 @@ const OwnerTaskTrackingMap: React.FC<Props> = ({
       {present && hasDestination ? (
         <MapView
           style={styles.map}
-          provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
+          provider={MAP_PROVIDER}
           customMapStyle={FIELDWEB_MAP_STYLE}
           showsUserLocation={false}
           showsMyLocationButton={false}

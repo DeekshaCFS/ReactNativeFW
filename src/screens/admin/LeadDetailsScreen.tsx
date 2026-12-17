@@ -1,3 +1,4 @@
+import {MAP_PROVIDER} from '../../config/mapProvider';
 import React, {useCallback, useEffect, useState} from 'react';
 import {setHeaderBack} from '../../state/headerBack';
 import BackBar from '../../components/BackBar';
@@ -18,7 +19,7 @@ import { getLeadstatusList, getLeadetailsByLeadId, updateLeadStatus as updateLea
 import { showFailureMsg, showSuccessMsg, showToast } from '../../utils/toast';
 import {BASE_URL} from '../../api/apiClient';
 import {useTranslation} from 'react-i18next';
-import MapView, {Marker, PROVIDER_GOOGLE} from 'react-native-maps';
+import MapView, {Marker} from 'react-native-maps';
 import { withKeys } from '../../utils/listKeys';
 import { toText } from '../../utils/toText';
 type LeadDetailsScreenProps = {
@@ -630,7 +631,7 @@ const LeadDetailsScreen = ({
           {lat && lng ? (
             <MapView
               style={styles.mapImage}
-              provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
+              provider={MAP_PROVIDER}
               initialRegion={{latitude: lat, longitude: lng, latitudeDelta: 0.1, longitudeDelta: 0.1}}
               toolbarEnabled={false}
             >
