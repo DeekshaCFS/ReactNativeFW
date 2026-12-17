@@ -1,523 +1,300 @@
 // src/screens/technician/main/TaskChecklistScreen.tsx
-// Static UI: "Task checklists" screen opened from the box on TaskClosure.
-// Shows the task's checklists; tapping one opens its form. All data is hardcoded for now.
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, Pressable, TextInput, ScrollView, Platform } from 'react-native';
-import Modal from '../../../components/AppModal';
+// "Task checklists" opened from TaskClosure: the task's assigned checklists, and the form of the one
+// tapped (Android: HandoverChecklist/HomeActivityHandoverChk and FormActivity).
+import React, {useCallback, useEffect, useRef, useState} from 'react';
+import {ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import Ionicons from 'react-native-vector-icons/Ionicons';
-import { COLORS } from '../../../theme/theme';
-import { scale, vs, sp, ms } from '../../../utils/responsive';
-import { tr } from '../../../i18n/tr';
+import Modal from '../../../components/AppModal';
+import ChecklistFieldView from '../../../components/checklist/ChecklistFields';
+import {
+  getAssignedChecklists, getChecklistTemplateDetails, getTaskChecklist, getTaskChecklistOverview,
+  saveChecklistDraft, startTaskChecklist, submitChecklist, type AssignedChecklist,
+} from '../../../api/checklist/checklistService';
+import {
+  answerKey, buildPayload, firstMissing, isSubmittedRow, overlayAnswers, percentDone, sectionCounts,
+  serverPercent, toSchema, type Answers, type ChecklistSchema,
+} from '../../../utils/checklistForm';
+import {getCurrentUserId} from '../../../state/session';
+import {showFailureMsg, showSuccessMsg} from '../../../utils/toast';
+import {toUserMessage} from '../../../utils/userErrorMessage';
+import {COLORS} from '../../../theme/theme';
+import {ms, sp} from '../../../utils/responsive';
+import {tr} from '../../../i18n/tr';
 
-import { withKeys } from '../../../utils/listKeys';
-// ─── Static data ──────────────────────────────────────────────────────────────
+type Props = {visible: boolean; onClose: () => void; taskId: number};
 
-type Answer = 'pass' | 'fail' | 'na';
+type Status = {label: string; percent: number};
 
-type Section =
-  | { kind: 'fields'; title: string; fields: string[] }
-  | { kind: 'checks'; title: string; items: string[] }
-  | { kind: 'addRows'; title: string }
-  | { kind: 'signature'; title: string; fields: string[] };
+type OpenForm = {
+  schema: ChecklistSchema;
+  answers: Answers;
+  responseId: number;
+  userId: number;
+  draftKey: string;
+};
 
-interface Checklist {
-  id: string;
-  name: string;
-  sections: Section[];
-}
+const userFor = async (item: AssignedChecklist) =>
+  item.FieldWorkerUserID || getCurrentUserId() || Number(await AsyncStorage.getItem('uid')) || 0;
 
-const NETWORKING_SECTIONS: Section[] = [
-  {
-    kind: 'fields',
-    title: '1. Site and Installation Details',
-    fields: ['Customer / Site', 'Address', 'Engineer', 'Date', 'Installation type', 'Environment'],
-  },
-  {
-    kind: 'fields',
-    title: '2. Network / Wi-Fi Installation Details',
-    fields: ['Internet provider', 'Router / firewall', 'Switching', 'Wi-Fi platform', 'Network design', 'Guest network', 'WAN speed'],
-  },
-  {
-    kind: 'fields',
-    title: '3. Equipment Summary',
-    fields: ['Manufacturer / Brand', 'Model', 'Serial number', 'Equipment location', 'Quantity', 'Notes'],
-  },
-  {
-    kind: 'checks',
-    title: '4. Physical Installation and Cabling',
-    items: [
-      'Cabling and containment are secure, labelled and properly terminated.',
-      'Access points are securely mounted in the agreed positions.',
-      'PoE / power supply is appropriate for the installed equipment.',
-    ],
-  },
-  { kind: 'addRows', title: '5. Access Point Performance' },
-  {
-    kind: 'fields',
-    title: '6. Network Configuration Record',
-    fields: ['Network / SSID', 'VLAN ID', 'Subnet', 'Gateway', 'Security / purpose', 'Notes'],
-  },
-  {
-    kind: 'checks',
-    title: '7. System Testing and Commissioning',
-    items: [
-      'Power supply and backup arrangements have been checked.',
-      'System functions have been tested and operate as expected.',
-      'Faults, alerts and indicators have been checked.',
-      'Customer operation has been demonstrated where applicable.',
-    ],
-  },
-  {
-    kind: 'fields',
-    title: '8. Variations, Defects and Outstanding Works',
-    fields: ['Outstanding work / defect', 'Action by', 'Target date', 'Status'],
-  },
-  {
-    kind: 'signature',
-    title: '9. Comments and Sign-off',
-    fields: ['Customer name', 'Organisation', 'Engineer name', 'Date / time'],
-  },
-];
+const draftKeyOf = (taskId: number, item: AssignedChecklist) =>
+  `checklist_draft_${taskId}_${item.TaskChecklistID || item.TemplateID}`;
 
-const CHECKLISTS: Checklist[] = [
-  { id: 'networking', name: 'Networking & Wi-Fi Access Point', sections: NETWORKING_SECTIONS },
-  { id: 'fire', name: 'Fire Alarm Installation & Handover', sections: [] },
-  { id: 'intruder', name: 'Intruder Alarm Installation & Handover', sections: [] },
-  { id: 'intercom', name: 'Intercom & Door Entry Handover', sections: [] },
-  { id: 'cctv', name: 'CCTV Installation / Preventive Maintenance', sections: [] },
-  { id: 'video-door', name: 'Video Door Entry Handover', sections: [] },
-  { id: 'access-control', name: 'Access Control Handover', sections: [] },
-  { id: 'home-cinema', name: 'Home Cinema Handover', sections: [] },
-  { id: 'smart-home', name: 'Smart Home Handover', sections: [] },
-  { id: 'maintenance', name: 'Maintenance Checklist', sections: [] },
-  { id: 'commercial-security', name: 'Commercial Security Handover', sections: [] },
-];
+const loadStatus = async (taskId: number, item: AssignedChecklist): Promise<Status> => {
+  const saved: any = await getTaskChecklist(taskId, item.TemplateID, await userFor(item));
+  const row = saved?.Checklists?.find((c: any) => c.TaskChecklistID === item.TaskChecklistID);
+  if (isSubmittedRow(row)) return {label: tr('Submitted'), percent: 100};
+  const percent = row?.ResponseID > 0 && row?.ResponseStatus ? serverPercent(saved, item.TaskChecklistID) : null;
+  return percent === null
+    ? {label: tr('Not started'), percent: 0}
+    : {label: `${tr('Draft')} · ${percent}%`, percent};
+};
 
-const TEAL = '#0B5563';
-const TEAL_LIGHT = '#E6F2F4';
+const TaskChecklistModal = ({visible, onClose, taskId}: Props) => {
+  const [items, setItems] = useState<AssignedChecklist[]>([]);
+  const [statuses, setStatuses] = useState<Record<number, Status>>({});
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [form, setForm] = useState<OpenForm | null>(null);
+  const [openSection, setOpenSection] = useState(0);
+  const [drawing, setDrawing] = useState(false);
+  const opening = useRef(false);
 
-// ─── Modal (list <-> form) ────────────────────────────────────────────────────
+  const load = useCallback(async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const list = await getAssignedChecklists(taskId);
+      setItems(list);
+      list.forEach(item => {
+        loadStatus(taskId, item)
+          .then(status => setStatuses(all => ({...all, [item.TaskChecklistID]: status})))
+          .catch(() => {});
+      });
+    } catch (err) {
+      setError(toUserMessage(err, tr('Could not load the checklists.')));
+    } finally {
+      setBusy(false);
+    }
+  }, [taskId]);
 
-interface TaskChecklistModalProps {
-  visible: boolean;
-  onClose: () => void;
-  taskId?: number | string;
-}
+  useEffect(() => {
+    if (visible) {
+      setForm(null);
+      setStatuses({});
+      load();
+    }
+  }, [visible, load]);
 
-export default function TaskChecklistModal({ visible, onClose, taskId }: TaskChecklistModalProps) {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const selected = CHECKLISTS.find(c => c.id === selectedId) ?? null;
-
-  const goBack = () => {
-    if (selected) {
-      setSelectedId(null);
-    } else {
-      onClose();
+  const open = async (item: AssignedChecklist) => {
+    if (opening.current) return;
+    opening.current = true;
+    setBusy(true);
+    try {
+      const userId = await userFor(item);
+      const overview: any = await getTaskChecklistOverview(taskId, userId);
+      const current = overview?.Checklists?.find((c: any) =>
+        item.TaskChecklistID ? c.TaskChecklistID === item.TaskChecklistID : c.TemplateID === item.TemplateID,
+      );
+      if (isSubmittedRow(current)) {
+        Alert.alert(tr('Already submitted'), tr('Checklist data has already been submitted.'));
+        return;
+      }
+      const responseId = await startTaskChecklist(taskId, item.TemplateID, userId);
+      const schema = toSchema(await getChecklistTemplateDetails(item.TemplateID, userId));
+      const draftKey = draftKeyOf(taskId, item);
+      const draft: Answers = JSON.parse((await AsyncStorage.getItem(draftKey)) || '{}');
+      // The local draft is kept when the saved answers cannot be read.
+      const saved = await getTaskChecklist(taskId, item.TemplateID, userId).catch(() => null);
+      setOpenSection(0);
+      setForm({schema, responseId, userId, draftKey, answers: overlayAnswers(schema, draft, saved, item.TaskChecklistID)});
+    } catch (err) {
+      showFailureMsg(toUserMessage(err, tr('Could not open this checklist.')));
+    } finally {
+      opening.current = false;
+      setBusy(false);
     }
   };
 
-  const handleModalClose = () => {
-    setSelectedId(null);
-    onClose();
+  const setAnswer = useCallback((key: string, value: unknown) => {
+    setForm(current => current && {...current, answers: {...current.answers, [key]: value}});
+  }, []);
+
+  const saveDraft = async (current: OpenForm, notify: boolean) => {
+    await AsyncStorage.setItem(current.draftKey, JSON.stringify(current.answers));
+    try {
+      await saveChecklistDraft(current.responseId, current.userId, buildPayload(current.schema, current.answers));
+      if (notify) showSuccessMsg(tr('Draft saved'));
+    } catch (err) {
+      if (notify) showFailureMsg(`${tr('Saved on this phone only.')} ${toUserMessage(err, '')}`);
+    }
   };
 
+  const closeForm = async () => {
+    const current = form;
+    setForm(null);
+    if (current) {
+      await saveDraft(current, false);
+      load();
+    }
+  };
+
+  const send = async (current: OpenForm) => {
+    setBusy(true);
+    try {
+      const result = await submitChecklist(
+        current.responseId, current.userId, buildPayload(current.schema, current.answers),
+      );
+      if (result.Success === false) {
+        const lines = (result.ValidationErrors ?? [])
+          .slice(0, 10)
+          .map(e => `• ${e.SectionName ? `${e.SectionName} – ` : ''}${e.FieldLabel ?? ''}: ${e.Reason ?? ''}`);
+        Alert.alert(tr("Can't submit yet"), [result.Message, ...lines].filter(Boolean).join('\n'));
+        return;
+      }
+      await AsyncStorage.removeItem(current.draftKey);
+      setForm(null);
+      showSuccessMsg(result.Message || tr('Checklist submitted.'));
+      load();
+    } catch (err) {
+      showFailureMsg(`${toUserMessage(err, tr('Could not submit.'))} ${tr('Your draft is saved.')}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submit = async (current: OpenForm) => {
+    const missing = firstMissing(current.schema, current.answers);
+    if (missing) {
+      setOpenSection(missing.section);
+      showFailureMsg(`${tr('Required')}: ${missing.label}`);
+      return;
+    }
+    await saveDraft(current, false);
+    Alert.alert(tr('Confirm Submission'), tr('Are you sure you want to submit the checklist data?'), [
+      {text: tr('Cancel'), style: 'cancel'},
+      {text: tr('Yes, Submit'), onPress: () => send(current)},
+    ]);
+  };
+
+  const next = (current: OpenForm) => {
+    if (openSection >= current.schema.sections.length - 1) {
+      submit(current);
+      return;
+    }
+    saveDraft(current, false);
+    setOpenSection(openSection + 1);
+  };
+
+  const renderList = () => (
+    <ScrollView contentContainerStyle={styles.content}>
+      {error ? <Text style={styles.empty} onPress={load}>{`${error}\n${tr('Tap to retry.')}`}</Text> : null}
+      {!error && !busy && items.length === 0 ? <Text style={styles.empty}>{tr('No checklists assigned to this task.')}</Text> : null}
+      {items.map(item => {
+        const status = statuses[item.TaskChecklistID];
+        return (
+          <Pressable key={item.TaskChecklistID || item.TemplateID} style={styles.card} onPress={() => open(item)}>
+            <View style={styles.flex}>
+              <Text style={styles.cardTitle}>{item.TemplateName}</Text>
+              {item.AssignedAt ? <Text style={styles.cardSub}>{`${tr('Assigned')} ${item.AssignedAt.slice(0, 10)}`}</Text> : null}
+              <Text style={styles.cardStatus}>{status?.label ?? ''}</Text>
+              <View style={styles.bar}>
+                <View style={[styles.barFill, {width: `${status?.percent ?? 0}%`}]} />
+              </View>
+            </View>
+            <Ionicons name="chevron-forward" size={ms(20)} color="#6B7280" />
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+
+  const renderForm = (current: OpenForm) => {
+    const {schema, answers} = current;
+    const last = openSection >= schema.sections.length - 1;
+    return (
+      <>
+        <Text style={styles.progressText}>{`${percentDone(schema, answers)}% ${tr('complete')}`}</Text>
+        <ScrollView contentContainerStyle={styles.content} scrollEnabled={!drawing} keyboardShouldPersistTaps="handled">
+          {schema.sections.map((section, s) => {
+            const counts = sectionCounts(section, s, answers);
+            return (
+              <View key={section.title} style={styles.section}>
+                <Pressable style={styles.sectionHeader} onPress={() => setOpenSection(openSection === s ? -1 : s)}>
+                  <View style={styles.flex}>
+                    <Text style={styles.cardTitle}>{section.title}</Text>
+                    <Text style={styles.cardSub}>{`${counts.done} / ${counts.total}`}</Text>
+                  </View>
+                  <Ionicons name={openSection === s ? 'chevron-up' : 'chevron-down'} size={ms(20)} color="#6B7280" />
+                </Pressable>
+                {openSection === s
+                  ? section.fields.map((field, f) => (
+                      <ChecklistFieldView
+                        key={field.fieldId}
+                        field={field}
+                        name={answerKey(s, f)}
+                        answers={answers}
+                        onChange={setAnswer}
+                        onDrawingChange={setDrawing}
+                      />
+                    ))
+                  : null}
+              </View>
+            );
+          })}
+        </ScrollView>
+        <View style={styles.footer}>
+          <Pressable style={[styles.button, styles.secondary]} disabled={busy} onPress={() => saveDraft(current, true)}>
+            <Text style={styles.secondaryText}>{tr('Save draft')}</Text>
+          </Pressable>
+          <Pressable style={styles.button} disabled={busy} onPress={() => next(current)}>
+            <Text style={styles.buttonText}>{last ? tr('Submit') : tr('Next')}</Text>
+          </Pressable>
+        </View>
+      </>
+    );
+  };
+
+  const back = form ? closeForm : onClose;
+
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={selected ? goBack : handleModalClose}>
+    <Modal visible={visible} animationType="slide" onRequestClose={back}>
       <View style={styles.screen}>
         <View style={styles.header}>
-          <Pressable style={styles.backBtn} onPress={selected ? goBack : handleModalClose} hitSlop={10}>
-            <Ionicons name="arrow-back-outline" size={ms(22)} color={COLORS.white} />
+          <Pressable onPress={back} hitSlop={10}>
+            <Ionicons name="arrow-back" size={ms(24)} color={COLORS.white} />
           </Pressable>
-          <Text style={styles.headerTitle} numberOfLines={1}>
-            {selected ? selected.name : tr('Task checklists')}
-          </Text>
-          {selected ? (
-            <Pressable style={styles.saveBtn} onPress={() => {}}>
-              <Text style={styles.saveBtnText}>{tr('Save')}</Text>
-            </Pressable>
-          ) : (
-            <View style={styles.headerSpacer} />
-          )}
+          <Text style={styles.headerTitle} numberOfLines={1}>{form ? form.schema.title : tr('Task checklists')}</Text>
         </View>
-
-        {selected ? (
-          <ChecklistForm checklist={selected} />
-        ) : (
-          <ChecklistList taskId={taskId} onOpen={setSelectedId} />
-        )}
+        {form ? renderForm(form) : renderList()}
+        {busy ? <ActivityIndicator style={styles.loader} size="large" color={COLORS.primary} /> : null}
       </View>
     </Modal>
   );
-}
+};
 
-// ─── List ─────────────────────────────────────────────────────────────────────
-
-function ChecklistList({ taskId, onOpen }: { taskId?: number | string; onOpen: (id: string) => void }) {
-  return (
-    <ScrollView style={styles.flex} contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
-      <Text style={styles.taskLabel}>{`${tr('Task')} #${taskId ?? ''}`}</Text>
-      {CHECKLISTS.map(checklist => (
-        <Pressable key={checklist.id} style={styles.listCard} onPress={() => onOpen(checklist.id)}>
-          <Text style={styles.listCardTitle}>{checklist.name}</Text>
-          <View style={styles.statusPill}>
-            <Text style={styles.statusText}>{tr('Not started')}</Text>
-          </View>
-        </Pressable>
-      ))}
-      <Text style={styles.listFooter}>{tr('Tap a form to open it. Submitted forms open read-only.')}</Text>
-    </ScrollView>
-  );
-}
-
-// ─── Form ─────────────────────────────────────────────────────────────────────
-
-function ChecklistForm({ checklist }: { checklist: Checklist }) {
-  const [answers, setAnswers] = useState<Record<string, Answer>>({});
-  const hasSections = checklist.sections.length > 0;
-
-  return (
-    <>
-      <ScrollView
-        style={styles.flex}
-        contentContainerStyle={styles.formContent}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-      >
-        <Text style={styles.formTitle}>{checklist.name}</Text>
-        <Text style={styles.formMeta}>
-          {hasSections ? `${checklist.sections.length} sections · ${tr('Not started')}` : tr('Form not available yet')}
-        </Text>
-        <View style={styles.formDivider} />
-
-        {withKeys(checklist.sections).map(({ item: section, key: sIdxKey }, sIdx) => (
-          <View key={sIdxKey} style={styles.sectionCard}>
-            <Text style={styles.sectionTitle}>{section.title}</Text>
-
-            {section.kind === 'fields' &&
-              section.fields.map(label => <LabeledInput key={label} label={label} />)}
-
-            {section.kind === 'signature' && (
-              <>
-                {section.fields.map(label => <LabeledInput key={label} label={label} />)}
-                <Text style={styles.fieldLabel}>{tr('Engineer signature')}</Text>
-                <View style={styles.signatureBox} />
-              </>
-            )}
-
-            {section.kind === 'checks' &&
-              section.items.map((text, iIdx) => {
-                const key = `${sIdx}-${iIdx}`;
-                return (
-                  <CheckItem
-                    key={key}
-                    text={text}
-                    answer={answers[key]}
-                    onAnswer={a => setAnswers(prev => ({ ...prev, [key]: a }))}
-                  />
-                );
-              })}
-
-            {section.kind === 'addRows' && (
-              <Pressable style={styles.addRowBtn}>
-                <Text style={styles.addRowBtnText}>{`+ ${tr('Add row')}`}</Text>
-              </Pressable>
-            )}
-          </View>
-        ))}
-
-        {!hasSections && <Text style={styles.emptyText}>{tr('This checklist has no form yet.')}</Text>}
-      </ScrollView>
-
-      {hasSections && (
-        <View style={styles.bottomBar}>
-          <Pressable style={styles.draftBtn}>
-            <Text style={styles.draftBtnText}>{tr('Save draft')}</Text>
-          </Pressable>
-          <Pressable style={styles.submitBtn}>
-            <Text style={styles.submitBtnText}>{tr('Submit form')}</Text>
-          </Pressable>
-        </View>
-      )}
-    </>
-  );
-}
-
-function LabeledInput({ label }: { label: string }) {
-  return (
-    <View style={styles.fieldWrap}>
-      <Text style={styles.fieldLabel}>{label}</Text>
-      <TextInput placeholder={label} placeholderTextColor="#B0B0B0" style={styles.input} />
-    </View>
-  );
-}
-
-function CheckItem({ text, answer, onAnswer }: { text: string; answer?: Answer; onAnswer: (a: Answer) => void }) {
-  const options: { key: Answer; label: string }[] = [
-    { key: 'pass', label: 'Pass' },
-    { key: 'fail', label: 'Fail' },
-    { key: 'na', label: 'N/A' },
-  ];
-
-  return (
-    <View style={styles.checkWrap}>
-      <Text style={styles.checkText}>{text}</Text>
-      <View style={styles.answerRow}>
-        {options.map(option => {
-          const active = answer === option.key;
-          return (
-            <Pressable
-              key={option.key}
-              style={[styles.answerBtn, active && styles.answerBtnActive]}
-              onPress={() => onAnswer(option.key)}
-            >
-              <Text style={[styles.answerText, active && styles.answerTextActive]}>{option.label}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-      <TextInput placeholder={tr('Remarks (optional)')} placeholderTextColor="#B0B0B0" style={styles.input} />
-    </View>
-  );
-}
-
-// ─── Styles ───────────────────────────────────────────────────────────────────
+export default TaskChecklistModal;
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  screen: {
-    flex: 1,
-    backgroundColor: COLORS.white,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: COLORS.primary,
-    paddingHorizontal: scale(14),
-    paddingTop: Platform.OS === 'ios' ? vs(50) : vs(14),
-    paddingBottom: vs(12),
-  },
-  backBtn: {
-    width: ms(40),
-    height: ms(40),
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTitle: {
-    flex: 1,
-    textAlign: 'center',
-    fontSize: sp(18),
-    fontWeight: '600',
-    color: COLORS.white,
-    marginHorizontal: scale(10),
-  },
-  headerSpacer: { width: ms(40) },
-  saveBtn: {
-    height: ms(36),
-    paddingHorizontal: scale(16),
-    borderRadius: ms(18),
-    backgroundColor: COLORS.white,
-    justifyContent: 'center',
-  },
-  saveBtnText: {
-    color: COLORS.primary,
-    fontSize: sp(14),
-    fontWeight: '600',
-  },
-
-  // List
-  listContent: {
-    padding: ms(16),
-    paddingBottom: ms(30),
-  },
-  taskLabel: {
-    fontSize: sp(13),
-    color: COLORS.midGray,
-    marginBottom: vs(10),
-  },
-  listCard: {
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: '#F4F4F4',
-    borderRadius: ms(12),
-    padding: ms(14),
-    marginBottom: vs(12),
-  },
-  listCardTitle: {
-    fontSize: sp(16),
-    fontWeight: '600',
-    color: COLORS.ink,
-    marginBottom: vs(10),
-  },
-  statusPill: {
-    height: ms(34),
-    borderRadius: ms(17),
-    backgroundColor: '#EBEBEB',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  statusText: {
-    fontSize: sp(13),
-    color: '#6B6B6B',
-  },
-  listFooter: {
-    fontSize: sp(12),
-    color: COLORS.midGray,
-    marginTop: vs(6),
-  },
-
-  // Form
-  formContent: {
-    padding: ms(16),
-    paddingBottom: ms(24),
-  },
-  formTitle: {
-    fontSize: sp(20),
-    fontWeight: '700',
-    color: COLORS.ink,
-  },
-  formMeta: {
-    fontSize: sp(13),
-    color: COLORS.midGray,
-    marginTop: vs(4),
-  },
-  formDivider: {
-    height: vs(4),
-    backgroundColor: '#EDEDED',
-    borderRadius: 2,
-    marginVertical: vs(12),
-  },
-  sectionCard: {
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: '#E5E5E5',
-    borderRadius: ms(12),
-    padding: ms(14),
-    marginBottom: vs(14),
-  },
-  sectionTitle: {
-    fontSize: sp(16),
-    fontWeight: '700',
-    color: COLORS.ink,
-    marginBottom: vs(4),
-  },
-  fieldWrap: {
-    marginTop: vs(8),
-  },
-  fieldLabel: {
-    fontSize: sp(13),
-    color: '#555555',
-    marginTop: vs(8),
-    marginBottom: vs(4),
-  },
-  input: {
-    height: ms(44),
-    borderWidth: 1,
-    borderColor: '#D0D5DD',
-    borderRadius: ms(10),
-    paddingHorizontal: ms(12),
-    fontSize: sp(15),
-    color: COLORS.ink,
-    backgroundColor: COLORS.white,
-    marginTop: vs(4),
-  },
-  signatureBox: {
-    height: ms(120),
-    borderWidth: 1,
-    borderColor: '#D0D5DD',
-    borderRadius: ms(10),
-    backgroundColor: '#FAFAFA',
-    marginTop: vs(4),
-  },
-  checkWrap: {
-    marginTop: vs(12),
-  },
-  checkText: {
-    fontSize: sp(14),
-    color: COLORS.ink,
-    lineHeight: sp(20),
-  },
-  answerRow: {
-    flexDirection: 'row',
-    gap: scale(8),
-    marginTop: vs(8),
-  },
-  answerBtn: {
-    flex: 1,
-    height: ms(40),
-    borderWidth: 1,
-    borderColor: '#D0D5DD',
-    borderRadius: ms(10),
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: COLORS.white,
-  },
-  answerBtnActive: {
-    backgroundColor: TEAL,
-    borderColor: TEAL,
-  },
-  answerText: {
-    fontSize: sp(14),
-    fontWeight: '500',
-    color: COLORS.ink,
-  },
-  answerTextActive: {
-    color: COLORS.white,
-  },
-  addRowBtn: {
-    height: ms(40),
-    marginTop: vs(8),
-    borderWidth: 1,
-    borderColor: TEAL,
-    borderRadius: ms(10),
-    backgroundColor: TEAL_LIGHT,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  addRowBtnText: {
-    fontSize: sp(14),
-    fontWeight: '600',
-    color: TEAL,
-  },
-  emptyText: {
-    textAlign: 'center',
-    fontSize: sp(14),
-    color: COLORS.midGray,
-    marginTop: vs(30),
-  },
-  bottomBar: {
-    flexDirection: 'row',
-    gap: scale(12),
-    padding: ms(16),
-    borderTopWidth: 1,
-    borderTopColor: '#EDEDED',
-    backgroundColor: COLORS.white,
-  },
-  draftBtn: {
-    flex: 1,
-    height: ms(46),
-    borderWidth: 1,
-    borderColor: TEAL,
-    borderRadius: ms(10),
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  draftBtnText: {
-    fontSize: sp(15),
-    fontWeight: '600',
-    color: TEAL,
-  },
-  submitBtn: {
-    flex: 1,
-    height: ms(46),
-    borderRadius: ms(10),
-    backgroundColor: TEAL,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  submitBtnText: {
-    fontSize: sp(15),
-    fontWeight: '600',
-    color: COLORS.white,
-  },
+  screen: {flex: 1, backgroundColor: '#F5F6F8'},
+  header: {flexDirection: 'row', alignItems: 'center', gap: ms(14), padding: ms(16), paddingTop: ms(44), backgroundColor: COLORS.primary},
+  headerTitle: {flex: 1, fontSize: sp(18), fontWeight: '600', color: COLORS.white},
+  content: {padding: ms(14), paddingBottom: ms(30)},
+  flex: {flex: 1},
+  empty: {textAlign: 'center', color: '#6B7280', fontSize: sp(14), marginTop: ms(40)},
+  card: {flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.white, borderRadius: ms(12), padding: ms(14), marginBottom: ms(12)},
+  cardTitle: {fontSize: sp(15), fontWeight: '600', color: '#111827'},
+  cardSub: {fontSize: sp(12), color: '#6B7280', marginTop: ms(2)},
+  cardStatus: {fontSize: sp(12), color: COLORS.primary, fontWeight: '600', marginTop: ms(6)},
+  bar: {height: ms(4), borderRadius: ms(2), backgroundColor: '#E5E7EB', marginTop: ms(4), overflow: 'hidden'},
+  barFill: {height: ms(4), backgroundColor: COLORS.primary},
+  progressText: {fontSize: sp(12), color: '#6B7280', paddingHorizontal: ms(16), paddingTop: ms(10)},
+  section: {backgroundColor: COLORS.white, borderRadius: ms(12), padding: ms(14), marginBottom: ms(12)},
+  sectionHeader: {flexDirection: 'row', alignItems: 'center', marginBottom: ms(4)},
+  footer: {flexDirection: 'row', gap: ms(10), padding: ms(14), backgroundColor: COLORS.white},
+  button: {flex: 1, height: ms(46), borderRadius: ms(23), backgroundColor: COLORS.primary, alignItems: 'center', justifyContent: 'center'},
+  buttonText: {fontSize: sp(15), fontWeight: '600', color: COLORS.white},
+  secondary: {backgroundColor: COLORS.white, borderWidth: 1, borderColor: COLORS.primary},
+  secondaryText: {fontSize: sp(15), fontWeight: '600', color: COLORS.primary},
+  loader: {position: 'absolute', alignSelf: 'center', top: '50%'},
 });

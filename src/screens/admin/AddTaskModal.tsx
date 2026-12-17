@@ -57,6 +57,8 @@ import {
   searchSerialNumbers,
 } from '../../api/brandModel/brandModelService';
 import SearchPickerModal, {type PickerOption} from '../../components/SearchPickerModal';
+import ChecklistPickerModal from '../../components/checklist/ChecklistPickerModal';
+import useTaskChecklists from './useTaskChecklists';
 import type {AddTaskResultData, AddTaskMultipleItemAssigned} from '../../api/taskList/taskList.types';
 import {
   THEME_PRIMARY,
@@ -941,6 +943,7 @@ type AddTaskPayloadInput = {
   warrantyStart: string;
   warrantyEnd: string;
   items: AddTaskMultipleItemAssigned[];
+  checklistIds: number[] | null;
   audioBase64: string;
   title: string;
   warrantyMode: 'in' | 'out' | 'na';
@@ -1025,6 +1028,15 @@ const buildAddTaskPayload = (p: AddTaskPayloadInput): AddTaskResultData => ({
   UserId: p.fieldworkerId || p.currentUserId,
   WagesPerHour: p.warrantyMode === 'in' ? 0 : num(p.amcAmount),
   latitude: p.latitude,
+  ...(p.checklistIds
+    ? {
+        AssignTaskChecklistsRequest: {
+          FieldWorkerUserID: p.fieldworkerId || p.currentUserId,
+          UserID: p.currentUserId,
+          TemplateIDs: p.checklistIds.length ? p.checklistIds : [0],
+        },
+      }
+    : {}),
 });
 
 // Sends the task to the endpoint for the current form mode and returns the success message to show.
@@ -1346,6 +1358,7 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
 
   const [warrantyMode, setWarrantyMode] = useState<'in' | 'out' | 'na'>('in');
   const [amcAmount, setAmcAmount] = useState('');
+  const checklists = useTaskChecklists(visible, initialValues?.sourceTaskId ?? 0);
   const [taskAmcServiceDetailsId, setTaskAmcServiceDetailsId] = useState(0);
 
   const [taskAddress, setTaskAddress] = useState('');
@@ -2659,6 +2672,7 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
       warrantyStart: warrantyStartDate,
       warrantyEnd: warrantyEndDate,
       items: buildAssignedItems(taskItemRows),
+      checklistIds: checklists.idsToSend,
       audioBase64: instructionAudioBase64,
       title: taskTitle,
       warrantyMode,
@@ -2810,6 +2824,7 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
   );
 
   const renderFsrTab = () => (
+        <>
         <PickerPill
           style={styles.dropdownPill}
           label={selectedFsr?.label}
@@ -2819,6 +2834,15 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
             setIsFsrModalOpen(true);
           }}
         />
+        {checklists.enabled ? (
+          <PickerPill
+            style={styles.dropdownPill}
+            label={checklists.label}
+            placeholder={tr('Select Checklist Templates')}
+            onPress={checklists.openPicker}
+          />
+        ) : null}
+        </>
   );
 
   const renderItemsTab = () => (
@@ -3317,6 +3341,14 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
         onCancel={() => setTaskPicker(null)}
       />
       {/* Java TaskDialogNew: dialog_searchable_spinner_technician -- the shared dialog. */}
+      <ChecklistPickerModal
+        visible={checklists.pickerOpen}
+        templates={checklists.templates}
+        selected={checklists.selected}
+        loading={checklists.loading}
+        onDone={checklists.choose}
+        onCancel={checklists.closePicker}
+      />
       <SearchPickerModal
         visible={isFieldworkerModalOpen}
         title={t('select_technicians')}

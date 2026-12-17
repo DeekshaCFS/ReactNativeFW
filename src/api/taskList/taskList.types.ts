@@ -31,6 +31,8 @@ export interface AddTaskResultData {
   Email?: string;
   SerialNo?: string;
   TaskWarrantyDetailsModelDto?: AddTaskWarrantyDetails;
+  /** Checklists picked under the FSR tab; TemplateIDs [0] clears them. */
+  AssignTaskChecklistsRequest?: {FieldWorkerUserID: number; UserID: number; TemplateIDs: number[]};
   State?: string;
   City?: string;
   TaskTagId?: number;

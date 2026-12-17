@@ -12,9 +12,7 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
-  PanResponder,
   Keyboard,
-  GestureResponderEvent,
 } from 'react-native';
 import Modal from '../../../components/AppModal';
 import Svg, { Path, Rect } from 'react-native-svg';
@@ -46,10 +44,12 @@ import { savePendingTask } from '../../../offline/offlineStore';
 import { cachedFetch, fsrCacheKey, customFieldsCacheKey } from '../../../offline/offlineCache';
 import DecimalInput from '../../../components/DecimalInput';
 import TaskChecklistModal from './TaskChecklistScreen';
+import {SignaturePad, buildPathD, type SignaturePath} from '../../../components/SignaturePad';
+import {getAssignedChecklists} from '../../../api/checklist/checklistService';
+import { withKeys } from '../../../utils/listKeys';
 
 import {useTranslation} from 'react-i18next';
 import { tr } from '../../../i18n/tr';
-import { withKeys } from '../../../utils/listKeys';
 // ─── Local Types ──────────────────────────────────────────────────────────────
 
 interface PhotoAsset {
@@ -90,9 +90,6 @@ type PendingPhoto =
   | { type: 'techPhoto' }
   | { type: 'devicePhoto'; deviceIndex: number; photoKey: 'DevicePhoto1' | 'DevicePhoto2' | 'DevicePhoto3' };
 
-interface SignaturePath {
-  points: { x: number; y: number }[];
-}
 
 // Values the signature sheet can change; restored if the sheet is cancelled.
 interface SignatureSheetSnapshot {
@@ -200,132 +197,6 @@ interface SelectedCheckpoint {
 }
 
 // ─── Shared helper ────────────────────────────────────────────────────────────
-
-const buildPathD = (points: { x: number; y: number }[]) => {
-  if (points.length < 2) return '';
-  let d = `M ${points[0].x} ${points[0].y}`;
-  for (let i = 1; i < points.length; i++) {
-    d += ` L ${points[i].x} ${points[i].y}`;
-  }
-  return d;
-};
-
-// ─── Signature Pad ────────────────────────────────────────────────────────────
-
-interface SignaturePadProps {
-  paths: SignaturePath[];
-  onPathsChange: (paths: SignaturePath[]) => void;
-  height?: number;
-  onSizeChange?: (size: { width: number; height: number }) => void;
-  /** True while a finger is down on the pad, so the parent can lock its scrolling. */
-  onDrawingChange?: (drawing: boolean) => void;
-}
-
-function SignaturePad({ paths, onPathsChange, height = 160, onSizeChange, onDrawingChange }: SignaturePadProps) {
-  const currentPathRef = useRef<{ x: number; y: number }[]>([]);
-  const pathsRef = useRef(paths);
-  const [, forceUpdate] = useState(0);
-
-  // Always the latest props, so the PanResponder (created once) never calls a stale callback.
-  const onPathsChangeRef = useRef(onPathsChange);
-  const onDrawingChangeRef = useRef(onDrawingChange);
-  onPathsChangeRef.current = onPathsChange;
-  onDrawingChangeRef.current = onDrawingChange;
-  pathsRef.current = paths;
-
-  const finishStroke = () => {
-    const points = currentPathRef.current;
-    currentPathRef.current = [];
-    if (points.length > 0) {
-      // A single tap becomes a dot (round line cap on a zero-length segment).
-      const stroke = points.length === 1 ? [points[0], points[0]] : points;
-      const next = [...pathsRef.current, { points: stroke }];
-      pathsRef.current = next;
-      onPathsChangeRef.current(next);
-    }
-    onDrawingChangeRef.current?.(false);
-    forceUpdate(n => n + 1);
-  };
-
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      // On iOS the enclosing ScrollView / sheet gesture would otherwise take the touch over
-      // mid-stroke and cut the signature short.
-      onPanResponderTerminationRequest: () => false,
-      onShouldBlockNativeResponder: () => true,
-      onPanResponderGrant: (evt: GestureResponderEvent) => {
-        onDrawingChangeRef.current?.(true);
-        const { locationX, locationY } = evt.nativeEvent;
-        currentPathRef.current = [{ x: locationX, y: locationY }];
-        forceUpdate(n => n + 1);
-      },
-      onPanResponderMove: (evt: GestureResponderEvent) => {
-        const { locationX, locationY } = evt.nativeEvent;
-        currentPathRef.current = [...currentPathRef.current, { x: locationX, y: locationY }];
-        forceUpdate(n => n + 1);
-      },
-      onPanResponderRelease: finishStroke,
-      onPanResponderTerminate: finishStroke,
-    })
-  ).current;
-
-  // The parent cleared the signature: drop any half-drawn stroke too.
-  useEffect(() => {
-    if (paths.length === 0 && currentPathRef.current.length > 0) {
-      currentPathRef.current = [];
-      onDrawingChangeRef.current?.(false);
-      forceUpdate(n => n + 1);
-    }
-  }, [paths]);
-
-  return (
-    <View
-      style={[sigStyles.padContainer, { height }]}
-      onLayout={e => onSizeChange?.(e.nativeEvent.layout)}
-      {...panResponder.panHandlers}
-    >
-      {/* pointerEvents none: touches must land on the container View, otherwise iOS reports
-          locationX/Y relative to the Svg's child nodes and the stroke jumps around. */}
-      <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
-        {withKeys(paths).map(({ item: path, key: idxKey }) => (
-          <Path
-            key={idxKey}
-            d={buildPathD(path.points)}
-            stroke="#1C1C1E"
-            strokeWidth={2.2}
-            fill="none"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        ))}
-        {currentPathRef.current.length > 1 && (
-          <Path
-            d={buildPathD(currentPathRef.current)}
-            stroke="#1C1C1E"
-            strokeWidth={2.2}
-            fill="none"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        )}
-      </Svg>
-    </View>
-  );
-}
-
-const sigStyles = StyleSheet.create({
-  padContainer: {
-    backgroundColor: COLORS.white,
-    overflow: 'hidden',
-    marginTop: vs(6),
-    position: 'relative',
-    borderWidth: 1,
-    borderColor: '#D0D5DD',
-    borderRadius: ms(4),
-  },
-});
 
 // ─── Star Rating ──────────────────────────────────────────────────────────────
 
@@ -709,6 +580,14 @@ export default function TaskClosure({ navigation, route }: any) {
 
   const [showUsedItemSheet, setShowUsedItemSheet] = useState(false);
   const [showChecklists, setShowChecklists] = useState(false);
+  // Java shows the box for tasks with a checklist; ask the server when the list row does not say.
+  const [hasChecklist, setHasChecklist] = useState(!!(routeTask as any).HasChecklist);
+  useEffect(() => {
+    if ((routeTask as any).HasChecklist) return;
+    getAssignedChecklists(Number(routeTask.Id))
+      .then(list => setHasChecklist(list.length > 0))
+      .catch(() => {});
+  }, [routeTask]);
 
   const hasFSR = !!routeTask.FSRName;
   const [showFSRSheet, setShowFSRSheet] = useState(false);
@@ -1650,8 +1529,8 @@ export default function TaskClosure({ navigation, route }: any) {
         </View>
 
         {/* ──────────────── CHECKPOINTS (FSR) ──────────────────── */}
-        {/* ──────────────── TASK CHECKLISTS (static UI) ─────────── */}
-        <Pressable style={styles.naCard} onPress={() => setShowChecklists(true)}>
+        {/* ──────────────── TASK CHECKLISTS ─────────────────────── */}
+        <Pressable style={[styles.naCard, !hasChecklist && styles.hidden]} onPress={() => setShowChecklists(true)}>
           <Text style={styles.naTitle}>{tr('Task checklists')}</Text>
           <Text style={styles.naSub}>{tr('Click here to open checklists')}</Text>
         </Pressable>
@@ -2178,11 +2057,11 @@ export default function TaskClosure({ navigation, route }: any) {
         </View>
       </Modal>
 
-      {/* Task checklists (static UI) */}
+      {/* Task checklists */}
       <TaskChecklistModal
         visible={showChecklists}
         onClose={() => setShowChecklists(false)}
-        taskId={routeTask.Id}
+        taskId={Number(routeTask.Id)}
       />
 
       {/* Checkpoint status picker */}
@@ -2951,6 +2830,7 @@ const styles = StyleSheet.create({
     color: '#757575',
     textAlign: 'center',
   },
+  hidden: {display: 'none'},
   naCard: {
     height: ms(100),
     marginTop: ms(10),
