@@ -25,3 +25,10 @@ export const withKeys = <T>(items: readonly T[] | null | undefined): Array<{ ite
     return { item, key: `${base}#${count}` };
   });
 };
+
+// For EDITABLE lists whose rows contain text inputs. Rows are replaced with new objects on
+// every edit (`{...row, field: value}`), so identity-based keys would change on each keystroke,
+// remount the row and dismiss the keyboard. Position keys stay stable while typing; inputs are
+// controlled, so removing a row does not leak state between rows.
+export const withPositionKeys = <T>(items: readonly T[] | null | undefined): Array<{ item: T; key: string }> =>
+  (items ?? []).map((item, position) => ({ item, key: `row-${position}` }));

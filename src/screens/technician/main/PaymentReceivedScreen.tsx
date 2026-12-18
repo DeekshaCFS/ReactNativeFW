@@ -42,7 +42,7 @@ import { DEV_PG_KEYS } from '../../../payments/devPgKeys';
 import { useTranslation } from 'react-i18next';
 import { showImageSourceDialog } from '../../../components/ImageSourceHost';
 
-import { withKeys } from '../../../utils/listKeys';
+import { withKeys, withPositionKeys } from '../../../utils/listKeys';
 // Java (TechPaymentReceivedFragmentNew): first spinner is the mode, the type spinner only
 // appears for Offline.
 const PAYMENT_MODES = ['Select Payment Mode', 'Online', 'Offline'] as const;
@@ -549,7 +549,7 @@ export default function PaymentReceivedScreen({ navigation, route }: any) {
         <View style={[styles.card, styles.tintedCard]}>
           <Text style={styles.sectionTitle}>{t('title_add_services')}</Text>
 
-          {withKeys(adjustments).map(({ item: row, key: indexKey }, index) => (
+          {withPositionKeys(adjustments).map(({ item: row, key: indexKey }, index) => (
             <View key={indexKey} style={{ marginTop: vs(6) }}>
               <View style={styles.serviceHeader}>
                 <Text style={styles.serviceNo}>#{index + 1}</Text>

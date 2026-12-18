@@ -9,7 +9,7 @@ import {
   PASS_FAIL, columnKind, equipmentColumn, isOther, isPassFailColumn, isQtyOptions,
   otherKey, prepareRows, qtyKey, serialColumn, type Answers, type ChecklistField,
 } from '../../utils/checklistForm';
-import {withKeys} from '../../utils/listKeys';
+import {withKeys, withPositionKeys} from '../../utils/listKeys';
 import {COLORS} from '../../theme/theme';
 import {ms, sp} from '../../utils/responsive';
 import {tr} from '../../i18n/tr';
@@ -216,7 +216,7 @@ const TableValue = ({field, value, onChange}: {
 
   return (
     <>
-      {withKeys(rows).map(({item: row, key}, r) => (
+      {withPositionKeys(rows).map(({item: row, key}, r) => (
         <View key={key} style={styles.tableRow}>
           <View style={styles.tableHeader}>
             <Text style={styles.tickText}>{`${field.label} ${r + 1}`}</Text>

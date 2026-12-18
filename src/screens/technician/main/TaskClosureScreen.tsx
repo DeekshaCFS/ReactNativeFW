@@ -46,7 +46,7 @@ import DecimalInput from '../../../components/DecimalInput';
 import TaskChecklistModal from './TaskChecklistScreen';
 import {SignaturePad, buildPathD, type SignaturePath} from '../../../components/SignaturePad';
 import {getAssignedChecklists} from '../../../api/checklist/checklistService';
-import { withKeys } from '../../../utils/listKeys';
+import { withKeys, withPositionKeys } from '../../../utils/listKeys';
 
 import {useTranslation} from 'react-i18next';
 import { tr } from '../../../i18n/tr';
@@ -1378,7 +1378,7 @@ export default function TaskClosure({ navigation, route }: any) {
               {t('rn_please_fill_the_existing_device_before_add')}
             </Text>
           )}
-          {withKeys(devices).map(({ item: device, key: idxKey }, idx) => {
+          {withPositionKeys(devices).map(({ item: device, key: idxKey }, idx) => {
             const isExpanded = expandedDeviceIndex === idx;
             return (
               <View key={idxKey} style={styles.deviceChipWrapper}>
@@ -1844,7 +1844,7 @@ export default function TaskClosure({ navigation, route }: any) {
               ) : (
                 <>
                   {/* ── Assigned items (Task.MultipleItemAssigned) ── */}
-                  {withKeys(assignedSlots).map(({ item: slot, key: idxKey }, idx) => (
+                  {withPositionKeys(assignedSlots).map(({ item: slot, key: idxKey }, idx) => (
                     <View key={idxKey} style={usedItemStyles.itemRow}>
                       <Text style={usedItemStyles.itemName} numberOfLines={2}>
                         {idx + 1}. {slot.ItemName}
