@@ -104,9 +104,9 @@ const AddItemModal: React.FC<AddItemModalProps> = ({
   const [itemName, setItemName] = useState('');
   const [itemCode, setItemCode] = useState('');
   const [serialNo, setSerialNo] = useState('');
-  // Java uses dialog_update_edit_item_new for edits: title 'Update Quantity for <name>',
-  // no Item Name or Serial No inputs.
-  const modalTitle = isEditMode ? `Update Quantity for ${itemName}` : 'Add Item';
+  // Java uses dialog_update_edit_item_new for edits: title 'Update Quantity for', the item name
+  // centred below the header, and no Item Name or Serial No inputs.
+  const modalTitle = isEditMode ? t('update_quantity_for') : 'Add Item';
   const [hsnCode, setHsnCode] = useState('');
 
   const [itemGroups, setItemGroups] = useState<LookupOption[]>([]);
@@ -421,7 +421,7 @@ const AddItemModal: React.FC<AddItemModalProps> = ({
           <View style={styles.modalSheet}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalHeaderTitle}>{modalTitle}</Text>
-              <HelpVideoButton videoId={HELP_VIDEOS.addItem} />
+              {isEditMode ? null : <HelpVideoButton videoId={HELP_VIDEOS.addItem} />}
               <TouchableOpacity onPress={handleClose}>
                 <Ionicons name="close" style={styles.modalCloseIcon} />
               </TouchableOpacity>
@@ -435,7 +435,9 @@ const AddItemModal: React.FC<AddItemModalProps> = ({
                 contentContainerStyle={styles.modalScrollContent}
                 keyboardShouldPersistTaps="handled"
               >
-                {isEditMode ? null : (
+                {isEditMode ? (
+                  <Text style={itemStyles.editItemName}>{itemName}</Text>
+                ) : (
                   <View style={styles.fieldWrap}>
                     <OutlinedInput
                       style={styles.pillInput}
@@ -496,13 +498,14 @@ const AddItemModal: React.FC<AddItemModalProps> = ({
                   <Text style={itemStyles.blockLabel}>{t('unit')}</Text>
                 </View>
                 <View style={styles.fieldRow}>
-                  {/* dialog_add_item: rounded_border stepper; the "-" TextView is clipped to an
-                      invisible tap area at the left, the "+" sits at the right. */}
+                  {/* dialog_add_item: rounded_border stepper, "-" at the left and "+" at the right. */}
                   <View style={itemStyles.quantityPill}>
                     <TouchableOpacity
                       style={itemStyles.quantityMinusArea}
                       onPress={handleQuantityDecrement}
-                    />
+                    >
+                      <Text style={itemStyles.quantityPlusText}>-</Text>
+                    </TouchableOpacity>
                     <DecimalInput integer
                       style={itemStyles.quantityInput}
                       value={quantity}
@@ -678,6 +681,13 @@ const itemStyles = StyleSheet.create({
   halfInput: {
     flex: 1,
   },
+  editItemName: {
+    fontSize: sp(22),
+    color: COLORS.ink,
+    textAlign: 'center',
+    marginTop: ms(8),
+    marginBottom: ms(20),
+  },
   // Quantity / Unit captions above the stepper row (default 14sp TextViews).
   labelRow: {
     flexDirection: 'row',
@@ -709,6 +719,8 @@ const itemStyles = StyleSheet.create({
   quantityMinusArea: {
     width: ms(36),
     height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   quantityPlusArea: {
     width: ms(36),
