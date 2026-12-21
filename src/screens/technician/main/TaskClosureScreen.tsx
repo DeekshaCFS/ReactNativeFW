@@ -350,6 +350,10 @@ const buildUsedItemDetails = (
   )),
 ];
 
+// The server rejects a closure whose technical note has other characters (entity validation).
+// Spaces and line breaks are allowed along with this list.
+const NOTE_DISALLOWED_CHARS = /[^A-Za-z0-9 \n_\-.,#*@%:;]/g;
+
 const buildTechnicalNoteDtos = (
   notes: { text: string }[],
   uid: string,
@@ -507,6 +511,7 @@ export default function TaskClosure({ navigation, route }: any) {
   const [noteSheetVisible, setNoteSheetVisible] = useState(false);
   const [activeNoteIndex, setActiveNoteIndex] = useState<number | null>(null);
   const [noteInputValue, setNoteInputValue] = useState('');
+  const [noteCharBlocked, setNoteCharBlocked] = useState(false);
   const [noteFocused, setNoteFocused] = useState(false);
   const [notAllowedVisible, setNotAllowedVisible] = useState(false);
 
@@ -1275,6 +1280,7 @@ export default function TaskClosure({ navigation, route }: any) {
               style={styles.noteChip}
               onPress={() => {
                 setActiveNoteIndex(idx);
+                setNoteCharBlocked(false);
                 setNoteInputValue(note.text);
                 setNoteSheetVisible(true);
               }}
@@ -1314,7 +1320,11 @@ export default function TaskClosure({ navigation, route }: any) {
                   <NoteFieldLabel visible={isNoteLabelVisible(noteFocused, noteInputValue)} text={t('click_here_to_add_note')} />
                   <TextInput
                     value={noteInputValue}
-                    onChangeText={setNoteInputValue}
+                    onChangeText={val => {
+                      const clean = val.replace(NOTE_DISALLOWED_CHARS, '');
+                      setNoteCharBlocked(clean !== val);
+                      setNoteInputValue(clean);
+                    }}
                     onFocus={() => setNoteFocused(true)}
                     onBlur={() => setNoteFocused(false)}
                     placeholder={blurredPlaceholder(noteFocused, tr('Click here to add note'))}
@@ -1326,13 +1336,18 @@ export default function TaskClosure({ navigation, route }: any) {
                     textAlignVertical="top"
                   />
                 </View>
+                {noteCharBlocked && (
+                  <Text style={styles.notAllowedText}>
+                    {tr('Only letters, numbers, spaces and _ - . , # * @ % : ; are allowed')}
+                  </Text>
+                )}
                 <Pressable
                   style={styles.sheetSaveBtn}
                   onPress={() => {
                     if (activeNoteIndex !== null) {
                       setTechnicalNotes(prev =>
                         prev.map((n, i) =>
-                          i === activeNoteIndex ? { text: noteInputValue.trim() } : n
+                          i === activeNoteIndex ? { text: noteInputValue.replace(NOTE_DISALLOWED_CHARS, '').trim() } : n
                         )
                       );
                     }
