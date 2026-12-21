@@ -946,12 +946,7 @@ export default function TaskClosure({ navigation, route }: any) {
   };
 
   const validateAfterTaskInput = (): string | null => {
-    if (customerSignPaths.length === 0) {
-      return 'Please add the customer signature.';
-    }
-    if (rating === 0) {
-      return 'Please rate the service.';
-    }
+    // Customer signature and service rating are optional (Java requires both).
     if (hasHappyCode) {
       if (!satisfactionCode.trim()) {
         return 'Please Enter Satisfaction Code!!';
@@ -1332,7 +1327,7 @@ export default function TaskClosure({ navigation, route }: any) {
                     style={styles.sheetTextArea}
                     multiline
                     autoFocus
-                    maxLength={400}
+                    maxLength={1000}
                     textAlignVertical="top"
                   />
                 </View>
