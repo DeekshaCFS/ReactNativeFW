@@ -1,5 +1,6 @@
 package com.fieldwebapp
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
@@ -10,7 +11,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.location.LocationManager
 import android.os.BatteryManager
 import android.os.Build
@@ -20,6 +26,7 @@ import android.os.Looper
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -46,6 +53,17 @@ class TrackingForegroundService : Service() {
     private var taskId: Int = 0
     private var wakeLock: PowerManager.WakeLock? = null
     private var batteryReceiverRegistered = false
+    private var stepSensorRegistered = false
+    /** Latest TYPE_STEP_COUNTER value (steps since the phone booted); -1 until the first reading. */
+    private var latestStepCounter = -1f
+
+    private val stepListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent) {
+            latestStepCounter = event.values[0]
+        }
+
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+    }
 
     private val locationTick = object : Runnable {
         override fun run() {
@@ -113,6 +131,7 @@ class TrackingForegroundService : Service() {
         handler.removeCallbacksAndMessages(null)
         holdWakeLock()
         registerBatteryReceiver()
+        registerStepCounter()
         // The first location and status go out right away, then every 2 minutes (location)
         // and every 15 minutes (GPS/battery).
         handler.post(locationTick)
@@ -129,6 +148,50 @@ class TrackingForegroundService : Service() {
         } else {
             startForeground(TrackingNotifications.LOCATION_NOTIFICATION_ID, notification)
         }
+    }
+
+    /**
+     * Counts the technician's steps with the phone's step sensor. Needs ACTIVITY_RECOGNITION
+     * (asked on the dashboard); it is retried on every tick in case it is granted later.
+     */
+    private fun registerStepCounter() {
+        if (stepSensorRegistered) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) !=
+            PackageManager.PERMISSION_GRANTED
+        ) return
+        val manager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val sensor = manager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) ?: return
+        stepSensorRegistered = try {
+            manager.registerListener(stepListener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+        } catch (e: SecurityException) {
+            false
+        }
+    }
+
+    private fun unregisterStepCounter() {
+        if (!stepSensorRegistered) return
+        (getSystemService(Context.SENSOR_SERVICE) as SensorManager).unregisterListener(stepListener)
+        stepSensorRegistered = false
+    }
+
+    /**
+     * Steps counted today. The sensor reports steps since boot, so the first reading of each day
+     * is stored as that day's baseline (a reboot resets the counter and the baseline with it).
+     * Returns -1 when the sensor or permission is unavailable or has not reported yet.
+     */
+    private fun stepsToday(): Int {
+        registerStepCounter()
+        val total = latestStepCounter
+        if (total < 0f) return -1
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val today = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+        var baseline = prefs.getFloat(KEY_STEP_BASELINE, -1f)
+        if (prefs.getString(KEY_STEP_DAY, "") != today || baseline < 0f || total < baseline) {
+            baseline = total
+            prefs.edit().putString(KEY_STEP_DAY, today).putFloat(KEY_STEP_BASELINE, baseline).apply()
+        }
+        return (total - baseline).toInt()
     }
 
     private fun registerBatteryReceiver() {
@@ -172,6 +235,7 @@ class TrackingForegroundService : Service() {
             putExtra("userId", userId)
             putExtra("taskId", taskId)
             putExtra("batteryPercent", battery)
+            putExtra("steps", stepsToday())
             putExtra("gpsOn", gpsOn)
             putExtra("timestamp", now.toString())
         }
@@ -219,6 +283,7 @@ class TrackingForegroundService : Service() {
     private fun stopTracking() {
         handler.removeCallbacksAndMessages(null)
         unregisterBatteryReceiver()
+        unregisterStepCounter()
         releaseWakeLock()
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_ACTIVE, false).apply()
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -232,6 +297,7 @@ class TrackingForegroundService : Service() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         unregisterBatteryReceiver()
+        unregisterStepCounter()
         releaseWakeLock()
         super.onDestroy()
     }
@@ -252,6 +318,8 @@ class TrackingForegroundService : Service() {
         const val KEY_ACTIVE = "active"
         const val KEY_USER_ID = "userId"
         const val KEY_TASK_ID = "taskId"
+        const val KEY_STEP_DAY = "stepDay"
+        const val KEY_STEP_BASELINE = "stepBaseline"
     }
 }
 

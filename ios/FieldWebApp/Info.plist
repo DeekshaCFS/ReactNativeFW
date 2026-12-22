@@ -68,6 +68,8 @@
 	<string>LaunchScreen</string>
 	<key>NSContactsUsageDescription</key>
 	<string>FieldWeb uses your contacts to fill in customer phone numbers.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>FieldWeb counts your steps while a task is in progress.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Use Face ID to log in to FieldWeb quickly.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>

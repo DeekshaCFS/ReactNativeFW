@@ -26,6 +26,7 @@ export type TrackingTick = {
   userId: string;
   taskId: number;
   batteryPercent: number;
+  steps?: number; // steps counted today; -1 or missing when the sensor is unavailable
   gpsOn: boolean;
   timestamp: string; // epoch ms as a string
   latitude?: number; // iOS sends the native fix
@@ -139,7 +140,7 @@ const postLocation = async (tick: TrackingTick): Promise<void> => {
       UpdatedBy: userId,
       UpdatedDate: '',
     }),
-    putLiveLocation(userId, latitude, longitude, tick.batteryPercent),
+    putLiveLocation(userId, latitude, longitude, tick.steps),
   ]);
 };
 

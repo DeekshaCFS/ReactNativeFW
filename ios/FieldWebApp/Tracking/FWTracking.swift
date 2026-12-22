@@ -23,6 +23,7 @@
 import Foundation
 import UIKit
 import CoreLocation
+import CoreMotion
 import UserNotifications
 import React
 
@@ -47,6 +48,7 @@ final class FWTracking: RCTEventEmitter, CLLocationManagerDelegate, UNUserNotifi
   private static let taskIdKey = "fw.tracking.taskId"
 
   private let manager = CLLocationManager()
+  private let pedometer = CMPedometer()
   private var userId = ""
   private var taskId = 0
   private var running = false
@@ -258,8 +260,22 @@ final class FWTracking: RCTEventEmitter, CLLocationManagerDelegate, UNUserNotifi
 
   private func emitLocation(_ location: CLLocation, at date: Date) {
     showLocationNotification(at: date, coordinate: location.coordinate)
-    emit(kind: "location", date: date, gpsOn: gpsEnabled(), battery: currentBattery() ?? lastBattery ?? 0,
-         latitude: location.coordinate.latitude, longitude: location.coordinate.longitude)
+    let battery = currentBattery() ?? lastBattery ?? 0
+    todaysSteps(until: date) { [weak self] steps in
+      guard let self = self else { return }
+      self.emit(kind: "location", date: date, gpsOn: self.gpsEnabled(), battery: battery,
+                latitude: location.coordinate.latitude, longitude: location.coordinate.longitude,
+                steps: steps)
+    }
+  }
+
+  /// Steps counted since midnight, from the motion coprocessor. nil when step counting is
+  /// unavailable or Motion & Fitness access is denied.
+  private func todaysSteps(until date: Date, completion: @escaping (Int?) -> Void) {
+    guard CMPedometer.isStepCountingAvailable() else { completion(nil); return }
+    pedometer.queryPedometerData(from: Calendar.current.startOfDay(for: date), to: date) { data, _ in
+      DispatchQueue.main.async { completion(data?.numberOfSteps.intValue) }
+    }
   }
 
   private func emitDevice(at date: Date, attempt: Int = 0) {
@@ -287,7 +303,7 @@ final class FWTracking: RCTEventEmitter, CLLocationManagerDelegate, UNUserNotifi
   }
 
   private func emit(kind: String, date: Date, gpsOn: Bool, battery: Int,
-                    latitude: Double?, longitude: Double?) {
+                    latitude: Double?, longitude: Double?, steps: Int? = nil) {
     guard hasListeners else { return }
 
     var body: [String: Any] = [
@@ -301,6 +317,9 @@ final class FWTracking: RCTEventEmitter, CLLocationManagerDelegate, UNUserNotifi
     if let latitude = latitude, let longitude = longitude {
       body["latitude"] = latitude
       body["longitude"] = longitude
+    }
+    if let steps = steps {
+      body["steps"] = steps
     }
     sendEvent(withName: Self.eventName, body: body)
   }

@@ -43,13 +43,13 @@ export async function getLiveLocation(userId: number): Promise<LiveLocation | nu
 /**
  * Pushes the technician's current location. Uses PATCH (not PUT) so it
  * doesn't clobber the "step" field Android's LocationUpdatesService also
- * writes to the same node. The battery percentage is added when the caller has it.
+ * writes to the same node. The day's step count is written as "step" when the caller has it.
  */
 export async function putLiveLocation(
   userId: number,
   latitude: number,
   longitude: number,
-  batteryPercent?: number,
+  steps?: number,
 ): Promise<void> {
   try {
     await fetch(`${FIREBASE_DB_URL}/${userId}.json`, {
@@ -58,7 +58,7 @@ export async function putLiveLocation(
       body: JSON.stringify({
         lat: latitude,
         lng: longitude,
-        ...(batteryPercent != null && batteryPercent >= 0 && {battery: batteryPercent}),
+        ...(steps != null && steps >= 0 && {step: steps}),
       }),
     });
   } catch {
