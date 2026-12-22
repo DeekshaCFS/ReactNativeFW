@@ -3253,7 +3253,7 @@ SPEC CHECKSUMS:
   GoogleUtilities: 7dc09b3fa9ecb5c2298b952313d14628b61b9da3
   GTMAppAuth: 9566e1a3451fd6967b58188fa15286fb6ae7914f
   GTMSessionFetcher: 5aea5ba6bd522a239e236100971f10cb71b96ab6
-  hermes-engine: c83e62eece704b1636a62a060cc19fb3e489e9bb
+  hermes-engine: f24956f91d4509dc7eccc84a4b07a803d6bdb2f7
   nanopb: fad817b59e0457d11a5dfbde799381cd727c1275
   op-sqlite: 93b6a74e4587720660da66784299dc9da9d6698e
   PromisesObjC: 752c3227f599e3467650e47ea36f433eeb10c273
