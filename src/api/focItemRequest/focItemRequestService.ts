@@ -2,7 +2,7 @@
 // Auto-generated from URLConstant.java (FOC_Item_Request endpoints actually used by the Android app)
 // Request/response types sourced from the shared DTO.zip — see focItemRequest.types.ts
 import apiClient from '../apiClient';
-import type { AddFocDTO, AddFocDTOResultData, FOC_UpdateItemRequestDTO, FOC_UpdateItemRequestDTOResultData, GetDeleteFOCReqItem, GetFOCAttachmentListDTO, GetFOCAttachmentListDTOResultData, GetFOCList, GetFOCListResultData, GetFOCStatusTagList, GetFOCStatusTagListResultData } from './focItemRequest.types';
+import type { AddFocDTO, AddFocDTOResultData, FOCUpdateItemRequestDTO, FOCUpdateItemRequestDTOResultData, GetDeleteFOCReqItem, GetFOCAttachmentListDTO, GetFOCList, GetFOCStatusTagList } from './focItemRequest.types';
 
 /**
  * Source: URLConstant.FOC.GET_FOC_LIST
@@ -44,7 +44,7 @@ export const postFocDetails = async (data?: Partial<AddFocDTOResultData> & Recor
  * Source: URLConstant.FOC.POST_ITEM_DETAILS_STATUS
  * Endpoint: POST FOC_Item_Request/FOC_Request_Details_Update_Status
  */
-export const postItemDetailsStatus = async (data?: Partial<FOC_UpdateItemRequestDTOResultData>): Promise<FOC_UpdateItemRequestDTO> => {
+export const postItemDetailsStatus = async (data?: Partial<FOCUpdateItemRequestDTOResultData>): Promise<FOCUpdateItemRequestDTO> => {
   const response = await apiClient.post('FOC_Item_Request/FOC_Request_Details_Update_Status', data);
   return response.data;
 };

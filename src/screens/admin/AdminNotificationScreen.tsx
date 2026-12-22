@@ -60,11 +60,11 @@ type RowModel = {
 const htmlToSegments = (html: string): Segment[] => {
   const out: Segment[] = [];
   let bold = false;
-  html.split(/(<[^>]+>)/g).forEach(part => {
+  html.split(/(<[^<>]+>)/g).forEach(part => {
     if (!part) {
       return;
     }
-    const tag = /^<\s*(\/?)\s*([a-z0-9]+)[^>]*>$/i.exec(part);
+    const tag = /^<\s*(\/?)([a-z0-9]+)(?:[^>a-z0-9][^>]*)?>$/i.exec(part);
     if (!tag) {
       out.push({text: part, bold});
       return;
@@ -79,67 +79,76 @@ const htmlToSegments = (html: string): Segment[] => {
   return out;
 };
 
+// Subtitle text for an Ongoing task, by how far the technician got; null when no wording applies.
+const ongoingTail = (state: unknown, mode: unknown): string | null => {
+  switch (state) {
+    case STATE.NOT_STARTED:
+      return 'Task {{b_task}} is accepted by {{b_who}}.';
+    case STATE.STARTED_NOT_ENDED:
+      return 'Task {{b_task}} is in progress by {{b_who}}.';
+    case STATE.ENDED_NO_PAYMENT:
+      if (mode === PAYMENT_AMC) return 'Task {{b_task}} is completed by {{b_who}} and is waiting for closure.';
+      if (mode === PAYMENT_RATE) return 'Task {{b_task}} is completed by {{b_who}} and is waiting for payment.';
+      return null;
+    case STATE.PAYMENT_RECEIVED:
+      return mode === PAYMENT_RATE ? 'Task {{b_task}} is completed by {{b_who}} and is waiting for closure.' : null;
+    default:
+      return null;
+  }
+};
+
+const buildTaskRow = (n: NotificationResultData, task: string, who: string): RowModel | null => {
+  switch (n.TaskStatusId) {
+    case STATUS.REJECTED:
+      return {
+        title: tr('Rejected'),
+        color: COLORS.alertRed,
+        icon: 'reject',
+        subtitle: nseg('Task {{b_task}} has rejected by {{b_who}}.', {b_task: task, b_who: who}),
+        action: 'reassign',
+        viewDetails: true,
+      };
+    case STATUS.ON_GOING: {
+      const tail = ongoingTail(n.TaskState, n.PaymentModeId);
+      return {
+        title: tr('Ongoing'),
+        color: COLORS.statusOngoing,
+        icon: 'ongoing',
+        subtitle: tail ? nseg(tail, {b_task: task, b_who: who}) : [],
+      };
+    }
+    case STATUS.COMPLETED:
+      return {
+        title: tr('Completed'),
+        color: COLORS.statusCompleted,
+        icon: 'completed',
+        subtitle: nseg('Task {{b_task}} is completed by {{b_who}}.', {b_task: task, b_who: who}),
+      };
+    case STATUS.IN_ACTIVE:
+      return {
+        title: tr('InActive'),
+        color: COLORS.tagBlue,
+        icon: 'inactive',
+        subtitle: nseg('Task {{b_task}} is assign to you.', {b_task: task}),
+      };
+    case STATUS.ONHOLD:
+      return {
+        title: tr('OnHold'),
+        color: COLORS.textBlack,
+        icon: 'ongoing',
+        subtitle: nseg('Task {{b_task}} is put on hold by {{b_who}}.', {b_task: task, b_who: who}),
+      };
+    default:
+      return null;
+  }
+};
+
 const buildRow = (n: NotificationResultData): RowModel | null => {
   const task = String(n.TaskName ?? '');
   const who = `${n.FirstName ?? ''} ${n.LastName ?? ''}`.trim();
   switch (n.NotificationType) {
     case 'Task':
-      switch (n.TaskStatusId) {
-        case STATUS.REJECTED:
-          return {
-            title: tr('Rejected'),
-            color: COLORS.alertRed,
-            icon: 'reject',
-            subtitle: nseg('Task {{b_task}} has rejected by {{b_who}}.', {b_task: task, b_who: who}),
-            action: 'reassign',
-            viewDetails: true,
-          };
-        case STATUS.ON_GOING: {
-          const state = n.TaskState;
-          const mode = n.PaymentModeId;
-          let tail: string | null = null;
-          if (state === STATE.NOT_STARTED) {
-            tail = 'Task {{b_task}} is accepted by {{b_who}}.';
-          } else if (state === STATE.STARTED_NOT_ENDED) {
-            tail = 'Task {{b_task}} is in progress by {{b_who}}.';
-          } else if (state === STATE.ENDED_NO_PAYMENT && mode === PAYMENT_AMC) {
-            tail = 'Task {{b_task}} is completed by {{b_who}} and is waiting for closure.';
-          } else if (state === STATE.ENDED_NO_PAYMENT && mode === PAYMENT_RATE) {
-            tail = 'Task {{b_task}} is completed by {{b_who}} and is waiting for payment.';
-          } else if (state === STATE.PAYMENT_RECEIVED && mode === PAYMENT_RATE) {
-            tail = 'Task {{b_task}} is completed by {{b_who}} and is waiting for closure.';
-          }
-          return {
-            title: tr('Ongoing'),
-            color: COLORS.statusOngoing,
-            icon: 'ongoing',
-            subtitle: tail ? nseg(tail, {b_task: task, b_who: who}) : [],
-          };
-        }
-        case STATUS.COMPLETED:
-          return {
-            title: tr('Completed'),
-            color: COLORS.statusCompleted,
-            icon: 'completed',
-            subtitle: nseg('Task {{b_task}} is completed by {{b_who}}.', {b_task: task, b_who: who}),
-          };
-        case STATUS.IN_ACTIVE:
-          return {
-            title: tr('InActive'),
-            color: COLORS.tagBlue,
-            icon: 'inactive',
-            subtitle: nseg('Task {{b_task}} is assign to you.', {b_task: task}),
-          };
-        case STATUS.ONHOLD:
-          return {
-            title: tr('OnHold'),
-            color: COLORS.textBlack,
-            icon: 'ongoing',
-            subtitle: nseg('Task {{b_task}} is put on hold by {{b_who}}.', {b_task: task, b_who: who}),
-          };
-        default:
-          return null;
-      }
+      return buildTaskRow(n, task, who);
     case 'UserInfo':
       return {
         title: tr('Info'),
@@ -221,7 +230,7 @@ const AdminNotificationScreen: React.FC<Props> = ({ownerId}) => {
   );
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   const markRead = (n: NotificationResultData, extra?: Record<string, unknown>) =>
@@ -252,7 +261,7 @@ const AdminNotificationScreen: React.FC<Props> = ({ownerId}) => {
       showFailureMsg(t('rn_you_can_not_assign_task_to_this_technician'));
       return;
     }
-    markRead(n);
+    void markRead(n);
     setTaskFormValues({
       title: '',
       address: '',
@@ -272,7 +281,7 @@ const AdminNotificationScreen: React.FC<Props> = ({ownerId}) => {
   const openDetails = (n: NotificationResultData) => {
     if (n.NotificationType === 'AMC' && n.AMCServiceDetailDtoObj) {
       const amc = n.AMCServiceDetailDtoObj;
-      markRead(n, {AMCServiceDetailsId: amc.AMCServiceDetailsId});
+      void markRead(n, {AMCServiceDetailsId: amc.AMCServiceDetailsId});
       navigation.navigate('AMCDetails', {
         amcItem: amc as Record<string, unknown>,
         amcServiceDetailsId: Number(amc.AMCServiceDetailsId) || 0,

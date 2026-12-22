@@ -1,3 +1,4 @@
+import {HELP_VIDEOS, openHelpVideo} from '../../components/HelpVideoButton';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {ms, sp} from '../../utils/responsive';
 import {ensureSuccess} from '../../utils/apiResponse';
@@ -153,7 +154,7 @@ const ManageBalanceModal = ({
       setBalanceAmount('');
       setBalanceDescription('');
       setIsTechnicianDropdownOpen(false);
-      loadTechnicians();
+      void loadTechnicians();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
@@ -193,7 +194,7 @@ const ManageBalanceModal = ({
       }
     }
 
-    (async () => {
+    void (async () => {
       try {
         if (balanceMode === 'add') {
           ensureSuccess(await updateAddCredit({
@@ -224,6 +225,13 @@ const ManageBalanceModal = ({
     })();
   };
 
+  let technicianLabel = 'Select Fieldworkers';
+  if (isLoadingTechnicians) {
+    technicianLabel = tr('Loading...');
+  } else if (selectedTechnician) {
+    technicianLabel = getTechnicianName(selectedTechnician);
+  }
+
   return (
     <Modal transparent animationType="slide" visible={visible} onRequestClose={handleClose}>
       <Pressable style={styles.modalBackdrop} onPress={handleClose}>
@@ -232,12 +240,12 @@ const ManageBalanceModal = ({
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.panelContent}>
-            <View style={styles.howToRow}>
+            <Pressable style={styles.howToRow} onPress={() => openHelpVideo(HELP_VIDEOS.balance)}>
               <View style={styles.howToPlayIcon}>
                 <Ionicons name="play" size={ms(11)} color="#FFFFFF" />
               </View>
               <Text style={styles.howToText}>{t('hadddecbal')}</Text>
-            </View>
+            </Pressable>
 
             <View style={styles.segmentGroup}>
               <Pressable
@@ -276,11 +284,7 @@ const ManageBalanceModal = ({
               <Text
                 style={selectedTechnician ? styles.spinnerValue : styles.spinnerPlaceholder}
                 numberOfLines={1}>
-                {isLoadingTechnicians
-                  ? tr('Loading...')
-                  : selectedTechnician
-                  ? getTechnicianName(selectedTechnician)
-                  : 'Select Fieldworkers'}
+                {technicianLabel}
               </Text>
               <Ionicons name="chevron-down" style={styles.spinnerChevron} />
             </Pressable>

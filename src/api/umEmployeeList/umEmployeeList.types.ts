@@ -125,9 +125,9 @@ export interface AddBulkFWDTOInputStream {
   CanRead?: boolean;
 }
 
-// ---- from DTO/UM/KYC_List_DTO.java ----
-export interface KYC_List_DTO {
-  ResultData?: KYC_List_DTOResultData[];
+// ---- from DTO/UM/KYCListDTO.java ----
+export interface KYCListDTO {
+  ResultData?: KYCListDTOResultData[];
   RecordCount?: number;
   PageSize?: number;
   PageIndex?: number;
@@ -135,7 +135,7 @@ export interface KYC_List_DTO {
   Code?: string;
 }
 
-export interface KYC_List_DTOResultData {
+export interface KYCListDTOResultData {
   UpdatedDate?: string;
   UpdatedBy?: number;
   CreatedDate?: string;

@@ -14,7 +14,7 @@ export interface GetAllTaskListDTO {
 
 export interface GetAllTaskListDTOResultData {
   SerialNo?: string;
-  Task_Rejected_Image_Dtls?: GetAllTaskListDTOTask_Rejected_Image_Dtls[];
+  Task_Rejected_Image_Dtls?: GetAllTaskListDTOTaskRejectedImageDtls[];
   TaskAddress?: GetAllTaskListDTOTaskAddress;
   CustomeFieldDTO?: GetAllTaskListDTOCustomeFieldDTO[];
   RatingRemark?: string;
@@ -114,7 +114,7 @@ export interface GetAllTaskListDTOResultData {
   Id?: number;
 }
 
-export interface GetAllTaskListDTOTask_Rejected_Image_Dtls {
+export interface GetAllTaskListDTOTaskRejectedImageDtls {
   UpdatedBy?: number;
   UpdatedDate?: string;
   CreatedBy?: number;
@@ -305,7 +305,7 @@ export interface AddTaskRoutineServiceMultipleItemAssigned {
 
 // ---- from DTO/Task/UpdateTaskStatus.java ----
 export interface UpdateTaskStatus {
-  Task_Rejected_Image_Dtls?: UpdateTaskStatusTask_Rejected_Image_Dtls[];
+  Task_Rejected_Image_Dtls?: UpdateTaskStatusTaskRejectedImageDtls[];
   Message?: string;
   Code?: string;
   RejectedTaskNotes?: string;
@@ -319,7 +319,7 @@ export interface UpdateTaskStatus {
   isSyncDone?: string;
 }
 
-export interface UpdateTaskStatusTask_Rejected_Image_Dtls {
+export interface UpdateTaskStatusTaskRejectedImageDtls {
   UpdatedBy?: number;
   UpdatedDate?: string;
   CreatedBy?: number;
@@ -701,7 +701,7 @@ export interface TaskClosureResultData {
   Tsk_Doc_Base64?: string;
   TaskAddress?: TaskClosureTaskAddress;
   CustomeFieldDTO?: TaskClosureCustomeFieldDTO[];
-  Task_Excess_Amount_Dtls?: TaskClosureTask_Excess_Amount_Dtls[];
+  Task_Excess_Amount_Dtls?: TaskClosureTaskExcessAmountDtls[];
   SelectedCheckpointList?: TaskClosureSelectedCheckpointList[];
   RatingRemark?: string;
   CustomerImage?: string;
@@ -762,7 +762,7 @@ export interface TaskClosureCustomeFieldDTO {
   SerialNo?: number;
 }
 
-export interface TaskClosureTask_Excess_Amount_Dtls {
+export interface TaskClosureTaskExcessAmountDtls {
   UpdatedDate?: string;
   UpdatedBy?: number;
   CreatedDate?: string;

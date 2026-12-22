@@ -9,10 +9,10 @@
 // -> services) in one call, so browsing is pure local state; only
 // add/edit/delete hit the network, followed by a refetch of the tree.
 
+import {useConfirmDelete} from '../../components/ConfirmDeleteDialog';
 import React, {useCallback, useEffect, useState} from 'react';
 import {
   ActivityIndicator,
-  Alert,
   BackHandler,
   FlatList,
   Image,
@@ -24,7 +24,6 @@ import {
   Text,
   View,
 } from 'react-native';
-import Ionicons from 'react-native-vector-icons/Ionicons';
 import {COLORS} from '../../theme/theme';
 import {ms, sp, vs} from '../../utils/responsive';
 import {ensureSuccess} from '../../utils/apiResponse';
@@ -52,10 +51,12 @@ import {useNavigation} from '@react-navigation/native';
 import {useWindowDimensions} from 'react-native';
 import {getCurrentCountryCode} from '../../state/session';
 import {DeleteAccIcon, EditProfileIcon, RightArrowIcon} from '../../components/JavaIcons';
-import { showFailureMsg } from '../../utils/toast';
+import { showFailureMsg, showSuccessMsg } from '../../utils/toast';
 
 import { useTranslation } from 'react-i18next';
-import {tr, trf} from '../../i18n/tr';
+import {tr} from '../../i18n/tr';
+import {setHeaderBack} from '../../state/headerBack';
+import { withKeys } from '../../utils/listKeys';
 type Props = {
   ownerId: number;
 };
@@ -76,6 +77,14 @@ type ViewState =
     };
 
 // Java: Picasso placeholder + error both use R.drawable.servicelist_default.
+// Java: the header illustration on the sub-category and service screens is the fixed
+// slider_fieldwebfixit drawable at 130dp tall, at its natural width (not the item's photo).
+const SLIDER_IMAGE = require('../../../assets/images/servicelist_default.jpg');
+const SLIDER_RATIO = (() => {
+  const src = Image.resolveAssetSource(SLIDER_IMAGE);
+  return src.width / src.height;
+})();
+
 const ServiceThumb = ({uri, style, fallback}: {uri?: string | null; style: StyleProp<ImageStyle>; fallback?: any}) => {
   const [failed, setFailed] = useState(false);
   return (
@@ -89,6 +98,7 @@ const ServiceThumb = ({uri, style, fallback}: {uri?: string | null; style: Style
 
 const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
   const { t } = useTranslation();
+  const {askDelete, deleteDialog} = useConfirmDelete();
   const [tree, setTree] = useState<ServiceCategoryListDTOResultData[]>([]);
   const [loading, setLoading] = useState(true);
   const navigation = useNavigation<any>();
@@ -124,10 +134,10 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
   }, [ownerId]);
 
   useEffect(() => {
-    fetchTree();
+    void fetchTree();
   }, [fetchTree]);
 
-  const subCategoryId = view.level === 'subcategory' ? view.category.ServiceTypeCategoryId : view.level === 'service' ? view.category.ServiceTypeCategoryId : null;
+  const subCategoryId = view.level === 'subcategory' || view.level === 'service' ? view.category.ServiceTypeCategoryId : null;
   const serviceSubId = view.level === 'service' ? view.subcategory.ServiceTypeSubCategoryId : null;
 
   useEffect(() => {
@@ -136,7 +146,7 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
       return;
     }
     let cancelled = false;
-    (async () => {
+    void (async () => {
       try {
         const all: any[] = [];
         for (let page = 1; page <= 20; page++) {
@@ -161,7 +171,7 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
       return;
     }
     let cancelled = false;
-    (async () => {
+    void (async () => {
       try {
         const all: any[] = [];
         for (let page = 1; page <= 20; page++) {
@@ -227,77 +237,63 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
     }
   };
 
+  // The shared header's arrow steps back one level (service detail -> service -> sub-category ->
+  // category list). On the category list there is nothing to go back to, so the menu icon stays.
+  useEffect(() => {
+    setHeaderBack(view.level === 'category' ? null : goBack);
+    return () => setHeaderBack(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view]);
+
   const handleDeleteCategory = (category: ServiceCategoryListDTOResultData) => {
-    Alert.alert(tr('Delete Category'), trf('Delete "{{name}}"? This also removes its sub-categories and services.', {name: category.ServiceTypeCategoryName}), [
-      {text: tr('Cancel'), style: 'cancel'},
-      {
-        text: tr('Delete'),
-        style: 'destructive',
-        onPress: async () => {
+    askDelete(tr('Do you want to delete this Category ?'), async () => {
           try {
-            await ensureSuccess(
+            ensureSuccess(
               await deleteServiceCategoryList(
                 [{UserId: ownerId, Id: category.ServiceTypeCategoryId}] as unknown as Parameters<
                   typeof deleteServiceCategoryList
                 >[0],
               ),
             );
-            refresh();
+            showSuccessMsg('Category Deleted successfully');
+            void refresh();
           } catch (e) {
             showFailureMsg(e instanceof Error ? e.message : tr('Unable to delete category.'));
           }
-        },
-      },
-    ]);
+    });
   };
 
   const handleDeleteSubCategory = (
     category: ServiceCategoryListDTOResultData,
     subcategory: ServiceCategoryListDTOLstServiceTypeSubcategories,
   ) => {
-    Alert.alert(
-      tr('Delete Sub-Category'),
-      trf('Delete "{{name}}"? This also removes its services.', {name: subcategory.ServiceTypeSubCategoryName}),
-      [
-        {text: tr('Cancel'), style: 'cancel'},
-        {
-          text: tr('Delete'),
-          style: 'destructive',
-          onPress: async () => {
+    askDelete(tr('Do you want to delete this Sub-Category ?'), async () => {
             try {
-              await ensureSuccess(
+              ensureSuccess(
                 await deleteServiceSubCategoryList(
                   [{UserId: ownerId, Id: subcategory.ServiceTypeSubCategoryId}] as unknown as Parameters<
                     typeof deleteServiceSubCategoryList
                   >[0],
                 ),
               );
-              refresh();
+              showSuccessMsg('Sub Category Deleted successfully');
+              void refresh();
             } catch (e) {
               showFailureMsg(e instanceof Error ? e.message : tr('Unable to delete sub-category.'));
             }
-          },
-        },
-      ],
-    );
+    });
   };
 
   const handleDeleteService = (service: ServiceCategoryListDTOLstServiceType) => {
-    Alert.alert(tr('Delete Service'), trf('Delete "{{name}}"?', {name: service.ServiceName}), [
-      {text: tr('Cancel'), style: 'cancel'},
-      {
-        text: tr('Delete'),
-        style: 'destructive',
-        onPress: async () => {
+    askDelete(tr('Do you want to delete the Service ?'), async () => {
           try {
-            await ensureSuccess(await getDeleteService({OwnerId: ownerId, SId: service.Id}));
-            refresh();
+            const res = ensureSuccess(await getDeleteService({OwnerId: ownerId, SId: service.Id}));
+            showSuccessMsg(String((res as {Message?: unknown})?.Message ?? '').trim() || 'Service Deleted successfully');
+            void refresh();
           } catch (e) {
             showFailureMsg(e instanceof Error ? e.message : tr('Unable to delete service.'));
           }
-        },
-      },
-    ]);
+    });
   };
 
   const q = search.trim().toLowerCase();
@@ -375,14 +371,14 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
     </View>
   );
 
-  const renderBreadcrumb = (label: string, name: string, imageUri?: string | null) => (
+  const renderBreadcrumb = (label: string, name: string) => (
     <>
       <Pressable hitSlop={10} onPress={goBack}>
         <Text style={styles.breadcrumb} numberOfLines={1}>
           {label} / {name}
         </Text>
       </Pressable>
-      <ServiceThumb uri={imageUri} style={styles.banner} />
+      <Image source={SLIDER_IMAGE} style={[styles.banner, {width: ms(130) * SLIDER_RATIO}]} />
     </>
   );
 
@@ -408,6 +404,8 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
   if (view.level === 'category') {
     const filtered = tree.filter(c => String(c.ServiceTypeCategoryName ?? '').toLowerCase().includes(q));
     return (
+      <>
+      {deleteDialog}
       <View style={styles.root}>
         <View style={styles.sheet}>
           {renderTitleBar('Service Category', '+ Category', () => setGroupModal({kind: 'category', editing: null}), true)}
@@ -451,10 +449,11 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
           onClose={() => setGroupModal(null)}
           onSaved={() => {
             setGroupModal(null);
-            refresh();
+            void refresh();
           }}
         />
       </View>
+      </>
     );
   }
 
@@ -466,9 +465,11 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
       String(s.ServiceTypeSubCategoryName ?? '').toLowerCase().includes(q),
     );
     return (
+      <>
+      {deleteDialog}
       <View style={styles.root}>
         <View style={styles.sheet}>
-          {renderBreadcrumb('Category', view.category.ServiceTypeCategoryName ?? '', view.category.ServiceTypeCategoryImage)}
+          {renderBreadcrumb('Category', view.category.ServiceTypeCategoryName ?? '')}
           {isFirstCategory ? (
             <View style={styles.titleBar}>
               <Text style={styles.titleText}>{t('rn_service_sub_category')}</Text>
@@ -518,10 +519,11 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
           onClose={() => setGroupModal(null)}
           onSaved={() => {
             setGroupModal(null);
-            refresh();
+            void refresh();
           }}
         />
       </View>
+      </>
     );
   }
 
@@ -530,6 +532,8 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
     const photos = [svc.PhotoPath, svc.PhotoPath1, svc.PhotoPath2];
     const slideW = screenWidth - ms(40) - ms(40);
     return (
+      <>
+      {deleteDialog}
       <View style={styles.root}>
         <ScrollView style={styles.detailSheet} contentContainerStyle={styles.detailContent} showsVerticalScrollIndicator={false}>
           <Pressable hitSlop={10} onPress={goBack}>
@@ -544,9 +548,9 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
               showsHorizontalScrollIndicator={false}
               onMomentumScrollEnd={e => setPhotoIndex(Math.round(e.nativeEvent.contentOffset.x / slideW))}
             >
-              {photos.map((p, i) => (
+              {withKeys(photos).map(({ item: p, key: iKey }) => (
                 <ServiceThumb
-                  key={i}
+                  key={iKey}
                   uri={p && String(p).trim().toUpperCase() !== 'NA' ? p : null}
                   style={{width: slideW, height: ms(150), resizeMode: 'cover'}}
                   fallback={require('../../../assets/images/service1.png')}
@@ -555,8 +559,8 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
             </ScrollView>
           </View>
           <View style={styles.dots}>
-            {photos.map((_, i) => (
-              <View key={i} style={[styles.dot, i === photoIndex && styles.dotActive]} />
+            {withKeys(photos).map(({ item: _, key: iKey }, i) => (
+              <View key={iKey} style={[styles.dot, i === photoIndex && styles.dotActive]} />
             ))}
           </View>
 
@@ -596,10 +600,11 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
           onSaved={() => {
             setServiceModal(null);
             setView({level: 'service', category: view.category, subcategory: view.subcategory});
-            refresh();
+            void refresh();
           }}
         />
       </View>
+      </>
     );
   }
 
@@ -607,11 +612,13 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
   const filteredServices = services.filter(s => String(s.ServiceName ?? '').toLowerCase().includes(q));
 
   return (
+    <>
+      {deleteDialog}
     <View style={styles.root}>
       <View style={styles.sheet}>
-        {renderBreadcrumb('Sub Category', view.subcategory.ServiceTypeSubCategoryName ?? '', view.subcategory.ServiceTypeSubCategoryImage)}
+        {renderBreadcrumb('Sub Category', view.subcategory.ServiceTypeSubCategoryName ?? '')}
         <View style={styles.searchRow}>
-          <UnderlineSearch value={search} onChangeText={setSearch} placeholder={t('rn_search')} style={styles.searchFlex} />
+          <UnderlineSearch value={search} onChangeText={setSearch} placeholder={t('service_name')} style={styles.searchFlex} />
           {tree[0]?.ServiceTypeCategoryId === view.category.ServiceTypeCategoryId ? null : (
             <Pressable style={styles.addPill} onPress={() => setServiceModal({editing: null})}>
               <Text style={styles.addPillText}>{t('rn_service')}</Text>
@@ -629,12 +636,10 @@ renderRow({
               title: item.ServiceName ?? '',
               id: item.Id,
               subtitle: item.Description ? String(item.Description) : undefined,
-              prices: item.Price
-                ? {
-                    strike: `${currencySymbol} ${formatAmount((item.Price ?? 0) + 200)}`,
-                    price: `${currencySymbol} ${formatAmount(item.Price)}`,
-                  }
-                : undefined,
+              prices: {
+                strike: item.Price ? `${currencySymbol} ${formatAmount(item.Price + 200)}` : '',
+                price: `${currencySymbol} ${formatAmount(item.Price ?? 0)}`,
+              },
               large: true,
               onPress: () => setView({level: 'servicedetail', category: view.category, subcategory: view.subcategory, service: item}),
             })
@@ -650,10 +655,11 @@ renderRow({
         onClose={() => setServiceModal(null)}
         onSaved={() => {
           setServiceModal(null);
-          refresh();
+          void refresh();
         }}
       />
     </View>
+    </>
   );
 };
 
@@ -692,12 +698,12 @@ const styles = StyleSheet.create({
   },
   priceRow: {flexDirection: 'row', alignItems: 'center', marginTop: ms(14)},
   strikePrice: {
-    fontSize: sp(15),
+    flex: 1,
+    fontSize: sp(16),
     color: COLORS.primary,
     textDecorationLine: 'line-through',
-    marginRight: ms(30),
   },
-  priceText: {fontSize: sp(15), color: '#4CAF50'},
+  priceText: {flex: 1, fontSize: sp(16), color: '#4CAF50'},
   detailSheet: {
     flex: 1,
     marginTop: ms(25),
@@ -747,8 +753,6 @@ const styles = StyleSheet.create({
   banner: {
     alignSelf: 'center',
     height: ms(130),
-    width: '100%',
-    resizeMode: 'contain',
     marginBottom: ms(10),
   },
   categoryNameRow: {

@@ -1,10 +1,10 @@
 // src/screens/admin/LeadListScreen.tsx
 
+import {useConfirmDelete} from '../../components/ConfirmDeleteDialog';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ms, sp, useAppHeaderHeight} from '../../utils/responsive';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Image,
   Linking,
@@ -35,6 +35,9 @@ import { showFailureMsg, showSuccessMsg, showToast } from '../../utils/toast';
 import {useTranslation} from 'react-i18next';
 import {encryptUserId} from './crmShared';
 import { tr } from '../../i18n/tr';
+
+import {WEB_BASE_URL} from '../../config/env';
+
 type LeadListScreenProps = {
   userId: number;
   // Technician's own leads (Java: LeadsFragmentForTechnician) submit through
@@ -51,7 +54,7 @@ type LeadStatusOption = {
 
 const PAGE_START = 1;
 // Java URLConstant.Base.LEADFORM_LINK (BuildConfig.GETLEADFORM) for the QA server this app talks to.
-const LEAD_FORM_LINK = 'http://192.169.3.8/LeadForm/LeadForm?Node=';
+const LEAD_FORM_LINK = `${WEB_BASE_URL}/LeadForm/LeadForm?Node=`;
 const THEME_PRIMARY = COLORS.primary;
 const HEADER_PRIMARY = '#d0003f';
 const ALL_STATUS: LeadStatusOption = {id: 0, label: 'Select Lead Status'};
@@ -220,8 +223,9 @@ const parseDateRobust = (dateStr: string) => {
   const trimmed = dateStr.trim();
 
   // Try common ISO-like patterns first and preserve the date portion.
-  const isoRegex = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
-  const isoMatch = trimmed.match(isoRegex);
+  // Drop an optional fraction / timezone suffix first; only the date and time parts are used.
+  const isoRegex = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/;
+  const isoMatch = isoRegex.exec(trimmed.replace(/(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?$/, ''));
   if (isoMatch) {
     const [, year, month, day, hour = '0', minute = '0', second = '0'] = isoMatch;
     const y = Number(year);
@@ -240,7 +244,7 @@ const parseDateRobust = (dateStr: string) => {
   }
 
   // Try YYYY/MM/DD formats.
-  const ymdSlashMatch = trimmed.match(/^(\d{4})\/(\d{2})\/(\d{2})/);
+  const ymdSlashMatch = /^(\d{4})\/(\d{2})\/(\d{2})/.exec(trimmed);
   if (ymdSlashMatch) {
     const [, year, month, day] = ymdSlashMatch;
     const y = Number(year);
@@ -251,7 +255,7 @@ const parseDateRobust = (dateStr: string) => {
   }
 
   // Try DD-MM-YYYY or DD/MM/YYYY.
-  const dmyMatch = trimmed.match(/^(\d{2})[-/](\d{2})[-/](\d{4})/);
+  const dmyMatch = /^(\d{2})[-/](\d{2})[-/](\d{4})/.exec(trimmed);
   if (dmyMatch) {
     const [, day, month, year] = dmyMatch;
     const y = Number(year);
@@ -270,69 +274,55 @@ const parseDateRobust = (dateStr: string) => {
   return new Date(NaN);
 };
 
+const formatDmy = (d: Date) =>
+  `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
+
+const FALLBACK_DATE_KEYS = ['createdDate', 'CreatedDate', 'date', 'Date', 'createdOn', 'CreatedOn'];
+
+// First usable value among the fallback fields, used when the prioritized one is 0001-01-01.
+const getFallbackDateLabel = (item: LeadListItem): string => {
+  for (const key of FALLBACK_DATE_KEYS) {
+    const val = (item as any)[key];
+    if (typeof val !== 'string' || !val.trim() || val.startsWith('0001-01-01')) continue;
+    const fd = parseDateRobust(val);
+    if (!Number.isNaN(fd.getTime())) return formatDmy(fd);
+  }
+  return '';
+};
+
+const getLeadDateLabel = (item: LeadListItem, rawDate: string): string => {
+  const trimmedDate = rawDate.trim();
+  const dMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmedDate);
+  if (dMatch && dMatch[1] !== '0001') return `${dMatch[3]}-${dMatch[2]}-${dMatch[1]}`;
+
+  const d = parseDateRobust(trimmedDate);
+  return Number.isNaN(d.getTime()) ? getFallbackDateLabel(item) : formatDmy(d);
+};
+
+// The time comes from rawTime, falling back to the T part of rawDate; midnight counts as "no time".
+const pickTimeText = (rawDate: string, rawTime: string): string => {
+  if (rawTime.trim().length > 0 && !rawTime.startsWith('00:00:00')) return rawTime.trim();
+  const tPart = rawDate.includes('T') ? rawDate.split('T')[1] : '';
+  return tPart && !tPart.startsWith('00:00:00') ? tPart : '';
+};
+
+const getLeadTimeLabel = (rawDate: string, rawTime: string): string => {
+  const tMatch = /^(\d{1,2}):(\d{2})/.exec(pickTimeText(rawDate, rawTime));
+  if (!tMatch) return '';
+  const h = Number(tMatch[1]);
+  const m = Number(tMatch[2]);
+  return `${String(h % 12 || 12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
+};
+
 const formatLeadDateTime = (item: LeadListItem) => {
   const rawDate = getLeadDateValue(item);
   const rawTime = getLeadTimeValue(item);
+  if (!rawDate && !rawTime) return '';
 
-  if (!rawDate && !rawTime) {
-    return '';
-  }
+  const dateLabel = rawDate ? getLeadDateLabel(item, rawDate) : '';
+  const timeLabel = getLeadTimeLabel(rawDate ?? '', rawTime ?? '');
 
-  let dateLabel = '';
-  let timeLabel = '';
-
-  // 1. Handle Date (prioritize rawDate)
-  if (rawDate) {
-    const trimmedDate = rawDate.trim();
-    const dMatch = trimmedDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (dMatch && dMatch[1] !== '0001') {
-      dateLabel = `${dMatch[3]}-${dMatch[2]}-${dMatch[1]}`;
-    } else {
-      const d = parseDateRobust(trimmedDate);
-      if (!Number.isNaN(d.getTime())) {
-        dateLabel = `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
-      } else {
-        // If prioritized field is 0001-01-01, try fallback fields
-        const fallbackKeys = ['createdDate', 'CreatedDate', 'date', 'Date', 'createdOn', 'CreatedOn'];
-        for (const key of fallbackKeys) {
-          const val = (item as any)[key];
-          if (typeof val === 'string' && val.trim() && !val.startsWith('0001-01-01')) {
-            const fd = parseDateRobust(val);
-            if (!Number.isNaN(fd.getTime())) {
-              dateLabel = `${String(fd.getDate()).padStart(2, '0')}-${String(fd.getMonth() + 1).padStart(2, '0')}-${fd.getFullYear()}`;
-              break;
-            }
-          }
-        }
-      }
-    }
-  }
-
-  // 2. Handle Time (prioritize rawTime, fallback to rawDate T part)
-  let timeToParse = '';
-  if (rawTime && rawTime.trim().length > 0 && !rawTime.startsWith('00:00:00')) {
-    timeToParse = rawTime.trim();
-  } else if (rawDate && rawDate.includes('T')) {
-    const tPart = rawDate.split('T')[1];
-    if (tPart && !tPart.startsWith('00:00:00')) {
-      timeToParse = tPart;
-    }
-  }
-
-  if (timeToParse) {
-    const tMatch = timeToParse.match(/^(\d{1,2}):(\d{2})/);
-    if (tMatch) {
-      let h = Number(tMatch[1]);
-      const m = Number(tMatch[2]);
-      const sfx = h >= 12 ? 'PM' : 'AM';
-      const h12 = h % 12 || 12;
-      timeLabel = `${String(h12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${sfx}`;
-    }
-  }
-
-  if (!dateLabel) {
-    return timeLabel;
-  }
+  if (!dateLabel) return timeLabel;
   return timeLabel ? `${dateLabel}  ${timeLabel}` : dateLabel;
 };
 
@@ -379,6 +369,7 @@ const uniqueStatuses = (statuses: LeadStatusOption[]) => {
 
 const LeadListScreen = ({userId, technician = false}: LeadListScreenProps) => {
   const {t} = useTranslation();
+  const {askDelete, deleteDialog} = useConfirmDelete();
   const [leads, setLeads] = useState<LeadListItem[]>([]);
   const [selectedLeadId, setSelectedLeadId] = useState<number | null>(null);
 
@@ -492,11 +483,11 @@ const LeadListScreen = ({userId, technician = false}: LeadListScreenProps) => {
   );
 
   useEffect(() => {
-    loadStatuses();
+    void loadStatuses();
   }, [loadStatuses]);
 
   useEffect(() => {
-    fetchLeadPage({nextPage: PAGE_START, replace: true});
+    void fetchLeadPage({nextPage: PAGE_START, replace: true});
   }, [fetchLeadPage]);
 
   const openAddLeadModal = () => setIsAddLeadModalOpen(true);
@@ -654,35 +645,26 @@ const LeadListScreen = ({userId, technician = false}: LeadListScreenProps) => {
         onBack={() => setSelectedLeadId(null)}
         onDelete={() => {
           // LeadDetailsFragment.deleteLeadDetailsDialog (delete_leaddetails_dialog).
-          Alert.alert(
-            '',
-            t('delete_leaddetails'),
-            [
-              { text: tr('NO'), style: 'cancel' },
-              {
-                text: tr('Yes'),
-                style: 'destructive',
-                onPress: async () => {
+          askDelete(t('delete_leaddetails'), async () => {
                   try {
                     const response = await deleteLeadDetails({ UserId: userId, Id: selectedLeadId });
                     showSuccessMsg(response?.Message ?? 'Lead deleted.');
                     if (response?.Code === '200') {
                       setSelectedLeadId(null);
-                      fetchLeadPage({ nextPage: PAGE_START, replace: true });
+                      void fetchLeadPage({ nextPage: PAGE_START, replace: true });
                     }
                   } catch (error) {
                     showFailureMsg(error instanceof Error ? error.message : tr('Unable to delete lead.'));
                   }
-                },
-              },
-            ],
-          );
+          });
         }}
       />
     );
   }
 
   return (
+    <>
+      {deleteDialog}
     <View style={styles.screen}>
       {/* The menu/title/notification row used to be drawn here; it's now
           the shared AppHeader rendered once by AdminTabs, above
@@ -769,7 +751,7 @@ const LeadListScreen = ({userId, technician = false}: LeadListScreenProps) => {
           onEndReached={() => {
             // Ignore the end-reached event an empty list fires on mount; it would race the first page.
             if (leads.length > 0 && !isInitialLoading && !isLoadingMore && !isLastPage) {
-              fetchLeadPage({nextPage: pageIndex + 1, replace: false});
+              void fetchLeadPage({nextPage: pageIndex + 1, replace: false});
             }
           }}
         />
@@ -828,6 +810,7 @@ const LeadListScreen = ({userId, technician = false}: LeadListScreenProps) => {
         onSuccess={() => fetchLeadPage({nextPage: PAGE_START, replace: true})}
       />
     </View>
+    </>
   );
 };
 

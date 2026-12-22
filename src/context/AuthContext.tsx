@@ -44,7 +44,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    refresh();
+    void refresh();
     const handler = () => refresh();
     authEvents.on(AUTH_CHANGED, handler);
     return () => {

@@ -11,12 +11,11 @@ import { COLORS } from '../../../theme/theme';
 import MonthYearPickerDialog from '../../../components/MonthYearPickerDialog';
 import PassbookSummary from '../../../components/PassbookSummary';
 import { vs, ms, sp, useAppHeaderHeight } from '../../../utils/responsive';
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, CompositeNavigationProp } from '@react-navigation/native';
 import { TechnicianTabParamList } from '../../../navigation/TechnicianTabs';
 import { TechnicianStackParamList } from '../../../navigation/TechStack';
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { CompositeNavigationProp } from '@react-navigation/native';
 import { usePassbookTabOrder } from '../../../state/passbookTabOrder';
 import { getCurrentUserId } from '../../../state/session';
 import { usePassbook } from '../../../hooks/usePassbook';
@@ -40,12 +39,12 @@ export default function PassbookScreen() {
   const now = new Date();
 
   // Coming back to the tab refreshes whatever period is selected.
-  useFocusEffect(useCallback(() => { reload(); }, [reload]));
+  useFocusEffect(useCallback(() => { void reload(); }, [reload]));
 
   // Re-tapping the Passbook tab while already on it refreshes the screen.
   useEffect(() => {
     const unsubscribe = navigation.addListener('tabPress', () => {
-      if (navigation.isFocused()) reload();
+      if (navigation.isFocused()) void reload();
     });
     return unsubscribe;
   }, [navigation, reload]);

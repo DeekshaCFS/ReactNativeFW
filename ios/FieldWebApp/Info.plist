@@ -2,12 +2,25 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+	<dict>
+		<key>CFBundleURLSchemes</key>
+		<array>
+		<string>com.googleusercontent.apps.589569957120-t7punj6qrsqerhih7j4ppvgdu2p09i20</string>
+		</array>
+	</dict>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+	<string>location</string>
+	</array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>FieldWebApp</string>
+	<string>FieldWebRN-QA</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -28,14 +41,10 @@
 	<true/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
-	  <!-- Do not change NSAllowsArbitraryLoads to true, or you will risk app rejection! -->
 		<key>NSAllowsArbitraryLoads</key>
 		<false/>
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
-		<!-- The API (src/api/apiClient.ts BASE_URL) is plain HTTP on a fixed IP. Android allows it
-		     via usesCleartextTraffic; on iOS it needs a per-host exception or every request fails
-		     with "Network Error". Remove this once the API is served over HTTPS. -->
 		<key>NSExceptionDomains</key>
 		<dict>
 			<key>192.169.3.8</key>
@@ -47,24 +56,40 @@
 			</dict>
 		</dict>
 	</dict>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>This app uses your location for field tracking.</string>
-	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>This app uses your location in the background to track field visits.</string>
-	<key>NSFaceIDUsageDescription</key>
-	<string>Use Face ID to log in to FieldWeb quickly.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Allow access to the camera to capture lead photos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Allow access to the photo library to attach lead photos.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Allow FieldWeb to save captured photos to your photo library.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Allow access to the microphone to record task instructions.</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
+	<key>NSContactsUsageDescription</key>
+	<string>FieldWeb uses your contacts to fill in customer phone numbers.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>FieldWeb counts your steps while a task is in progress.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Use Face ID to log in to FieldWeb quickly.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>FieldWeb records your route while a task is in progress.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>FieldWeb records your route while a task is in progress.</string>
+	<key>RCTNewArchEnabled</key>
+	<true/>
+	<key>UIAppFonts</key>
+	<array>
+		<string>Ionicons.ttf</string>
+		<string>MaterialIcons.ttf</string>
+		<string>FontAwesome.ttf</string>
+	</array>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
 		<string>arm64</string>
 	</array>
+	<key>UIRequiresFullScreen</key>
+	<true/>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
@@ -73,15 +98,15 @@
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
-	<key>UIRequiresFullScreen</key>
-	<true/>
+	<key>UIUserInterfaceStyle</key>
+	<string>Light</string>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<false/>
-	<key>UIAppFonts</key>
+	<key>LSApplicationQueriesSchemes</key>
 	<array>
-		<string>Ionicons.ttf</string>
-		<string>MaterialIcons.ttf</string>
-		<string>FontAwesome.ttf</string>
+		<string>comgooglemaps</string>
+		<string>google.navigation</string>
+		<string>waze</string>
 	</array>
 </dict>
 </plist>

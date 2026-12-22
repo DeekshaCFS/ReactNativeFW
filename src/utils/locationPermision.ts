@@ -30,7 +30,9 @@
 import { Platform } from 'react-native';
 import { request, check, PERMISSIONS, RESULTS } from 'react-native-permissions';
 import Geolocation from 'react-native-geolocation-service';
+import type {Fix} from '../tracking/locationFilter';
 import { googleReverseGeocode } from './googleMaps';
+import { showLocationDisclosure } from './locationDisclosure';
 
 export type Coordinates = { latitude: number; longitude: number };
 
@@ -48,6 +50,10 @@ export async function requestLocationPermission(): Promise<boolean> {
     const existing = await check(permission);
     if (existing === RESULTS.GRANTED) return true;
 
+    // "Use Your Location" prominent disclosure first, then the system prompt (Java RuntimePermissionActivity).
+    const agreed = await showLocationDisclosure();
+    if (!agreed) return false;
+
     const result = await request(permission);
     return result === RESULTS.GRANTED;
   } catch (error) {
@@ -64,6 +70,17 @@ export function getCurrentPosition(): Promise<Coordinates> {
   return new Promise((resolve, reject) => {
     Geolocation.getCurrentPosition(
       (position) => resolve({ latitude: position.coords.latitude, longitude: position.coords.longitude }),
+      (error) => reject(new Error(error.message || 'Unable to get current location')),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 },
+    );
+  });
+}
+
+/** A fix with its accuracy and time, for location tracking (see tracking/locationFilter). */
+export function getCurrentFix(): Promise<Fix> {
+  return new Promise((resolve, reject) => {
+    Geolocation.getCurrentPosition(
+      resolve,
       (error) => reject(new Error(error.message || 'Unable to get current location')),
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 },
     );

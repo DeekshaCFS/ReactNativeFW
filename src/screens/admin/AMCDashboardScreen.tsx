@@ -1,3 +1,5 @@
+import HelpVideoButton, {HELP_VIDEOS} from '../../components/HelpVideoButton';
+import { numpadAccessoryId } from '../../components/NumpadDoneBar';
 // src/screens/admin/AMCDashboardScreen.tsx
 import React, {
   useCallback,
@@ -8,7 +10,9 @@ import React, {
 } from 'react';
 import {ms, sp} from '../../utils/responsive';
 import {COLORS} from '../../theme/theme';
-import {AmcIcon, ContactBookIcon} from '../../components/FabIcons';
+import {AmcIcon} from '../../components/FabIcons';
+import ContactBookButton from '../../components/ContactBookButton';
+import {useContactPicker} from '../../hooks/useContactPicker';
 import {ensureSuccess} from '../../utils/apiResponse';
 import {sanitizeDecimalInput} from '../../utils/decimal';
 import {
@@ -25,6 +29,7 @@ import {
   View,
 } from 'react-native';
 import Modal from '../../components/AppModal';
+import AppDateTimePicker from '../../components/AppDateTimePicker';
 import SearchPickerModal from '../../components/SearchPickerModal';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useNavigation } from '@react-navigation/native';
@@ -70,6 +75,8 @@ export type AddAmcPrefill = {
 type AMCDashboardScreenProps = {
   ownerId: number;
   openAddAmcTrigger?: number;
+  /** Called once the Add AMC sheet has been opened by openAddAmcTrigger, so the trigger is consumed. */
+  onAddAmcOpened?: () => void;
   onAddAmcModalClose?: () => void;
   /** Render only the Add AMC form (no list / header), used from Quotation Details. */
   modalOnly?: boolean;
@@ -109,6 +116,12 @@ type CustomerOption = {
 };
 
 const THEME_PRIMARY = '#d30035';
+
+const SERIAL_NO_MAX_LENGTH = 10;
+
+const normalizeSerialNo = (text: string) =>
+  text.toUpperCase().slice(0, SERIAL_NO_MAX_LENGTH);
+
 const MONTH_LABELS = [
   'Jan',
   'Feb',
@@ -207,19 +220,11 @@ const formatFormTime = (date: Date) =>
     .toLocaleTimeString('en-US', {
       hour: '2-digit',
       minute: '2-digit',
+      second: '2-digit',
       hour12: false,
     })
     .replace(/\s+/g, '')
     .trim();
-
-const buildCalendarDays = (month: number, year: number) => {
-  const firstDay = new Date(year, month, 1).getDay();
-  const totalDays = new Date(year, month + 1, 0).getDate();
-  return [
-    ...Array.from({ length: firstDay }, () => 0),
-    ...Array.from({ length: totalDays }, (_, index) => index + 1),
-  ];
-};
 
 const getLastDayOfMonth = (year: number, month: number) =>
   new Date(year, month + 1, 0).getDate();
@@ -675,7 +680,7 @@ const formatTimeLabel = (rawTime: string) => {
 
   // ActivationTime comes back as a bare "HH:mm:ss" (no date part), which
   // `new Date(rawTime)` can't parse -- handle it directly first.
-  const bareTimeMatch = rawTime.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  const bareTimeMatch = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(rawTime);
   if (bareTimeMatch) {
     const hours = Number(bareTimeMatch[1]);
     const minutes = bareTimeMatch[2];
@@ -728,9 +733,22 @@ const getTotalServiceCount = (item: AMCListItem) => {
   return total > 0 ? total : 12;
 };
 
+const toAmount = (value: string): number => Number(value) || 0;
+
+const errorMessageOr = (error: unknown, fallback: string): string =>
+  error instanceof Error ? error.message : fallback;
+
+// Translation key of the first failing check ([failed, key] pairs, in order), or null when all pass.
+const firstMissingKey = (checks: [boolean, string][]): string | null =>
+  checks.find(([failed]) => failed)?.[1] ?? null;
+
+const formatAmcDate = (date: Date): string =>
+  formatDateForAddAMC(date.getMonth() + 1, date.getDate(), date.getFullYear());
+
 const AMCDashboardScreen = ({
   ownerId,
   openAddAmcTrigger,
+  onAddAmcOpened,
   onAddAmcModalClose,
   modalOnly = false,
   addAmcPrefill,
@@ -756,6 +774,7 @@ const AMCDashboardScreen = ({
   const [monthModalVisible, setMonthModalVisible] = useState(false);
   const [addModalVisible, setAddModalVisible] = useState(false);
   const [underWarranty, setUnderWarranty] = useState(true);
+  const showReceivedAmount = !underWarranty && !modalOnly;
   const [activeDateField, setActiveDateField] = useState<AMCDateField | null>(
     null,
   );
@@ -764,11 +783,6 @@ const AMCDashboardScreen = ({
   const [contractDate, setContractDate] = useState<Date | null>(null);
   const [expiryDate, setExpiryDate] = useState<Date | null>(null);
   const [serviceTime, setServiceTime] = useState<Date | null>(null);
-  const [calendarDate, setCalendarDate] = useState(() => new Date());
-  const [selectedCalendarDate, setSelectedCalendarDate] = useState(
-    () => new Date(),
-  );
-  const [selectedClockTime, setSelectedClockTime] = useState(() => new Date());
   const [occurrenceOptions, setOccurrenceOptions] = useState<
     AddAMCDropdownOption[]
   >([]);
@@ -812,6 +826,14 @@ const AMCDashboardScreen = ({
   const latestRequestId = useRef(0);
   const latestCustomerRequestId = useRef(0);
 
+  const {openContacts, contactPickerModal} = useContactPicker(contact => {
+    setCustomerNumber(contact.phone);
+    setShowNumberSuggestions(false);
+    if (!customerName.trim()) {
+      setCustomerName(contact.name);
+    }
+  });
+
   const serviceCountOptions = useMemo(
     () =>
       Array.from({ length: 20 }, (_, index) => ({
@@ -849,12 +871,12 @@ const AMCDashboardScreen = ({
 
       setOccurrenceOptions(
         getResultData(occurrenceResponse)
-          .map(normalizeLookupOption)
+          .map((item, index) => normalizeLookupOption(item, index))
           .filter((option): option is AddAMCDropdownOption => Boolean(option)),
       );
       setReminderOptions(
         getResultData(reminderResponse)
-          .map(normalizeLookupOption)
+          .map((item, index) => normalizeLookupOption(item, index))
           .filter((option): option is AddAMCDropdownOption => Boolean(option)),
       );
     } catch (error) {
@@ -944,7 +966,7 @@ const AMCDashboardScreen = ({
         }
 
         let normalized = getResultData(response)
-          .map(normalizeCustomerOption)
+          .map((item, index) => normalizeCustomerOption(item, index))
           .filter((option): option is CustomerOption => Boolean(option));
 
         if (normalized.length === 0) {
@@ -959,7 +981,7 @@ const AMCDashboardScreen = ({
           }
 
           normalized = getResultData(fallbackResponse)
-            .map(normalizeCustomerOption)
+            .map((item, index) => normalizeCustomerOption(item, index))
             .filter((option): option is CustomerOption => Boolean(option));
         }
 
@@ -1026,82 +1048,32 @@ const AMCDashboardScreen = ({
 
     const owner = ownerId || getCurrentUserId();
 
-    if (!amcName.trim()) {
-      showFailureMsg(t('please_enter_amc_name'));
-      return;
-    }
-
-    if (!customerName.trim()) {
-      showFailureMsg(t('please_enter_cust_name'));
-      return;
-    }
-
-    if (!customerNumber.trim()) {
-      showFailureMsg(t('please_enter_cust_number'));
-      return;
-    }
-
-    if (!customerAddress.trim()) {
-      showFailureMsg(t('please_enter_address'));
-      return;
-    }
-
-    if (!customerLandmark.trim()) {
-      showFailureMsg(t('please_enter_landmark'));
-      return;
-    }
-
-    if (!brandName.trim()) {
-      showFailureMsg(t('rn_please_enter_brand_name'));
-      return;
-    }
-
-    if (!modelName.trim()) {
-      showFailureMsg(t('rn_please_enter_model_name'));
-      return;
-    }
-
-    if (!serialNo.trim()) {
-      showFailureMsg(t('rn_please_enter_serial_no'));
-      return;
-    }
-
-    if (!activationDate) {
-      showFailureMsg(t('rn_please_select_activation_date'));
-      return;
-    }
-
-    if (!contractDate) {
-      showFailureMsg(t('rn_please_select_contract_date'));
-      return;
-    }
-
-    if (!serviceTime) {
-      showFailureMsg(t('rn_please_select_service_time'));
-      return;
-    }
-
-    if (!selectedServiceCount) {
-      showFailureMsg(t('rn_please_select_number_of_services'));
-      return;
-    }
-
-    if (!selectedOccurrence) {
-      showFailureMsg(t('rn_please_select_occurrence'));
-      return;
-    }
-
     // Same rules as Java's AMCDialog: amount is required when the product is
     // out of warranty, and the received amount can't exceed it.
     // Amount fields are hidden under warranty, so don't send stale values.
-    const amcAmountValue = underWarranty ? 0 : Number(amcAmount) || 0;
-    const receivedAmountValue = underWarranty ? 0 : Number(receivedAmount) || 0;
-    if (!underWarranty && !amcAmount.trim()) {
-      showFailureMsg(t('rn_please_enter_service_amount'));
-      return;
-    }
-    if (receivedAmountValue > amcAmountValue) {
-      showFailureMsg(t('rn_received_amount_cannot_be_greater_than_ser'));
+    const amcAmountValue = underWarranty ? 0 : toAmount(amcAmount);
+    const receivedAmountValue = showReceivedAmount ? toAmount(receivedAmount) : 0;
+
+    // Checked in order; the first missing field is reported.
+    const missingKey = firstMissingKey([
+      [!amcName.trim(), 'please_enter_amc_name'],
+      [!customerName.trim(), 'please_enter_cust_name'],
+      [!customerNumber.trim(), 'please_enter_cust_number'],
+      [!customerAddress.trim(), 'please_enter_address'],
+      [!customerLandmark.trim(), 'please_enter_landmark'],
+      [!brandName.trim(), 'rn_please_enter_brand_name'],
+      [!modelName.trim(), 'rn_please_enter_model_name'],
+      [!serialNo.trim(), 'rn_please_enter_serial_no'],
+      [!activationDate, 'rn_please_select_activation_date'],
+      [!contractDate, 'rn_please_select_contract_date'],
+      [!serviceTime, 'rn_please_select_service_time'],
+      [!selectedServiceCount, 'rn_please_select_number_of_services'],
+      [!selectedOccurrence, 'rn_please_select_occurrence'],
+      [!underWarranty && !amcAmount.trim(), 'rn_please_enter_service_amount'],
+      [receivedAmountValue > amcAmountValue, 'rn_received_amount_cannot_be_greater_than_ser'],
+    ]);
+    if (missingKey) {
+      showFailureMsg(t(missingKey));
       return;
     }
 
@@ -1113,25 +1085,11 @@ const AMCDashboardScreen = ({
         AMCNotes: note.trim(),
         AMCSetReminderId: selectedReminder ? Number(selectedReminder.id) : 0,
         AMCsId: 0,
-        ActivationDate: formatDateForAddAMC(
-          activationDate.getMonth() + 1,
-          activationDate.getDate(),
-          activationDate.getFullYear(),
-        ),
-        ActivationTime: formatTimeForAddAMC(serviceTime),
-        ContractDate: formatDateForAddAMC(
-          contractDate.getMonth() + 1,
-          contractDate.getDate(),
-          contractDate.getFullYear(),
-        ),
+        ActivationDate: formatAmcDate(activationDate!),
+        ActivationTime: formatTimeForAddAMC(serviceTime!),
+        ContractDate: formatAmcDate(contractDate!),
         CreatedBy: owner,
-        ExpiryDate: expiryDate
-          ? formatDateForAddAMC(
-              expiryDate.getMonth() + 1,
-              expiryDate.getDate(),
-              expiryDate.getFullYear(),
-            )
-          : undefined,
+        ExpiryDate: expiryDate ? formatAmcDate(expiryDate) : undefined,
         ProductDetail: {
           CreatedBy: owner,
           CustomerDetail: {
@@ -1170,8 +1128,8 @@ const AMCDashboardScreen = ({
         },
         ProductId: 0,
         ReceivedAmount: receivedAmountValue,
-        ServiceOccuranceId: Number(selectedOccurrence.id),
-        TotalServices: Number(selectedServiceCount.name),
+        ServiceOccuranceId: Number(selectedOccurrence!.id),
+        TotalServices: Number(selectedServiceCount!.name),
         UpdatedBy: owner,
         UserId: owner,
       }));
@@ -1180,11 +1138,9 @@ const AMCDashboardScreen = ({
       setAddModalVisible(false);
       onAddAmcModalClose?.();
       resetAddAMCForm();
-      loadAMCList(true);
+      void loadAMCList(true);
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : 'Unable to add AMC.';
-      showFailureMsg(message || 'AMC Error');
+      showFailureMsg(errorMessageOr(error, 'Unable to add AMC.') || 'AMC Error');
     } finally {
       setIsSubmitting(false);
     }
@@ -1212,7 +1168,7 @@ const AMCDashboardScreen = ({
       }
 
       const normalized = getResultData(response)
-        .map(normalizeCustomerOption)
+        .map((item, index) => normalizeCustomerOption(item, index))
         .filter((option): option is CustomerOption => Boolean(option));
       setAllCustomerOptions(normalized);
       setCustomerSuggestions(filterCustomerOptions(normalized, customerName));
@@ -1228,29 +1184,30 @@ const AMCDashboardScreen = ({
   }, [allCustomerOptions.length, customerName, isCustomerLoading, ownerId]);
 
   useEffect(() => {
-    loadAMCTypes();
+    void loadAMCTypes();
   }, [loadAMCTypes]);
 
   useEffect(() => {
-    loadAMCFormLookups();
+    void loadAMCFormLookups();
   }, [loadAMCFormLookups]);
 
   useEffect(() => {
     if (modalOnly) {
       return;
     }
-    loadAMCList();
+    void loadAMCList();
   }, [loadAMCList, modalOnly]);
 
   useEffect(() => {
     if (addModalVisible) {
-      preloadCustomers();
+      void preloadCustomers();
     }
   }, [addModalVisible, preloadCustomers]);
 
   useEffect(() => {
     if (openAddAmcTrigger) {
       setAddModalVisible(true);
+      onAddAmcOpened?.();
       if (addAmcPrefill) {
         // Java addAMCFromQuoteDialog: customer block, AMC name = quote name, amount = grand total
         // (paid AMC, so the amount fields show), activation date / time = the quote's created date.
@@ -1288,7 +1245,7 @@ const AMCDashboardScreen = ({
     }
 
     const timeoutId = setTimeout(() => {
-      loadCustomerSuggestions(query);
+      void loadCustomerSuggestions(query);
     }, 350);
 
     return () => clearTimeout(timeoutId);
@@ -1444,6 +1401,9 @@ const AMCDashboardScreen = ({
       onFocus?: () => void;
       editable?: boolean;
       keyboardType?: 'default' | 'email-address' | 'phone-pad' | 'decimal-pad' | 'number-pad';
+      maxTotalDigits?: number;
+      maxLength?: number;
+      autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
     } = {},
   ) => (
     <View
@@ -1453,6 +1413,7 @@ const AMCDashboardScreen = ({
         // amounts: 0.000 placeholder, max 3 decimals, padded on blur (the label floats permanently)
         <DecimalInput
           style={styles.formInput}
+          maxTotalDigits={options.maxTotalDigits}
           value={options.value}
           onChangeText={options.onChangeText}
           onFocus={options.onFocus}
@@ -1467,6 +1428,9 @@ const AMCDashboardScreen = ({
           onFocus={options.onFocus}
           editable={options.editable}
           keyboardType={options.keyboardType ?? 'default'}
+          inputAccessoryViewID={numpadAccessoryId(options.keyboardType ?? 'default')}
+          maxLength={options.maxLength}
+          autoCapitalize={options.autoCapitalize ?? 'sentences'}
         />
       )}
       {options.trailing ? (
@@ -1569,7 +1533,7 @@ const AMCDashboardScreen = ({
     setCustomerLandmark(customer.landmark);
     setBrandName(customer.brandName);
     setModelName(customer.modelName);
-    setSerialNo(customer.serialNo);
+    setSerialNo(normalizeSerialNo(customer.serialNo));
     setCustomerSuggestions([]);
     setShowCustomerSuggestions(false);
     setShowNumberSuggestions(false);
@@ -1678,259 +1642,52 @@ const AMCDashboardScreen = ({
     );
   };
 
-  const openDatePicker = (field: AMCDateField) => {
-    const existingDate =
-      field === 'activation'
-        ? activationDate
-        : field === 'contract'
-        ? contractDate
-        : expiryDate;
-    const nextDate = existingDate ?? new Date();
-    setActiveDateField(field);
-    setCalendarDate(nextDate);
-    setSelectedCalendarDate(nextDate);
+  const openDatePicker = (field: AMCDateField) => setActiveDateField(field);
+
+  const openTimePicker = () => setTimePickerVisible(true);
+
+  const dateValueFor = (field: AMCDateField | null): Date => {
+    const currentByField: Record<string, Date | null | undefined> = {
+      activation: activationDate,
+      contract: contractDate,
+      expiry: expiryDate,
+    };
+    const current = field ? currentByField[field] ?? null : null;
+    return current ?? new Date();
   };
 
-  const confirmDatePicker = () => {
-    if (activeDateField === 'activation') {
-      setActivationDate(selectedCalendarDate);
-    } else if (activeDateField === 'contract') {
-      setContractDate(selectedCalendarDate);
-    } else if (activeDateField === 'expiry') {
-      setExpiryDate(selectedCalendarDate);
-    }
+  // Shared app picker (calendar for dates, clock for time), the same in every form.
+  const renderCalendarDialog = () => (
+    <AppDateTimePicker
+      visible={activeDateField !== null}
+      mode="date"
+      value={dateValueFor(activeDateField)}
+      onConfirm={picked => {
+        if (activeDateField === 'activation') {
+          setActivationDate(picked);
+        } else if (activeDateField === 'contract') {
+          setContractDate(picked);
+        } else if (activeDateField === 'expiry') {
+          setExpiryDate(picked);
+        }
+        setActiveDateField(null);
+      }}
+      onCancel={() => setActiveDateField(null)}
+    />
+  );
 
-    setActiveDateField(null);
-  };
-
-  const openTimePicker = () => {
-    const nextTime = serviceTime ?? new Date();
-    setSelectedClockTime(nextTime);
-    setTimePickerVisible(true);
-  };
-
-  const confirmTimePicker = () => {
-    setServiceTime(selectedClockTime);
-    setTimePickerVisible(false);
-  };
-
-  const setClockHour = (hour: number) => {
-    const nextTime = new Date(selectedClockTime);
-    const isPM = nextTime.getHours() >= 12;
-    nextTime.setHours((hour % 12) + (isPM ? 12 : 0));
-    setSelectedClockTime(nextTime);
-  };
-
-  const toggleClockPeriod = (period: 'AM' | 'PM') => {
-    const nextTime = new Date(selectedClockTime);
-    const hour = nextTime.getHours();
-    if (period === 'AM' && hour >= 12) {
-      nextTime.setHours(hour - 12);
-    } else if (period === 'PM' && hour < 12) {
-      nextTime.setHours(hour + 12);
-    }
-    setSelectedClockTime(nextTime);
-  };
-
-  const renderCalendarDialog = () => {
-    const visible = activeDateField !== null;
-    const month = calendarDate.getMonth();
-    const year = calendarDate.getFullYear();
-    const days = buildCalendarDays(month, year);
-    const dayNames = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-
-    return (
-      <Modal
-        transparent
-        animationType="fade"
-        visible={visible}
-        onRequestClose={() => setActiveDateField(null)}
-      >
-        <View style={styles.pickerOverlay}>
-          <View style={styles.dateDialog}>
-            <View style={styles.dateDialogHeader}>
-              <Text style={styles.dateDialogYear}>{year}</Text>
-              <Text style={styles.dateDialogTitle}>
-                {selectedCalendarDate.toLocaleDateString('en-GB', {
-                  weekday: 'short',
-                  day: 'numeric',
-                  month: 'short',
-                })}
-              </Text>
-            </View>
-            <View style={styles.calendarBody}>
-              <View style={styles.calendarMonthRow}>
-                <Pressable
-                  hitSlop={10}
-                  onPress={() => setCalendarDate(new Date(year, month - 1, 1))}
-                >
-                  <Text style={styles.calendarNav}>‹</Text>
-                </Pressable>
-                <Text style={styles.calendarMonthText}>
-                  {MONTH_LABELS[month]} {year}
-                </Text>
-                <Pressable
-                  hitSlop={10}
-                  onPress={() => setCalendarDate(new Date(year, month + 1, 1))}
-                >
-                  <Text style={styles.calendarNav}>›</Text>
-                </Pressable>
-              </View>
-
-              <View style={styles.calendarGrid}>
-                {dayNames.map((dayName, index) => (
-                  <Text key={`${dayName}-${index}`} style={styles.weekdayText}>
-                    {dayName}
-                  </Text>
-                ))}
-                {days.map((day, index) => {
-                  const selected =
-                    day > 0 &&
-                    selectedCalendarDate.getDate() === day &&
-                    selectedCalendarDate.getMonth() === month &&
-                    selectedCalendarDate.getFullYear() === year;
-                  return (
-                    <Pressable
-                      key={`${day}-${index}`}
-                      disabled={!day}
-                      style={styles.calendarDay}
-                      onPress={() =>
-                        setSelectedCalendarDate(new Date(year, month, day))
-                      }
-                    >
-                      <View
-                        style={[
-                          styles.calendarDayInner,
-                          selected ? styles.calendarDaySelected : null,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.calendarDayText,
-                            selected ? styles.calendarDayTextSelected : null,
-                          ]}
-                        >
-                          {day || ''}
-                        </Text>
-                      </View>
-                    </Pressable>
-                  );
-                })}
-              </View>
-
-              <View style={styles.dialogActionRow}>
-                <Pressable onPress={() => setActiveDateField(null)}>
-                  <Text style={styles.dialogActionText}>{t('cancel').toUpperCase()}</Text>
-                </Pressable>
-                <Pressable onPress={confirmDatePicker}>
-                  <Text style={styles.dialogActionText}>{t('qr_code_positive_button_know')}</Text>
-                </Pressable>
-              </View>
-            </View>
-          </View>
-        </View>
-      </Modal>
-    );
-  };
-
-  const renderTimeDialog = () => {
-    const hours = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
-    const selectedHour = selectedClockTime.getHours() % 12 || 12;
-    const selectedMinute = selectedClockTime.getMinutes();
-    const period = selectedClockTime.getHours() >= 12 ? 'PM' : 'AM';
-    const clockHandRotation = `${selectedHour * 30}deg`;
-
-    return (
-      <Modal
-        transparent
-        animationType="fade"
-        visible={timePickerVisible}
-        onRequestClose={() => setTimePickerVisible(false)}
-      >
-        <View style={styles.pickerOverlay}>
-          <View style={styles.timeDialog}>
-            <View style={styles.timeDialogHeader}>
-              <Text style={styles.timeDisplay}>
-                {selectedHour}:{String(selectedMinute).padStart(2, '0')}
-              </Text>
-              <View>
-                <Pressable onPress={() => toggleClockPeriod('AM')}>
-                  <Text
-                    style={[
-                      styles.periodText,
-                      period === 'AM' ? styles.periodTextActive : null,
-                    ]}
-                  >
-                    {t('am')}
-                  </Text>
-                </Pressable>
-                <Pressable onPress={() => toggleClockPeriod('PM')}>
-                  <Text
-                    style={[
-                      styles.periodText,
-                      period === 'PM' ? styles.periodTextActive : null,
-                    ]}
-                  >
-                    {t('pm')}
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
-
-            <View style={styles.clockBody}>
-              <View style={styles.clockFace}>
-                <View
-                  style={[
-                    styles.clockHand,
-                    { transform: [{ rotate: clockHandRotation }] },
-                  ]}
-                />
-                <View style={styles.clockCenterDot} />
-                {hours.map((hour, index) => {
-                  const angle = (index / 12) * Math.PI * 2 - Math.PI / 2;
-                  const radius = 92;
-                  const left = 112 + Math.cos(angle) * radius;
-                  const top = 112 + Math.sin(angle) * radius;
-                  const selected = hour === selectedHour;
-                  return (
-                    <Pressable
-                      key={hour}
-                      onPress={() => setClockHour(hour)}
-                      style={[
-                        styles.clockNumber,
-                        { left: left - 18, top: top - 18 },
-                        selected ? styles.clockNumberSelected : null,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.clockNumberText,
-                          selected ? styles.clockNumberTextSelected : null,
-                        ]}
-                      >
-                        {hour}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              <View style={styles.timeActionRow}>
-                <Text style={styles.keyboardIcon}>⌨</Text>
-                <View style={styles.timeActionButtons}>
-                  <Pressable onPress={() => setTimePickerVisible(false)}>
-                    <Text style={styles.dialogActionText}>{t('cancel').toUpperCase()}</Text>
-                  </Pressable>
-                  <Pressable onPress={confirmTimePicker}>
-                    <Text style={styles.dialogActionText}>{t('qr_code_positive_button_know')}</Text>
-                  </Pressable>
-                </View>
-              </View>
-            </View>
-          </View>
-        </View>
-      </Modal>
-    );
-  };
+  const renderTimeDialog = () => (
+    <AppDateTimePicker
+      visible={timePickerVisible}
+      mode="time"
+      value={serviceTime ?? new Date()}
+      onConfirm={picked => {
+        setServiceTime(picked);
+        setTimePickerVisible(false);
+      }}
+      onCancel={() => setTimePickerVisible(false)}
+    />
+  );
 
   const renderAddAMCModal = () => (
     <Modal
@@ -1949,6 +1706,7 @@ const AMCDashboardScreen = ({
         <View style={styles.addModalPanel}>
           <View style={styles.addModalHeader}>
             <Text style={styles.addModalTitle}>{t('add_amc')}</Text>
+            <HelpVideoButton videoId={HELP_VIDEOS.amc} />
             <Pressable
               hitSlop={10}
               onPress={() => {
@@ -1982,7 +1740,7 @@ const AMCDashboardScreen = ({
                 onFocus: () => {
                   setShowCustomerSuggestions(true);
                   setShowNumberSuggestions(false);
-                  preloadCustomers();
+                  void preloadCustomers();
                 },
               })}
               {renderCustomerSuggestions()}
@@ -1998,10 +1756,10 @@ const AMCDashboardScreen = ({
                 onFocus: () => {
                   setShowNumberSuggestions(true);
                   setShowCustomerSuggestions(false);
-                  preloadCustomers();
+                  void preloadCustomers();
                 },
                 keyboardType: 'phone-pad',
-                trailing: <ContactBookIcon size={ms(25)} />,
+                trailing: <ContactBookButton onPress={openContacts} />,
               })}
               {renderNumberSuggestions()}
             </View>
@@ -2033,7 +1791,9 @@ const AMCDashboardScreen = ({
             })}
             {renderFormInput('Serial No. *', {
               value: serialNo,
-              onChangeText: setSerialNo,
+              onChangeText: text => setSerialNo(normalizeSerialNo(text)),
+              autoCapitalize: 'characters',
+              maxLength: SERIAL_NO_MAX_LENGTH,
             })}
 
             <View style={styles.warrantyRow}>
@@ -2088,10 +1848,7 @@ const AMCDashboardScreen = ({
                 'Time *',
                 serviceTime ? formatFormTime(serviceTime) : '',
                 openTimePicker,
-                {
-                  half: true,
-                  trailing: <Text style={styles.clockIcon}>◷</Text>,
-                },
+                { half: true },
               )}
             </View>
             <View style={styles.formPairRow}>
@@ -2116,6 +1873,7 @@ const AMCDashboardScreen = ({
             {underWarranty
               ? null
               : renderFormInput('Service Amount *', {
+                  maxTotalDigits: 10,
                   value: amcAmount,
                   onChangeText: (t: string) => setAmcAmount(sanitizeDecimalInput(t)),
                   keyboardType: 'decimal-pad',
@@ -2134,13 +1892,13 @@ const AMCDashboardScreen = ({
                 true,
               )}
             </View>
-            {underWarranty
-              ? null
-              : renderFormInput('Received Amount', {
+            {showReceivedAmount
+              ? renderFormInput('Received Amount', {
                   value: receivedAmount,
                   onChangeText: (t: string) => setReceivedAmount(sanitizeDecimalInput(t)),
                   keyboardType: 'decimal-pad',
-                })}
+                })
+              : null}
             {renderFormInput('Note', {
               value: note,
               onChangeText: setNote,
@@ -2178,13 +1936,22 @@ const AMCDashboardScreen = ({
             setPlaceSearchOpen(false);
           }}
         />
+        {contactPickerModal}
       </KeyboardAvoidingView>
     </Modal>
   );
 
-  if (modalOnly) {
-    return renderAddAMCModal();
-  }
+    // Show the Add AMC form with its pickers (calendar, time, No. of Services, Occurrence, Reminder).
+    if (modalOnly) {
+      return (
+        <>
+          {renderAddAMCModal()}
+          {renderAddDropdownModal()}
+          {renderCalendarDialog()}
+          {renderTimeDialog()}
+        </>
+      );
+    }
 
   return (
     <View style={styles.container}>
@@ -2237,7 +2004,7 @@ const AMCDashboardScreen = ({
           style={styles.addButton}
           onPress={() => setAddModalVisible(true)}
         >
-          <Text style={styles.addButtonText}>{t('title_amc').toUpperCase()}</Text>
+          <Text style={styles.addButtonText}>+ {t('title_amc').toUpperCase()}</Text>
         </Pressable>
         <View style={{flex: 0.06}} />
       </View>
@@ -2850,11 +2617,6 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     marginLeft: ms(8),
   },
-  clockIcon: {
-    color: '#6B7280',
-    fontSize: sp(18),
-    fontWeight: '700',
-  },
   submitAMCButton: {
     alignItems: 'center',
     backgroundColor: THEME_PRIMARY,
@@ -3010,67 +2772,69 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'center',
     minHeight: ms(118),
+    paddingHorizontal: ms(20),
+  },
+  timeDisplayRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
   },
   timeDisplay: {
     color: '#FFFFFF',
     fontSize: sp(54),
     fontWeight: '300',
-    marginRight: ms(18),
+  },
+  timeDisplayInactive: {
+    color: 'rgba(255, 255, 255, 0.55)',
+  },
+  timeDisplayColon: {
+    marginHorizontal: ms(4),
+  },
+  periodColumn: {
+    marginLeft: ms(18),
   },
   periodText: {
-    color: '#F5B3BC',
-    fontSize: sp(19),
+    color: 'rgba(255, 255, 255, 0.55)',
+    fontSize: sp(18),
     fontWeight: '800',
-    lineHeight: sp(30),
+    lineHeight: sp(28),
   },
   periodTextActive: {
     color: '#FFFFFF',
   },
   clockBody: {
-    paddingBottom: ms(22),
+    paddingBottom: ms(18),
     paddingHorizontal: ms(24),
     paddingTop: ms(22),
   },
   clockFace: {
     alignSelf: 'center',
     backgroundColor: '#EEEEEE',
-    borderRadius: ms(112),
-    height: ms(224),
-    marginBottom: ms(14),
-    width: ms(224),
+    marginBottom: ms(10),
+    position: 'relative',
   },
   clockHand: {
     backgroundColor: '#C8142E',
-    height: ms(78),
-    left: ms(111),
+    height: ms(2),
     position: 'absolute',
-    top: ms(44),
-    transform: [{ rotate: '30deg' }],
-    width: ms(2),
   },
   clockCenterDot: {
     backgroundColor: '#C8142E',
-    borderRadius: ms(5),
-    height: ms(10),
-    left: ms(107),
+    borderRadius: ms(4),
+    height: ms(8),
     position: 'absolute',
-    top: ms(107),
-    width: ms(10),
+    width: ms(8),
   },
   clockNumber: {
     alignItems: 'center',
-    borderRadius: ms(18),
-    height: ms(36),
     justifyContent: 'center',
     position: 'absolute',
-    width: ms(36),
   },
   clockNumberSelected: {
     backgroundColor: '#C8142E',
   },
   clockNumberText: {
     color: '#333333',
-    fontSize: sp(18),
+    fontSize: sp(16),
   },
   clockNumberTextSelected: {
     color: '#FFFFFF',
@@ -3079,11 +2843,7 @@ const styles = StyleSheet.create({
   timeActionRow: {
     alignItems: 'center',
     flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  keyboardIcon: {
-    color: '#777777',
-    fontSize: sp(22),
+    justifyContent: 'flex-end',
   },
   timeActionButtons: {
     flexDirection: 'row',

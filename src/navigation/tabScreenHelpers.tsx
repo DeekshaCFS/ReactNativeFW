@@ -14,7 +14,7 @@ import { COLORS } from '../theme/theme';
 import { ms, HEADER_BAR_HEIGHT } from '../utils/responsive';
 
 /** Screens opened from the Settings screen; back returns there instead of Home. */
-const SETTINGS_SUBSCREENS = ['TermsAndConditions', 'PrivacyPolicy', 'RefundPolicy', 'AboutFieldweb', 'Feedback', 'BankDetailsTax'];
+const SETTINGS_SUBSCREENS = new Set<string>(['TermsAndConditions', 'PrivacyPolicy', 'RefundPolicy', 'AboutFieldweb', 'Feedback', 'BankDetailsTax']);
 
 /**
  * Stack screens unmount when popped; tab screens stay mounted once visited.
@@ -49,7 +49,7 @@ export function unmountOnBlur<P extends object>(
     }, [focused, returnTo, navigation]);
     const routeName = useRoute<any>().name;
     useEffect(() => {
-      if (!focused || returnTo || !SETTINGS_SUBSCREENS.includes(routeName)) return;
+      if (!focused || returnTo || !SETTINGS_SUBSCREENS.has(routeName)) return;
       const sub = BackHandler.addEventListener('hardwareBackPress', () => {
         navigation.navigate('Settings');
         return true;
@@ -92,7 +92,7 @@ export const pushedScreenOptions = (title: string, navigation: any, route?: any,
         const returnTo = route?.params?.returnTo;
         if (returnTo) navigation.navigate(returnTo.name, returnTo.params);
         else if (backTo) navigation.navigate(backTo);
-        else if (SETTINGS_SUBSCREENS.includes(route?.name)) navigation.navigate('Settings');
+        else if (SETTINGS_SUBSCREENS.has(route?.name)) navigation.navigate('Settings');
         else navigation.goBack();
       }}
       hitSlop={10}

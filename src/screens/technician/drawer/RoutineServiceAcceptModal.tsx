@@ -5,18 +5,14 @@
 // task, pick AMC/Rate and (if Rate) a wage, optionally pick an FSR, then creates the
 // self-assigned task directly (no separate Add Task form).
 import React, { useEffect, useState } from 'react';
-import {
-  View, Text, StyleSheet, TextInput, Pressable,
-  ActivityIndicator, Linking, FlatList,
-} from 'react-native';
+import { View, Text, StyleSheet, TextInput, Pressable, ActivityIndicator, Linking } from 'react-native';
 import Modal from '../../../components/AppModal';
 import SearchPickerModal from '../../../components/SearchPickerModal';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { COLORS } from '../../../theme/theme';
 import { ms, sp, scale } from '../../../utils/responsive';
 import { getFsrBindList } from '../../../api/fsrManagement/fsrManagementService';
-import type { FSRBindListDTOResultData } from '../../../api/fsrManagement/fsrManagement.types';
-import type { RoutineServiceCustomerListDTOResultData } from '../../../api/fsrManagement/fsrManagement.types';
+import type { FSRBindListDTOResultData, RoutineServiceCustomerListDTOResultData } from '../../../api/fsrManagement/fsrManagement.types';
 import { addTaskRoutineService, updateTaskStatus } from '../../../api/task/taskService';
 import { getTaskListSearchNew } from '../../../api/taskList/taskListService';
 import type { TasksListResultData as Task } from '../../../api/task/task.types';
@@ -28,7 +24,8 @@ import DecimalInput from '../../../components/DecimalInput';
 
 import {useTranslation} from 'react-i18next';
 import { tr } from '../../../i18n/tr';
-type PaymentMode = 'AMC' | 'Rate';
+type PaymentMode = 'AMC' | 'Rate' | 'Not Applicable';
+const PAYMENT_MODE_IDS: Record<string, number> = {AMC: 1, Rate: 2, 'Not Applicable': 3};
 
 interface Props {
   visible: boolean;
@@ -39,6 +36,106 @@ interface Props {
   /** The technician picked one of the customer's existing tasks instead of typing a new name. */
   onOpenTask?: (task: Task) => void;
 }
+
+type SelfTaskArgs = {
+  customer: Props['customer'];
+  userId: number;
+  taskName: string;
+  paymentMode: string;
+  wageValue: number;
+  taskDate: string;
+  time: string;
+  fsrId?: number;
+};
+
+const buildSelfTaskPayload = ({ customer, userId, taskName, paymentMode, wageValue, taskDate, time, fsrId }: SelfTaskArgs) => (
+  {
+    Id: 0,
+    Name: taskName,
+    Description: customer?.Description ?? '',
+    TaskStatus: TASK_STATUS_ID.InActive,
+    TaskType: 1,
+    TaskDate: taskDate,
+    Time: time,
+    LocationId: 0,
+    CustomerName: customer?.CustomerName ?? '',
+    ContactNo: customer?.MobileNumber ?? '',
+    PaymentMode: paymentMode,
+    PaymentModeId: PAYMENT_MODE_IDS[paymentMode],
+    WagesPerHour: wageValue,
+    UserId: userId,
+    ItemId: 0,
+    IsActive: true,
+    CreatedBy: userId,
+    UpdatedBy: userId,
+    LocName: customer?.Address ?? '',
+    latitude: '',
+    Longitude: '',
+    LocDescription: customer?.Description ?? '',
+    Address: customer?.Address ?? '',
+    PinCode: customer?.PinCode ?? '',
+    LocIsActive: true,
+    IsSuccessful: true,
+    IsModelError: true,
+    ItemQuantity: 0,
+    AMCServiceDetailsId: 0,
+    CustomerDetailsid: customer?.CustomerDetailsid,
+    AudioFilePath: '',
+    NewAddedTaskId: 0,
+    Base64AudioString: '',
+    OnHoldTaskId: 0,
+    LeadId: 0,
+    QuotationId: 0,
+    BrandName: '',
+    ModelNumber: '',
+    FSRId: fsrId ?? 0,
+  }
+);
+
+const validateTaskName = (name: string): string => {
+  if (!name.trim()) return 'Please Enter Task Name';
+  return /^\s/.test(name) ? 'Space is not allowed' : '';
+};
+
+// Wages are required for Rate tasks and optional for Not Applicable; AMC tasks are created with 0.
+const validateWages = (paymentMode: string, wages: string): { error: string; value: number } => {
+  if (paymentMode === 'AMC') return { error: '', value: 0 };
+  if (paymentMode === 'Not Applicable') return { error: '', value: Number(wages) || 0 };
+  if (!wages.trim()) return { error: 'Please Enter Rate', value: 0 };
+  const value = Number(wages);
+  if (!Number.isFinite(value) || value === 0) return { error: 'Please Enter valid Amount', value };
+  return { error: '', value };
+};
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+// Self tasks are dated today and start 15 minutes from now.
+const getSelfTaskSchedule = (now: Date) => {
+  const plusFifteen = new Date(now.getTime() + 15 * 60 * 1000);
+  return {
+    taskDate: `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}T00:00:00`,
+    time: `${pad2(plusFifteen.getHours())}:${pad2(plusFifteen.getMinutes())}:${pad2(plusFifteen.getSeconds())}`,
+  };
+};
+
+// Java (getTaskListForSelfTask -> navigateToStartTaskCountDown): find the new task by its
+// name among the technician's Ongoing tasks so the start screen can be opened.
+const findCreatedSelfTask = async (userId: number, searchName: string, newTaskId: unknown, now: Date) => {
+  const list = await getTaskListSearchNew({
+    UserId: userId,
+    searchparam: searchName,
+    TaskStatusID: TASK_STATUS_ID.Ongoing,
+    TaskTypeID: 1,
+    pageIndex: 1,
+    TaskMonth: now.getMonth() + 1,
+    TaskYear: now.getFullYear(),
+    TaskTagId: 0,
+    AllData: true,
+  });
+  // Names can repeat (Java takes the first hit by name); prefer the task we just created.
+  const found = list?.ResultData ?? [];
+  return found.find((t: Task) => t.Id === newTaskId) ?? found[0];
+};
 
 export default function RoutineServiceAcceptModal({ visible, customer, onClose, onCreated, navigation, onOpenTask }: Props) {
   const {t} = useTranslation();
@@ -109,7 +206,7 @@ export default function RoutineServiceAcceptModal({ visible, customer, onClose, 
       showToast(t('contact_no_is_not_available'));
       return;
     }
-    Linking.openURL(`tel:${number}`);
+    void Linking.openURL(`tel:${number}`);
   };
 
   const handleProceed = async () => {
@@ -120,80 +217,21 @@ export default function RoutineServiceAcceptModal({ visible, customer, onClose, 
     }
 
     const trimmedName = taskName;
-    if (!trimmedName.trim()) {
-      setTaskNameError('Please Enter Task Name');
-      return;
-    }
-    if (/^\s/.test(trimmedName)) {
-      setTaskNameError('Space is not allowed');
-      return;
-    }
-    setTaskNameError('');
+    const nameError = validateTaskName(trimmedName);
+    setTaskNameError(nameError);
+    if (nameError) return;
 
-    let wageValue = 0;
-    if (paymentMode === 'Rate') {
-      wageValue = Number(wages);
-      if (!wages.trim()) {
-        setWagesError('Please Enter Rate');
-        return;
-      }
-      if (!Number.isFinite(wageValue) || wageValue === 0) {
-        setWagesError('Please Enter valid Amount');
-        return;
-      }
-    }
-    setWagesError('');
+    const { error: wagesError, value: wageValue } = validateWages(paymentMode, wages);
+    setWagesError(wagesError);
+    if (wagesError) return;
 
     const userId = getCurrentUserId();
     const now = new Date();
-    const pad2 = (n: number) => String(n).padStart(2, '0');
-    const taskDate = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}T00:00:00`;
-    const plusFifteen = new Date(now.getTime() + 15 * 60 * 1000);
-    const time = `${pad2(plusFifteen.getHours())}:${pad2(plusFifteen.getMinutes())}:${pad2(plusFifteen.getSeconds())}`;
+    const { taskDate, time } = getSelfTaskSchedule(now);
 
     try {
       setSubmitting(true);
-      const res = await addTaskRoutineService({
-        Id: 0,
-        Name: trimmedName,
-        Description: customer?.Description ?? '',
-        TaskStatus: TASK_STATUS_ID.InActive,
-        TaskType: 1,
-        TaskDate: taskDate,
-        Time: time,
-        LocationId: 0,
-        CustomerName: customer?.CustomerName ?? '',
-        ContactNo: customer?.MobileNumber ?? '',
-        PaymentMode: paymentMode === 'Rate' ? 'Rate' : 'AMC',
-        PaymentModeId: paymentMode === 'Rate' ? 2 : 1,
-        WagesPerHour: paymentMode === 'Rate' ? wageValue : 0,
-        UserId: userId,
-        ItemId: 0,
-        IsActive: true,
-        CreatedBy: userId,
-        UpdatedBy: userId,
-        LocName: customer?.Address ?? '',
-        latitude: '',
-        Longitude: '',
-        LocDescription: customer?.Description ?? '',
-        Address: customer?.Address ?? '',
-        PinCode: customer?.PinCode ?? '',
-        LocIsActive: true,
-        IsSuccessful: true,
-        IsModelError: true,
-        ItemQuantity: 0,
-        AMCServiceDetailsId: 0,
-        CustomerDetailsid: customer?.CustomerDetailsid,
-        AudioFilePath: '',
-        NewAddedTaskId: 0,
-        Base64AudioString: '',
-        OnHoldTaskId: 0,
-        LeadId: 0,
-        QuotationId: 0,
-        BrandName: '',
-        ModelNumber: '',
-        FSRId: selectedFsr?.FSRId ?? 0,
-      });
+      const res = await addTaskRoutineService(buildSelfTaskPayload({ customer, userId, taskName: trimmedName, paymentMode, wageValue, taskDate, time, fsrId: selectedFsr?.FSRId }));
 
       if (res?.Code !== '200') {
         showFailureMsg(res?.Message || 'Could not create the task.');
@@ -216,23 +254,8 @@ export default function RoutineServiceAcceptModal({ visible, customer, onClose, 
 
       showSuccessMsg(res?.Message || 'Task created successfully.');
 
-      // Java (getTaskListForSelfTask -> navigateToStartTaskCountDown): find the new task by its
-      // name among the technician's Ongoing tasks and open the start screen.
       try {
-        const list = await getTaskListSearchNew({
-          UserId: userId,
-          searchparam: res.ResultData?.Name ?? trimmedName,
-          TaskStatusID: TASK_STATUS_ID.Ongoing,
-          TaskTypeID: 1,
-          pageIndex: 1,
-          TaskMonth: now.getMonth() + 1,
-          TaskYear: now.getFullYear(),
-          TaskTagId: 0,
-          AllData: true,
-        });
-        // Names can repeat (Java takes the first hit by name); prefer the task we just created.
-        const found = list?.ResultData ?? [];
-        const created = found.find((t: Task) => t.Id === newTaskId) ?? found[0];
+        const created = await findCreatedSelfTask(userId, res.ResultData?.Name ?? trimmedName, newTaskId, now);
         onCreated();
         if (created && navigation) navigation.navigate('TaskExecution', { task: created });
       } catch {
@@ -289,38 +312,43 @@ export default function RoutineServiceAcceptModal({ visible, customer, onClose, 
               maxLength={100}
               autoCapitalize="words"
             />
-            {tasksLoading ? (
-              <ActivityIndicator size="small" color={COLORS.primary} />
-            ) : customerTasks.length > 0 ? (
+            {tasksLoading && <ActivityIndicator size="small" color={COLORS.primary} />}
+            {!tasksLoading && customerTasks.length > 0 && (
               <Pressable onPress={() => setTaskPickerOpen(true)} hitSlop={10}>
                 <Ionicons name="chevron-down" size={scale(20)} color="#111" />
               </Pressable>
-            ) : null}
+            )}
           </View>
           {!!taskNameError && <Text style={styles.errorText}>{taskNameError}</Text>}
 
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <View>
             <View style={styles.segment}>
               <Pressable
                 style={[styles.segmentBtn, paymentMode === 'AMC' && styles.segmentBtnActive]}
                 onPress={() => { setPaymentMode('AMC'); setWages(''); setWagesError(''); }}
               >
-                <Text style={[styles.segmentText, paymentMode === 'AMC' && styles.segmentTextActive]}>{t('title_amc')}</Text>
+                <Text style={[styles.segmentText, paymentMode === 'AMC' && styles.segmentTextActive]}>{t('rn_in_warranty')}</Text>
               </Pressable>
               <Pressable
                 style={[styles.segmentBtn, paymentMode === 'Rate' && styles.segmentBtnActive]}
                 onPress={() => setPaymentMode('Rate')}
               >
-                <Text style={[styles.segmentText, paymentMode === 'Rate' && styles.segmentTextActive]}>{t('rate')}</Text>
+                <Text style={[styles.segmentText, paymentMode === 'Rate' && styles.segmentTextActive]}>{t('rn_out_of_warranty')}</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.segmentBtn, paymentMode === 'Not Applicable' && styles.segmentBtnActive]}
+                onPress={() => { setPaymentMode('Not Applicable'); setWagesError(''); }}
+              >
+                <Text style={[styles.segmentText, paymentMode === 'Not Applicable' && styles.segmentTextActive]}>{t('rn_not_applicable')}</Text>
               </Pressable>
             </View>
 
             <DecimalInput
               value={wages}
               onChangeText={text => { setWages(text); if (wagesError) setWagesError(''); }}
-              placeholder={paymentMode === 'AMC' ? tr('Not Applicable In AMC Mode') : tr('Please Enter Amount')}
+              placeholder={({AMC: tr('Not Applicable In AMC Mode'), Rate: tr('Please Enter Amount'), 'Not Applicable': t('rn_optional')})[paymentMode]}
               placeholderTextColor="#9ca3af"
-              editable={paymentMode === 'Rate'}
+              editable={paymentMode !== 'AMC'}
               style={[styles.inputRate, paymentMode === 'AMC' && styles.inputDisabled]}
             />
           </View>
@@ -420,7 +448,6 @@ const styles = StyleSheet.create({
     color: '#111',
     marginTop: ms(14),
     justifyContent: 'center',
-    width: '65%',
   },
   inputDisabled: { backgroundColor: '#f3f4f6', color: '#9ca3af' },
   errorText: { color: '#DC2626', fontSize: sp(12), marginTop: ms(4) },
@@ -431,12 +458,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#111',
     marginTop: ms(16),
-    width: '34%',
     height: ms(45),
   },
-  segmentBtn: { flex: 1, paddingVertical: ms(10), alignItems: 'center' },
+  segmentBtn: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: ms(4) },
   segmentBtnActive: { backgroundColor: '#111' },
-  segmentText: { fontSize: sp(14), fontWeight: '600', color: '#111' },
+  segmentText: { fontSize: sp(14), fontWeight: '600', color: '#111', textAlign: 'center' },
   segmentTextActive: { color: '#fff' },
   proceedBtn: {
     marginTop: ms(20),

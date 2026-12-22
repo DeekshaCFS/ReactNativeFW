@@ -10,7 +10,6 @@ import React, {forwardRef, useEffect, useImperativeHandle, useState} from 'react
 import {
   ActivityIndicator,
   Image,
-  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -29,9 +28,12 @@ import {formatAmount} from '../../utils/decimal';
 import {ms, sp, vs} from '../../utils/responsive';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import {COLORS} from '../../theme/theme';
-import { showToast } from '../../utils/toast';
-
+import {showToast} from '../../utils/toast';
+import {usePdfDownload} from '../../hooks/usePdfDownload';
 import {useTranslation} from 'react-i18next';
+
+import { withKeys } from '../../utils/listKeys';
+import { toText } from '../../utils/toText';
 type AnyRecord = Record<string, unknown>;
 
 export type TaskClosureSectionHandle = {
@@ -63,11 +65,11 @@ type Props = {
 const NA = 'NA';
 // Java prints a double reading as "2.0" (Double.toString), never "2".
 const javaDouble = (v: unknown) => {
-  const text = (v === null || v === undefined ? '' : String(v)).trim();
+  const text = (v === null || v === undefined ? '' : toText(v)).trim();
   const n = Number(text);
   return text !== '' && Number.isFinite(n) && Number.isInteger(n) ? `${n}.0` : text;
 };
-const str = (v: unknown) => (v === null || v === undefined ? '' : String(v)).trim();
+const str = (v: unknown) => (v === null || v === undefined ? '' : toText(v)).trim();
 const arr = (v: unknown) => (Array.isArray(v) ? (v as AnyRecord[]) : []);
 const rec = (v: unknown) => (v && typeof v === 'object' ? (v as AnyRecord) : {});
 
@@ -75,6 +77,65 @@ const rec = (v: unknown) => (v && typeof v === 'object' ? (v as AnyRecord) : {})
 const toDdMmYyyy = (raw: unknown) => {
   const [y, m, d] = str(raw).split('T')[0].split('-');
   return y && m && d ? `${d}/${m}/${y}` : '';
+};
+
+// Java's Grand Total is the total minus the discount. The closure's own discount wins over the one
+// passed in; the total is the sum of the excess amounts unless the earning amount is zero.
+const computeClosureTotals = (
+  closure: AnyRecord,
+  excess: AnyRecord[],
+  earningAmount: number,
+  discountAmount?: number,
+) => {
+  const grandTotal =
+    earningAmount !== 0 ? excess.reduce((sum, e) => sum + (Number(e.Excess_Amount) || 0), 0) : earningAmount;
+  // Java: mResultData.getTaskDiscountedAmount() -- a field of the closure details response.
+  const closureDiscount = Number(closure.TaskDiscountedAmount) || 0;
+  let discount = 0;
+  if (closureDiscount > 0) discount = closureDiscount;
+  else if (discountAmount && discountAmount > 0) discount = discountAmount;
+  return {grandTotal, discount, netTotal: Math.max(grandTotal - discount, 0)};
+};
+
+type QrScan = {no: number; fields: {name: string; value: string}[]};
+
+// Groups the flat scanned-field list by scan number ("Scan 1", "Scan 2", ...), in scan order.
+const groupQrScans = (response: any): QrScan[] => {
+  const grouped = new Map<number, {name: string; value: string}[]>();
+  for (const field of response?.ResultData?.Fields ?? []) {
+    const no = Number(str(field.QRcodeScanNo).replace('Scan', '').trim()) || 0;
+    grouped.set(no, [...(grouped.get(no) ?? []), {name: str(field.FieldName), value: str(field.FieldValue)}]);
+  }
+  return [...grouped.entries()].sort((a, b) => a[0] - b[0]).map(([no, fields]) => ({no, fields}));
+};
+
+// The closure record of a successful response (a rejected task nests it inside a list), else null.
+const parseClosureResponse = (response: any, isRejected: boolean): AnyRecord | null => {
+  const ok = response?.Code === '200' && toText(response?.Message).toLowerCase() === 'success';
+  if (!ok) return null;
+  return isRejected
+    ? arr((response as AnyRecord)?.ResultData)[0] ?? null
+    : ((response?.ResultData as AnyRecord | undefined) ?? null);
+};
+
+// A document result is either a list of files or a single file path.
+const getDocumentFiles = (result: AnyRecord): AnyRecord[] => {
+  const files = arr(result.Files);
+  if (files.length) return files;
+  return result.FilePath ? [result] : [];
+};
+
+// New API sends image lists; older records only have the fixed photo fields.
+const getClosurePhotos = (closure: AnyRecord, pre: AnyRecord) => {
+  const newBefore = arr(pre.Images).map(i => str(i.FilePath)).filter(Boolean);
+  const newAfter = arr(closure.AfterImages).map(i => str(i.FilePath)).filter(Boolean);
+  if (newBefore.length > 0 || newAfter.length > 0) {
+    return {beforePhotos: newBefore, afterPhotos: newAfter};
+  }
+  return {
+    beforePhotos: [pre.DeviceInfoImagePath, pre.DeviceInfoImagePath1, pre.DeviceInfoImagePath2].map(str).filter(Boolean),
+    afterPhotos: [closure.FieldPhoto, closure.FieldPhoto1, closure.FieldPhoto2].map(str).filter(Boolean),
+  };
 };
 
 const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
@@ -96,13 +157,15 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
     },
     ref,
   ) => {
-  const {t} = useTranslation();
+    const {t} = useTranslation();
+    // Hook calls must come before the early returns below.
+    const pdf = usePdfDownload();
     const [closure, setClosure] = useState<AnyRecord | null>(null);
     const [loading, setLoading] = useState(true);
     const [chkPoint, setChkPoint] = useState<AnyRecord | null>(null);
     const [chkPointOpen, setChkPointOpen] = useState(false);
     const [docs, setDocs] = useState<AnyRecord[] | null>(null);
-    const [qrScans, setQrScans] = useState<{no: number; fields: {name: string; value: string}[]}[]>([]);
+    const [qrScans, setQrScans] = useState<QrScan[]>([]);
     const [qrOpen, setQrOpen] = useState(false);
 
     useEffect(() => {
@@ -114,13 +177,9 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
           if (!active) {
             return;
           }
-          const ok =
-            response?.Code === '200' && String(response?.Message ?? '').toLowerCase() === 'success';
-          const data = isRejected
-            ? arr((response as AnyRecord)?.ResultData)[0] ?? null
-            : ((response?.ResultData as AnyRecord | undefined) ?? null);
-          setClosure(ok ? data : null);
-          onClosureLoaded?.(ok && !!data);
+          const data = parseClosureResponse(response, isRejected);
+          setClosure(data);
+          onClosureLoaded?.(!!data);
         })
         .catch(() => active && setClosure(null))
         .finally(() => active && setLoading(false));
@@ -134,12 +193,7 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
           if (!active) {
             return;
           }
-          const grouped = new Map<number, {name: string; value: string}[]>();
-          for (const field of response?.ResultData?.Fields ?? []) {
-            const no = Number(str(field.QRcodeScanNo).replace('Scan', '').trim()) || 0;
-            grouped.set(no, [...(grouped.get(no) ?? []), {name: str(field.FieldName), value: str(field.FieldValue)}]);
-          }
-          const scans = [...grouped.entries()].sort((a, b) => a[0] - b[0]).map(([no, fields]) => ({no, fields}));
+          const scans = groupQrScans(response);
           setQrScans(scans);
           onQrAvailable?.(scans.length > 0);
         })
@@ -154,7 +208,7 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
       try {
         const response = await getTaskDoc({userId: ownerId, taskId, customerId});
         const result = rec(response?.ResultData);
-        const files = arr(result.Files).length ? arr(result.Files) : result.FilePath ? [result] : [];
+        const files = getDocumentFiles(result);
         if (!files.length) {
           showToast(t('rn_you_have_no_attachment'));
           return;
@@ -179,15 +233,7 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
     }
 
     const pre = rec(closure.PreDeviceInfoDto);
-    const newBefore = arr(pre.Images).map(i => str(i.FilePath)).filter(Boolean);
-    const newAfter = arr(closure.AfterImages).map(i => str(i.FilePath)).filter(Boolean);
-    const useNewPhotos = newBefore.length > 0 || newAfter.length > 0;
-    const beforePhotos = useNewPhotos
-      ? newBefore
-      : [pre.DeviceInfoImagePath, pre.DeviceInfoImagePath1, pre.DeviceInfoImagePath2].map(str).filter(Boolean);
-    const afterPhotos = useNewPhotos
-      ? newAfter
-      : [closure.FieldPhoto, closure.FieldPhoto1, closure.FieldPhoto2].map(str).filter(Boolean);
+    const {beforePhotos, afterPhotos} = getClosurePhotos(closure, pre);
     const notes = arr(closure.TechnicalNotedto);
     const devices = arr(closure.DeviceInfoList);
     const warranty = closure.TaskWarrantyDetailsModelDtocls
@@ -195,14 +241,8 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
       : null;
     const excess = arr(closure.Task_Excess_Amount_Dtls);
     const isRate = paymentMode.toLowerCase() === 'rate';
-    const grandTotal =
-      earningAmount !== 0 ? excess.reduce((sum, e) => sum + (Number(e.Excess_Amount) || 0), 0) : earningAmount;
+    const {discount, netTotal} = computeClosureTotals(closure, excess, earningAmount, discountAmount);
     const symbol = currencySymbol || '₹';
-    // Java: mResultData.getTaskDiscountedAmount() -- a field of the closure details response.
-    const closureDiscount = Number(closure.TaskDiscountedAmount) || 0;
-    const discount = closureDiscount > 0 ? closureDiscount : discountAmount && discountAmount > 0 ? discountAmount : 0;
-    // The total after the discount (Java's Grand Total is the total minus the discount).
-    const netTotal = Math.max(grandTotal - discount, 0);
     const mobileNo = Number(closure.MobileNo) || 0;
     const rating = Number(closure.RatingBar) || 0;
     const fsr = arr(chkPoint?.lstFSRManagement)[0];
@@ -236,10 +276,11 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
                 ['Model Name', str(warranty.ModelName)],
                 ['Serial No', str(warranty.SerialNoName)],
               ] as const
-            ).map(([label, value]) => (
+            ).map(([label, value], index) => (
               <View key={label} style={styles.row}>
                 <Text style={styles.label}>{label}</Text>
-                <Text style={styles.value}>{value || '-NA-'}</Text>
+                {/* Java: -NA- for type and dates only; brand, model and serial stay blank. */}
+                <Text style={styles.value}>{value || (index < 3 ? '-NA-' : '')}</Text>
               </View>
             ))}
           </>
@@ -258,8 +299,8 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
         {notes.length ? (
           <>
             <Text style={styles.heading}>{t('technical_note')}</Text>
-            {notes.map((note, i) => (
-              <Text key={i} style={styles.noteText}>
+            {withKeys(notes).map(({ item: note, key: iKey }, i) => (
+              <Text key={iKey} style={styles.noteText}>
                 {i + 1}. {str(note.TechnicalNote1)}
               </Text>
             ))}
@@ -269,18 +310,18 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
         {devices.length ? (
           <>
             <Text style={styles.heading}>{t('device_list')}</Text>
-            {devices.map((device, i) => (
-              <View key={i} style={styles.deviceCard}>
+            {withKeys(devices).map(({ item: device, key: iKey }) => (
+              <View key={iKey} style={styles.deviceCard}>
                 <Text style={styles.deviceText}>{t('device') + ':'} {str(device.DeviceName)}</Text>
                 <Text style={styles.deviceText}>{t('company_model') + ':'} {str(device.ModelNumber)}</Text>
                 <Text style={styles.deviceText}>{t('device_reading') + ':'} {javaDouble(device.DeviceReading)}</Text>
                 <View style={styles.devicePhotos}>
-                  {[device.DevicePhoto1, device.DevicePhoto2, device.DevicePhoto3].map((photo, idx) => {
+                  {withKeys([device.DevicePhoto1, device.DevicePhoto2, device.DevicePhoto3]).map(({ item: photo, key: idxKey }) => {
                     const uri = str(photo);
                     return uri ? (
-                      <Image key={idx} source={{uri}} style={styles.devicePhoto} resizeMode="stretch" />
+                      <Image key={idxKey} source={{uri}} style={styles.devicePhoto} resizeMode="stretch" />
                     ) : (
-                      <View key={idx} style={[styles.devicePhoto, styles.devicePhotoEmpty]}>
+                      <View key={idxKey} style={[styles.devicePhoto, styles.devicePhotoEmpty]}>
                         <Ionicons name="camera-outline" size={ms(56)} color="#9AA0A6" />
                       </View>
                     );
@@ -294,7 +335,9 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
         {str(closure.DocPath) ? (
           <View style={styles.row}>
             <Text style={styles.label}>{t('attachment') + ' :'} </Text>
-            <Text style={styles.link} onPress={() => Linking.openURL(str(closure.DocPath)).catch(() => {})}>
+            <Text
+              style={styles.link}
+              onPress={() => pdf.openFile(str(closure.DocPath), 'Closure_Document')}>
               {t('rn_view_task_attachment')}
             </Text>
           </View>
@@ -348,8 +391,8 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
               <Text style={[styles.cellDesc, styles.bold]}>{t('description')}</Text>
               <Text style={[styles.cellAmt, styles.bold]}>{t('amount')}</Text>
             </View>
-            {excess.map((e, i) => (
-              <View key={i} style={styles.payCard}>
+            {withKeys(excess).map(({ item: e, key: iKey }, i) => (
+              <View key={iKey} style={styles.payCard}>
                 <Text style={styles.cellSr}>{i + 1}.</Text>
                 <Text style={styles.cellDesc}>{str(e.Excess_Amount_Des)}</Text>
                 <Text style={styles.cellAmt}>{symbol} {formatAmount(e.Excess_Amount)}</Text>
@@ -373,11 +416,11 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
             <Pressable style={styles.dialog}>
               <Text style={styles.dialogTitle}>{chkPointLabel}</Text>
               <ScrollView>
-                {arr(fsr?.lstFSRCategories).map((cat, ci) => (
-                  <View key={`c${ci}`}>
+                {withKeys(arr(fsr?.lstFSRCategories)).map(({ item: cat, key: ciKey }) => (
+                  <View key={ciKey}>
                     <Text style={styles.bold}>{str(cat.CategoryName)}</Text>
-                    {arr(cat.lstCheckpointDTo).map((cp, pi) => (
-                      <View key={pi} style={styles.row}>
+                    {withKeys(arr(cat.lstCheckpointDTo)).map(({ item: cp, key: piKey }) => (
+                      <View key={piKey} style={styles.row}>
                         <Text style={styles.label}>{str(cp.CheckpointName)}</Text>
                         <Text style={styles.value}>
                           {str(rec(cp.SelectedCheckpointStatus).CheckpointStatusName) || NA}
@@ -386,8 +429,8 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
                     ))}
                   </View>
                 ))}
-                {arr(inputText?.lstInputTextCategoryDtos).map((field, fi) => (
-                  <View key={`i${fi}`} style={styles.row}>
+                {withKeys(arr(inputText?.lstInputTextCategoryDtos)).map(({ item: field, key: fiKey }) => (
+                  <View key={fiKey} style={styles.row}>
                     <Text style={styles.label}>{str(field.Name)}</Text>
                     <Text style={styles.value}>{str(field.Description) || NA}</Text>
                   </View>
@@ -397,16 +440,23 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
           </Pressable>
         </Modal>
 
-        {/* Posted task documents (viewAttachmentPopup) */}
+        {/* Posted task documents (viewAttachmentPopup). Closing the list before opening a document
+            keeps the two modals from stacking. */}
         <Modal visible={docs !== null} transparent animationType="fade" onRequestClose={() => setDocs(null)}>
           <Pressable style={styles.backdrop} onPress={() => setDocs(null)}>
             <Pressable style={styles.dialog}>
               <Text style={styles.dialogTitle}>{taskName}</Text>
-              {(docs ?? []).map((file, i) => (
+              {withKeys((docs ?? [])).map(({ item: file, key: iKey }, i) => (
                 <Text
-                  key={i}
+                  key={iKey}
                   style={[styles.link, styles.docRow]}
-                  onPress={() => Linking.openURL(str(file.FilePath)).catch(() => {})}>
+                  onPress={() => {
+                    const path = str(file.FilePath);
+                    const name =
+                      str(file.OriginalFileName) || str(file.ConvertedFileName) || `Task_File_${i + 1}`;
+                    setDocs(null);
+                    void pdf.openFile(path, name);
+                  }}>
                   {str(file.OriginalFileName) || str(file.ConvertedFileName) || `Document ${i + 1}`}
                 </Text>
               ))}
@@ -426,8 +476,8 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
                 {qrScans.map(scan => (
                   <View key={scan.no} style={styles.qrScan}>
                     <Text style={styles.bold}>{t('title_activity_scan_qr_code')} {scan.no}</Text>
-                    {scan.fields.map((f, i) => (
-                      <View key={i} style={styles.row}>
+                    {withKeys(scan.fields).map(({ item: f, key: iKey }) => (
+                      <View key={iKey} style={styles.row}>
                         <Text style={styles.label}>{f.name}</Text>
                         <Text style={styles.value}>{f.value}</Text>
                       </View>
@@ -438,6 +488,9 @@ const TaskClosureSection = forwardRef<TaskClosureSectionHandle, Props>(
             </Pressable>
           </Pressable>
         </Modal>
+
+        {/* In-app download overlay and PDF viewer for task documents. */}
+        {pdf.modals}
       </View>
     );
   },

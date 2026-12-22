@@ -2,7 +2,7 @@
 // Auto-generated from URLConstant.java (CountryDetails endpoints actually used by the Android app)
 // Request/response types sourced from the shared DTO.zip — see countryDetails.types.ts
 import apiClient from '../apiClient';
-import type { GetCountryList, GetCountryListResultData, GetCountrySymbol, GetCountrySymbolResultData } from './countryDetails.types';
+import type { GetCountryList, GetCountrySymbol } from './countryDetails.types';
 
 /**
  * Source: URLConstant.CountryList.GET_COUNTRY_LIST

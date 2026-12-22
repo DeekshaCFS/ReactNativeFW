@@ -16,7 +16,34 @@ end
 
 target 'FieldWebApp' do
   config = use_native_modules!
+
+  # react-native-permissions: compile only the iOS permissions this app requests.
+  require_relative '../node_modules/react-native-permissions/scripts/setup'
+  setup_permissions([
+    'LocationWhenInUse',
+    'Camera',
+    'Contacts',
+    'Microphone',
+    'PhotoLibrary',
+  ])
   pod 'FWBiometric', :path => './FWBiometric'
+  # Google Maps (the Swift app's map), plus the photo stamp and Maps key module.
+  pod 'react-native-maps/Google', :path => '../node_modules/react-native-maps'
+  pod 'GoogleMaps', :modular_headers => true
+  pod 'Google-Maps-iOS-Utils', :modular_headers => true
+  pod 'FWNative', :path => './FWNative'
+  pod 'GoogleUtilities', :modular_headers => true
+  pod 'RecaptchaInterop', :modular_headers => true
+  # Firebase (Crashlytics): Swift AppDelegate imports FirebaseCore, so these need modular headers.
+  pod 'FirebaseCore', :modular_headers => true
+  pod 'FirebaseCoreInternal', :modular_headers => true
+  pod 'FirebaseInstallations', :modular_headers => true
+  pod 'FirebaseCoreExtension', :modular_headers => true
+  pod 'FirebaseSessions', :modular_headers => true
+  pod 'FirebaseCrashlytics', :modular_headers => true
+  pod 'GoogleDataTransport', :modular_headers => true
+  pod 'nanopb', :modular_headers => true
+  pod 'PromisesSwift', :modular_headers => true
 
   use_react_native!(
     :path => config[:reactNativePath],

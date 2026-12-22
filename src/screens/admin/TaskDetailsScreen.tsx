@@ -1,5 +1,6 @@
 // src/screens/admin/TaskDetailsScreen.tsx
 
+import {MAP_PROVIDER} from '../../config/mapProvider';
 import React, {useEffect, useRef, useState} from 'react';
 import {
   ActivityIndicator,
@@ -22,7 +23,7 @@ import type {
 import type {TaskListItem} from './adminLegacyApiTypes';
 import {getStringField, getNumberField} from './crmShared';
 import {ms, sp} from '../../utils/responsive';
-import MapView, {Marker, PROVIDER_GOOGLE} from 'react-native-maps';
+import MapView, {Marker} from 'react-native-maps';
 import {FieldWebLocationPin} from '../../components/MapMarkers';
 import {FIELDWEB_MAP_STYLE} from '../../config/mapStyle';
 import {formatAmount} from '../../utils/decimal';
@@ -39,10 +40,13 @@ import TaskClosureSection, {type TaskClosureSectionHandle} from './TaskClosureSe
 import OwnerTaskTrackingMap from './OwnerTaskTrackingMap';
 import {getCurrentCountryCode, getCurrentCurrencySymbol} from '../../state/session';
 import {getTaskClosureDetails} from '../../api/taskList/taskListService';
-import { showFailureMsg } from '../../utils/toast';
-
+import {showFailureMsg} from '../../utils/toast';
+import {usePdfDownload} from '../../hooks/usePdfDownload';
 import {useTranslation} from 'react-i18next';
-import { tr } from '../../i18n/tr';
+import { toUserMessage } from '../../utils/userErrorMessage';
+
+import { withKeys } from '../../utils/listKeys';
+import { toText } from '../../utils/toText';
 type TaskDetailsTask = TasksListResultData | TaskListItem;
 
 type TaskDetailsScreenProps = {
@@ -81,8 +85,6 @@ const getString = (
   const value = item[camelKey] ?? item[pascalKey];
   return typeof value === 'string' ? value.trim() : '';
 };
-
-const getTaskId = (item: TaskDetailsTask) => Number(item.Id) || 0;
 
 const getNewTaskId = (item: TaskDetailsTask) =>
   getString(item as Record<string, unknown>, 'newTaskId', 'NewTaskId') ||
@@ -134,7 +136,7 @@ const getFieldworkerAvailability = (status: string) => {
 
 const NA = 'NA';
 
-const valueOrNA = (value: string) => (value ? value : NA);
+const valueOrNA = (value: string) => (value || NA);
 
 // Java: DateUtils.getDate(epochMillis, "dd-MM-yyyy hh:mm aa") for start/end, and
 // convertDateFormat(iso, ..., "dd-MM-yyyy h:mm a") for the OnHold date.
@@ -142,7 +144,7 @@ const formatJavaDateTime = (raw: unknown, padHour: boolean) => {
   if (raw === null || raw === undefined || raw === '' || raw === 0) {
     return '';
   }
-  const date = typeof raw === 'number' ? new Date(raw) : new Date(String(raw));
+  const date = typeof raw === 'number' ? new Date(raw) : new Date(toText(raw));
   if (Number.isNaN(date.getTime())) {
     return '';
   }
@@ -177,7 +179,7 @@ const CompletedTaskMap = ({latitude, longitude, title, customerName}: {
     <View style={styles.completedMap}>
       <MapView
         style={StyleSheet.absoluteFill}
-        provider={PROVIDER_GOOGLE}
+        provider={MAP_PROVIDER}
         customMapStyle={FIELDWEB_MAP_STYLE}
         showsUserLocation
         showsMyLocationButton={false}
@@ -217,6 +219,112 @@ const openCall = (phone: string) => {
   Linking.openURL(`tel:${digits}`).catch(() => {});
 };
 
+const getHeaderOffset = (hideBackBar?: boolean, underAppHeader?: boolean, topInset = 0) =>
+  hideBackBar && underAppHeader ? topInset + HEADER_CONTENT_HEIGHT : 0;
+
+const taskStatusOf = (task: TaskDetailsTask | null) => (task ? getTaskStatus(task) : '');
+
+// First non-empty text, '' when there is none.
+const firstText = (...values: (string | null | undefined)[]): string => values.find(Boolean) || '';
+
+// First value that is not null / undefined.
+const firstDefined = (...values: unknown[]): unknown => values.find(v => v !== null && v !== undefined);
+
+// First of the given keys that holds a record, else an empty one.
+const pickRecord = (record: Record<string, unknown>, keys: string[]): Record<string, unknown> =>
+  (keys.map(key => record[key]).find(v => v !== null && v !== undefined) as Record<string, unknown> | undefined) ?? {};
+
+// Task/TaskListByTaskId can return the warranty view empty although the task has one, so keep the
+// copy from the list row this screen was opened with (also used to prefill edit / re-assign).
+const keepWarranty = (previous: TaskDetailsTask | null, next: TaskDetailsTask): TaskDetailsTask => {
+  const key = 'TaskWarrantyDetailsModelDtoView';
+  const before = previous as Record<string, any> | null;
+  const after = next as Record<string, any>;
+  const lost = !after[key]?.TaskWarrantyDetailsId && before?.[key]?.TaskWarrantyDetailsId;
+  return lost && before?.Id === after.Id ? ({...after, [key]: before?.[key]} as TaskDetailsTask) : next;
+};
+
+// Java shows warranty dates as dd/MM/yyyy.
+const toWarrantyDate = (value: string) => value.replace(/^(\d{4})-(\d{2})-(\d{2}).*$/, '$3/$2/$1');
+
+const getTaskCoordinates = (record: Record<string, unknown>) => ({
+  latitude: Number(firstDefined(record.Latitude, record.latitude)) || 0,
+  longitude: Number(firstDefined(record.Longitude, record.longitude)) || 0,
+});
+
+// The Java app never shows the raw PaymentMode string -- "Amc"/"AMC" means the task is covered
+// under warranty, "Not Applicable" stays as it is, anything else is out of warranty.
+const toWarrantyLabel = (rawPaymentMode: string): string => {
+  if (!rawPaymentMode) return '';
+  const mode = rawPaymentMode.toLowerCase();
+  if (mode === 'not applicable') return 'Not Applicable';
+  return mode === 'amc' ? 'In Warranty' : 'Out of Warranty';
+};
+
+const pickItemDetails = (
+  closureItems: TasksListMultipleItemAssigned[] | null,
+  record: Record<string, unknown>,
+): TasksListMultipleItemAssigned[] =>
+  closureItems ??
+  (firstDefined(record.itemDetails, record.ItemDetails, record.multipleItemAssigned, record.MultipleItemAssigned) as
+    | TasksListMultipleItemAssigned[]
+    | undefined) ??
+  [];
+
+const formatPhoneDisplay = (phone: string, countryCode: string): string => {
+  if (!phone) return '';
+  return countryCode ? `+${countryCode} ${phone}` : phone;
+};
+
+// Java shows both Response Code and Satisfaction Code as "NA" together if *either* one is 0;
+// Satisfaction Code itself comes from HappyCode -- there is no SatisfactionCode field.
+const getDisplayCodes = (record: Record<string, unknown>) => {
+  const responseCodeNum = getNumberField(record, ['responseCode', 'ResponseCode']);
+  const satisfactionCodeNum = getNumberField(record, ['happyCode', 'HappyCode']);
+  if (responseCodeNum > 0 && satisfactionCodeNum > 0) {
+    return {responseCode: String(responseCodeNum), satisfactionCode: String(satisfactionCodeNum)};
+  }
+  return {responseCode: '', satisfactionCode: ''};
+};
+
+const getDisplayCurrencySymbol = (): string => {
+  const symbol = getCurrentCurrencySymbol();
+  return !symbol || symbol === 'Rs.' ? '₹' : symbol;
+};
+
+const formatMoney = (currencySymbol: string, amount: number): string =>
+  amount ? `${currencySymbol} ${formatAmount(amount)}` : '';
+
+const buildDiscountText = (
+  currencySymbol: string,
+  discountAmount: number,
+  taskDiscount: number,
+  invoiceDiscount: {amount: number; percent: number} | null,
+): string => {
+  if (!discountAmount) return '';
+  const showPercent = !taskDiscount && invoiceDiscount?.percent;
+  const percentText = showPercent ? ` (${Number(invoiceDiscount.percent.toFixed(3))}%)` : '';
+  return `${currencySymbol} ${formatAmount(discountAmount)}${percentText}`;
+};
+
+const buildNetEarnedText = (
+  currencySymbol: string,
+  discountAmount: number,
+  taskDiscount: number,
+  earningAmount: number,
+): string => {
+  if (taskDiscount || !discountAmount || !earningAmount) return '';
+  return `${currencySymbol} ${formatAmount(Math.max(earningAmount - discountAmount, 0))}`;
+};
+
+// From the owner task list: Completed / Rejected tasks get the completed layout, every other
+// task the tracking layout.
+const getLayoutFlags = (source: string, isFinished: boolean, hasTask: boolean) => {
+  const fromTaskList = source === 'taskList';
+  const showCompletedLayout = fromTaskList && isFinished;
+  return {showCompletedLayout, showTrackingLayout: fromTaskList && hasTask && !showCompletedLayout};
+};
+
 const TaskDetailsScreen = ({
   ownerId,
   taskId,
@@ -231,11 +339,12 @@ const TaskDetailsScreen = ({
   sheetStyle = false,
 }: TaskDetailsScreenProps) => {
   const {t} = useTranslation();
+  const pdf = usePdfDownload();
   const closureRef = useRef<TaskClosureSectionHandle>(null);
   const insets = useSafeAreaInsets();
   // With the shared (absolute) AppHeader above and no back bar, push the whole screen below it.
-  const headerOffset = hideBackBar && underAppHeader ? insets.top + HEADER_CONTENT_HEIGHT : 0;
-  const [closureLoaded, setClosureLoaded] = useState(false);
+  const headerOffset = getHeaderOffset(hideBackBar, underAppHeader, insets.top);
+  const [, setClosureLoaded] = useState(false);
   const [hasQrScans, setHasQrScans] = useState(false);
   const [task, setTask] = useState<TaskDetailsTask | null>(fallbackTask ?? null);
   const [reassignValues, setReassignValues] = useState<AddTaskInitialValues | null>(null);
@@ -280,7 +389,7 @@ const TaskDetailsScreen = ({
         const result: TasksList['ResultData'] = response?.ResultData ?? undefined;
         const item = Array.isArray(result) ? result[0] ?? null : result ?? null;
         if (isMounted && item) {
-          setTask(item);
+          setTask(previous => keepWarranty(previous, item as TaskDetailsTask));
         }
       } catch (fetchError) {
         if (isMounted) {
@@ -298,7 +407,7 @@ const TaskDetailsScreen = ({
     };
 
     if (taskId) {
-      fetchTaskDetails();
+      void fetchTaskDetails();
     } else {
       setIsLoading(false);
     }
@@ -310,20 +419,26 @@ const TaskDetailsScreen = ({
 
   const record = (task ?? {}) as Record<string, unknown>;
 
-  // Java replaces the item table with the closure's MultipleItemAssigned (issued + used per item)
-  // once a completed task's closure details load.
+  // Java loads the closure details for every task: they carry the warranty details, and once a task
+  // is completed its MultipleItemAssigned (issued + used per item) replaces the item table.
+  const [closureWarranty, setClosureWarranty] = useState<Record<string, unknown> | null>(null);
   const [closureItems, setClosureItems] = useState<TasksListMultipleItemAssigned[] | null>(null);
-  const isCompletedTask = (task ? getTaskStatus(task) : '').toLowerCase() === 'completed';
+  const isCompletedTask = taskStatusOf(task).toLowerCase() === 'completed';
   const closureTaskId = getNumberField(record, ['id', 'Id']) || taskId;
   useEffect(() => {
-    if (!sheetStyle || !isCompletedTask || !closureTaskId) {
+    setClosureWarranty(null);
+    if (!closureTaskId) {
       return undefined;
     }
     let active = true;
     getTaskClosureDetails({UserId: ownerId, TaskID: closureTaskId})
       .then(response => {
-        const items = (response?.ResultData as Record<string, unknown> | undefined)?.MultipleItemAssigned;
-        if (active && Array.isArray(items) && items.length > 0) {
+        const result = (response?.ResultData ?? {}) as Record<string, unknown>;
+        if (active) {
+          setClosureWarranty(pickRecord(result, ['TaskWarrantyDetailsModelDtocls', 'taskWarrantyDetailsModelDtocls']));
+        }
+        const items = result.MultipleItemAssigned;
+        if (active && sheetStyle && isCompletedTask && Array.isArray(items) && items.length > 0) {
           setClosureItems(items as TasksListMultipleItemAssigned[]);
         }
       })
@@ -335,10 +450,11 @@ const TaskDetailsScreen = ({
 
   // Tasks created without coordinates (e.g. an address typed by hand) have no map pin, so look the
   // task's address up on Google and use that as the destination instead.
-  const taskLat = Number(record.Latitude ?? record.latitude) || 0;
-  const taskLng = Number(record.Longitude ?? record.longitude) || 0;
-  const addressForMap =
-    getStringField(record, ['fullAddress', 'FullAddress', 'address', 'Address']) || customerAddress || '';
+  const {latitude: taskLat, longitude: taskLng} = getTaskCoordinates(record);
+  const addressForMap = firstText(
+    getStringField(record, ['fullAddress', 'FullAddress', 'address', 'Address']),
+    customerAddress,
+  );
   const [geocodedDestination, setGeocodedDestination] = useState<{latitude: number; longitude: number} | null>(null);
   useEffect(() => {
     if ((taskLat && taskLng) || !addressForMap.trim()) {
@@ -346,7 +462,7 @@ const TaskDetailsScreen = ({
       return undefined;
     }
     let active = true;
-    geocodeAddress(addressForMap).then(found => {
+    void geocodeAddress(addressForMap).then(found => {
       if (active) {
         setGeocodedDestination(found);
       }
@@ -386,12 +502,13 @@ const TaskDetailsScreen = ({
     };
   }, [invoiceId, ownerId]);
 
-  const status = task ? getTaskStatus(task) : '';
+  const status = taskStatusOf(task);
   // Java shows only "[NewTaskId]" (never the numeric Id). The refetched task can come back
   // without NewTaskId, so fall back to the row the list passed in rather than the raw Id.
-  const newTaskId =
-    (task ? getNewTaskId(task) : '') ||
-    (fallbackTask ? getNewTaskId(fallbackTask) : '');
+  const newTaskId = firstText(
+    task ? getNewTaskId(task) : '',
+    fallbackTask ? getNewTaskId(fallbackTask) : '',
+  );
   const displayTaskId = newTaskId;
 
   const taskName = getStringField(record, ['name', 'Name']);
@@ -405,41 +522,20 @@ const TaskDetailsScreen = ({
   // a warranty label (CRMTaskDetailsFragmentNew.setData()): "Amc"/"AMC" means
   // the task is covered under warranty, anything else is out of warranty.
   const rawPaymentMode = getStringField(record, ['paymentMode', 'PaymentMode']);
-  const paymentMode = rawPaymentMode
-    ? rawPaymentMode.toLowerCase() === 'amc'
-      ? 'In Warranty'
-      : 'Out of Warranty'
-    : '';
+  const paymentMode = toWarrantyLabel(rawPaymentMode);
   const employeeName = getStringField(record, ['assignedTo', 'AssignedTo']);
 
-  const itemDetails =
-    closureItems ??
-    (record.itemDetails as TasksListMultipleItemAssigned[] | undefined) ??
-    (record.ItemDetails as TasksListMultipleItemAssigned[] | undefined) ??
-    (record.multipleItemAssigned as TasksListMultipleItemAssigned[] | undefined) ??
-    (record.MultipleItemAssigned as TasksListMultipleItemAssigned[] | undefined) ??
-    [];
+  const itemDetails = pickItemDetails(closureItems, record);
 
-  const custName =
-    getStringField(record, ['customerName', 'CustomerName']) ||
-    customerName ||
-    '';
-  const custPhone =
-    getStringField(record, ['contactNo', 'ContactNo']) || customerPhone || '';
+  const custName = firstText(getStringField(record, ['customerName', 'CustomerName']), customerName);
+  const custPhone = firstText(getStringField(record, ['contactNo', 'ContactNo']), customerPhone);
   // Java (CRMTaskDetailsFragmentNew.setData()) prefixes the displayed number
   // and the WhatsApp deep link with the session's country code, but leaves
   // the `tel:` call intent using the raw contact number as-is.
   const countryCode = getCurrentCountryCode();
-  const custPhoneDisplay = custPhone
-    ? countryCode
-      ? `+${countryCode} ${custPhone}`
-      : custPhone
-    : '';
+  const custPhoneDisplay = formatPhoneDisplay(custPhone, countryCode);
   const custPhoneWhatsapp = countryCode ? `${countryCode}${custPhone}` : custPhone;
-  const custAddress =
-    getStringField(record, ['fullAddress', 'FullAddress']) ||
-    customerAddress ||
-    '';
+  const custAddress = firstText(getStringField(record, ['fullAddress', 'FullAddress']), customerAddress);
   const landmark = getStringField(record, [
     // Java's CRMTaskDetailsFragmentNew/TaskDetailsFragmentNew both populate
     // the "Landmark" field from LocationDesc -- there is no LandMark field
@@ -451,46 +547,32 @@ const TaskDetailsScreen = ({
   // Java shows both Response Code and Satisfaction Code as "NA" together if
   // *either* one is 0 (CRMTaskDetailsFragmentNew.setData()); Satisfaction
   // Code itself comes from HappyCode -- there is no SatisfactionCode field.
-  const responseCodeNum = getNumberField(record, ['responseCode', 'ResponseCode']);
-  const satisfactionCodeNum = getNumberField(record, ['happyCode', 'HappyCode']);
-  const hasCodes = responseCodeNum > 0 && satisfactionCodeNum > 0;
-  const responseCode = hasCodes ? String(responseCodeNum) : '';
-  const satisfactionCode = hasCodes ? String(satisfactionCodeNum) : '';
+  const {responseCode, satisfactionCode} = getDisplayCodes(record);
   // EstimatedAmount is WagesPerHours, EarnedAmount is EarningAmount (Java setData()).
   const wagesPerHour = getNumberField(record, ['wagesPerHours', 'WagesPerHours']);
   const earningAmount = getNumberField(record, ['earningAmount', 'EarningAmount']);
-  const currencySymbol = (() => {
-    const symbol = getCurrentCurrencySymbol();
-    return !symbol || symbol === 'Rs.' ? '₹' : symbol;
-  })();
-  const estimatedAmount = wagesPerHour ? `${currencySymbol} ${formatAmount(wagesPerHour)}` : '';
-  const earnedAmount = earningAmount ? `${currencySymbol} ${formatAmount(earningAmount)}` : '';
+  const currencySymbol = getDisplayCurrencySymbol();
+  const estimatedAmount = formatMoney(currencySymbol, wagesPerHour);
+  const earnedAmount = formatMoney(currencySymbol, earningAmount);
   // Discount from the invoice, shown on its own row and taken off the earned amount.
   // The technician's discount (an amount) comes back on the task record itself; the invoice's
   // discount is the fallback for tasks invoiced elsewhere.
   const taskDiscount = getNumberField(record, ['taskDiscountedAmount', 'TaskDiscountedAmount', 'discountAmount', 'DiscountAmount']);
   const discountAmount = taskDiscount || invoiceDiscount?.amount || 0;
-  const discountText = discountAmount
-    ? `${currencySymbol} ${formatAmount(discountAmount)}${
-        !taskDiscount && invoiceDiscount?.percent ? ` (${Number(invoiceDiscount.percent.toFixed(3))}%)` : ''
-      }`
-    : '';
+  const discountText = buildDiscountText(currencySymbol, discountAmount, taskDiscount, invoiceDiscount);
   // A technician discount is already taken off the stored total (NewWagePerHours), so only the
   // invoice discount is subtracted from the earned amount here.
-  const netEarnedAmount =
-    !taskDiscount && discountAmount && earningAmount
-      ? `${currencySymbol} ${formatAmount(Math.max(earningAmount - discountAmount, 0))}`
-      : '';
+  const netEarnedAmount = buildNetEarnedText(currencySymbol, discountAmount, taskDiscount, earningAmount);
 
-  // Warranty (Java's txtWarrantyType/.../txtWarrantySerialNo, sourced from
-  // TaskWarrantyDetailsModelDtoView on the same task record).
+  // Warranty (Java's txtWarrantyType/.../txtWarrantySerialNo, sourced from the closure details'
+  // TaskWarrantyDetailsModelDtocls; the task record's own view is the fallback).
   const warrantyDetail =
-    (record.taskWarrantyDetailsModelDtoView as Record<string, unknown> | undefined) ??
-    (record.TaskWarrantyDetailsModelDtoView as Record<string, unknown> | undefined) ??
-    {};
+    closureWarranty && Object.keys(closureWarranty).length > 0
+      ? closureWarranty
+      : pickRecord(record, ['taskWarrantyDetailsModelDtoView', 'TaskWarrantyDetailsModelDtoView']);
   const warrantyTypeName = getStringField(warrantyDetail, ['warrantyTypeName', 'WarrantyTypeName']);
-  const warrantyStartDate = getStringField(warrantyDetail, ['startDate', 'StartDate']);
-  const warrantyEndDate = getStringField(warrantyDetail, ['endDate', 'EndDate']);
+  const warrantyStartDate = toWarrantyDate(getStringField(warrantyDetail, ['startDate', 'StartDate']));
+  const warrantyEndDate = toWarrantyDate(getStringField(warrantyDetail, ['endDate', 'EndDate']));
   const warrantyBrandName = getStringField(warrantyDetail, ['brandName', 'BrandName']);
   const warrantyModelName = getStringField(warrantyDetail, ['modelName', 'ModelName']);
   const warrantySerialNo = getStringField(warrantyDetail, ['serialNoName', 'SerialNoName']);
@@ -500,30 +582,46 @@ const TaskDetailsScreen = ({
   // (MainTaskFragmentNew -> TaskDetailsFragmentNew / CRMTaskDetailsFragmentNew).
   const isCompleted = status.toLowerCase() === 'completed';
 
-  const handleDownloadReport = async () => {
-    const id = getNumberField(record, ['id', 'Id']) || taskId;
-    try {
-      const response = await downloadReport({UserId: ownerId, TaskID: id});
-      if (response?.Code === '200' && response.Message) {
-        await Linking.openURL(response.Message);
-      } else {
-        showFailureMsg(response?.Message || 'Could not generate the task report.');
+    // Fetches the task report link, then downloads it with the loading overlay and opens it in the
+    // in-app viewer (or the device's apps for non-PDF files).
+    const handleDownloadReport = async () => {
+      const id = getNumberField(record, ['id', 'Id']) || taskId;
+      try {
+        const response = await downloadReport({UserId: ownerId, TaskID: id});
+        const reportUrl = String(response?.Message ?? '').trim();
+        if (response?.Code === '200' && reportUrl) {
+          await pdf.openFile(reportUrl, `TaskDetail_${taskId}`);
+        } else {
+          showFailureMsg(response?.Message || 'Could not generate the task report.');
+        }
+      } catch (err) {
+        showFailureMsg(toUserMessage(err, 'Could not download the report. Please try again.'));
       }
-    } catch (err) {
-      showFailureMsg(err instanceof Error ? err.message : tr('Could not download the report.'));
-    }
-  };
+    };
 
-  const startDateTime = formatJavaDateTime(record.StartDate ?? record.startDate, true);
-  const endDateTime = formatJavaDateTime(record.EndDate ?? record.endDate, true);
+  const startDateTime = formatJavaDateTime(firstDefined(record.StartDate, record.startDate), true);
+  const endDateTime = formatJavaDateTime(firstDefined(record.EndDate, record.endDate), true);
   // OnHold rows/photos are only shown for OnHold tasks (CRMTaskDetailsFragmentNew).
   const isOnHold = status.replace(/\s/g, '').toLowerCase() === 'onhold';
   const isRejected = status.toLowerCase() === 'rejected';
-  const showCompletedLayout = source === 'taskList' && (isCompleted || isRejected);
   // Every other status from the owner task list opens OwnerTaskTrackingFragmentNew.
-  const showTrackingLayout = source === 'taskList' && !!task && !showCompletedLayout;
+  const {showCompletedLayout, showTrackingLayout} = getLayoutFlags(source, isCompleted || isRejected, !!task);
   const serviceName = getStringField(record, ['serviceName', 'ServiceName']);
-  const hasWarranty = Boolean(warrantyTypeName || warrantyBrandName || warrantyModelName || warrantySerialNo);
+  // Warranty Details is shown for every task status, after Customer Details (Java
+  // always shows the section; missing values read -NA-).
+  const renderWarrantySection = () => (
+    <>
+      <Text style={[styles.sectionHeading, styles.sectionSpacing]}>{t('warranty_details')}</Text>
+      {renderRows([
+        ['Warranty Type', warrantyTypeName || '-NA-'],
+        ['Start Date', warrantyStartDate || '-NA-'],
+        ['End Date', warrantyEndDate || '-NA-'],
+        ['Brand Name', warrantyBrandName || ''],
+        ['Model Name', warrantyModelName || ''],
+        ['Serial No', warrantySerialNo || ''],
+      ])}
+    </>
+  );
 
   const renderRows = (rows: [string, string][]) =>
     rows.map(([label, value]) => (
@@ -532,488 +630,491 @@ const TaskDetailsScreen = ({
         <Text style={styles.fieldValue}>{value}</Text>
       </View>
     ));
-  const paymentModeId = getNumberField(record, ['paymentModeId', 'PaymentModeId']);
-  const onHold =
-    (record.OnHoldTaskDtos as Record<string, unknown> | undefined) ??
-    (record.onHoldTaskDtos as Record<string, unknown> | undefined) ??
-    {};
-  const onHoldDateTime = formatJavaDateTime(onHold.CreatedDate ?? onHold.createdDate, false);
+  const onHold = pickRecord(record, ['OnHoldTaskDtos', 'onHoldTaskDtos']);
+  const onHoldDateTime = formatJavaDateTime(firstDefined(onHold.CreatedDate, onHold.createdDate), false);
   const onHoldReason = getStringField(onHold, ['onHoldNotes', 'OnHoldNotes']);
   const onHoldPhotos = [onHold.Pick1, onHold.Pick2, onHold.Pick3]
-    .map(p => String(p ?? '').trim())
+    .map(p => toText(p).trim())
     .filter(Boolean);
+
+  const renderOnHoldPhotos = () =>
+    isOnHold && onHoldPhotos.length > 0 ? (
+      <>
+        <Text style={[styles.sectionHeading, styles.sectionSpacing]}>{t('on_hold_photos')}</Text>
+        <View style={styles.onHoldPhotoRow}>
+          {onHoldPhotos.map(uri => (
+            <Image key={uri} source={{uri}} style={styles.onHoldPhoto} />
+          ))}
+        </View>
+      </>
+    ) : null;
+
+  const renderTrackingMap = () => (
+    showTrackingLayout ? (
+    <OwnerTaskTrackingMap
+      technicianId={getNumberField(record, ['userId', 'UserId'])}
+      technicianName={employeeName}
+      isOngoing={status.toLowerCase() === 'ongoing'}
+      fieldLatitude={taskLat || geocodedDestination?.latitude || 0}
+      fieldLongitude={taskLng || geocodedDestination?.longitude || 0}
+      taskName={taskName}
+      customerName={custName}
+    />
+  ) : null
+  );
+
+  const renderAvatar = () => (
+    showCompletedLayout || showTrackingLayout || sheetStyle ? null : (
+  <View style={styles.avatarWrap}>
+    <Animated.View style={[styles.avatarCircle, avatarRotationStyle]}>
+      <Text style={styles.avatarIcon}>👤</Text>
+    </Animated.View>
+    {employeeName ? (
+      <Text style={styles.avatarName}>{employeeName}</Text>
+    ) : null}
+    {fieldworkerAvailability ? (
+      <Text style={styles.avatarAvailability}>
+        {fieldworkerAvailability}
+      </Text>
+    ) : null}
+  </View>
+  )
+  );
+
+  const renderTrackingBody = () => (
+    // OwnerTaskTrackingFragmentNew / owner_task_tracking_fragment_new.xml, in XML order.
+    <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
+      <View style={styles.statusActionsRow}>
+        <Text style={[styles.statusLabel, {color: getStatusColor(status)}]}>{status || NA}</Text>
+        <View style={styles.actionIconsRow}>
+          <TouchableOpacity style={styles.actionIconButton} onPress={() => openWhatsapp(custPhoneWhatsapp)}>
+            <Ionicons name="logo-whatsapp" style={styles.actionIconText} />
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.actionIconButton} onPress={() => openCall(custPhone)}>
+            <Ionicons name="call-outline" style={styles.actionIconText} />
+          </TouchableOpacity>
+        </View>
+      </View>
+      <View style={styles.titleRow}>
+        <Text style={styles.sectionHeading}>{t('task_details_title')}</Text>
+        {displayTaskId ? <Text style={styles.taskIdText}> [{displayTaskId}]</Text> : null}
+      </View>
+      {renderRows([
+        ['Task Name', valueOrNA(taskName)],
+        ['Task Tag', valueOrNA(taskTag)],
+        // Java hides the row unless the task has an estimated amount.
+        ...(wagesPerHour ? ([['Estimated Amount', `Rs. ${formatAmount(wagesPerHour)}`]] as [string, string][]) : []),
+        ['Payment Mode', valueOrNA(paymentMode)],
+        ['Fieldworker', valueOrNA(employeeName)],
+        ...(isOnHold
+          ? ([
+              ['OnHold Date & Time', valueOrNA(onHoldDateTime)],
+              ['OnHold Reason', valueOrNA(onHoldReason)],
+            ] as [string, string][])
+          : []),
+      ])}
+
+      <View style={styles.itemDetailsHeaderRow}>
+        <Text style={[styles.sectionHeading, styles.itemNameHeading]}>{t('item_details')}</Text>
+        <Text style={styles.itemColumnHeading}>{t('issued_qty')}</Text>
+        <Text style={styles.itemColumnHeading}>{t('used_qty')}</Text>
+      </View>
+      {withKeys(itemDetails).map(({ item, key: indexKey }) => (
+        <View key={indexKey} style={styles.itemDetailsRow}>
+          <Text style={styles.itemName} numberOfLines={1}>{getItemName(item)}</Text>
+          <Text style={styles.itemQty}>{getIssuedQty(item)}</Text>
+          <Text style={styles.itemQty}>{getUsedQty(item)}</Text>
+        </View>
+      ))}
+
+      <Text style={[styles.sectionHeading, styles.sectionSpacing]}>{t('customer_details')}</Text>
+      {renderRows([
+        ['Customer Name', valueOrNA(custName)],
+        ['Customer Number', valueOrNA(custPhoneDisplay)],
+        ['Address', valueOrNA(custAddress)],
+        ['Landmark', valueOrNA(landmark)],
+      ])}
+
+      {serviceName ? (
+        <>
+          <Text style={[styles.sectionHeading, styles.sectionSpacing]}>{t('service_details')}</Text>
+          {renderRows([['Service Name', serviceName]])}
+        </>
+      ) : null}
+
+      <Text style={[styles.sectionHeading, styles.sectionSpacing]}>{t('rn_code_s_detail')}</Text>
+      {renderRows([
+        ['Response Code:', valueOrNA(responseCode)],
+        ['Satisfaction Code:', valueOrNA(satisfactionCode)],
+      ])}
+
+      {renderWarrantySection()}
+
+      {renderOnHoldPhotos()}
+    </ScrollView>
+  );
+
+  const renderCompletedBody = () => (
+    // TaskDetailsFragmentNew / dialog_task_details.xml, in XML order: a 300dp map and the
+    // status row stay in place, everything below scrolls.
+    <View style={styles.body}>
+    <CompletedTaskMap
+      latitude={taskLat || geocodedDestination?.latitude || 0}
+      longitude={taskLng || geocodedDestination?.longitude || 0}
+      title={taskName}
+      customerName={custName}
+    />
+    <View style={styles.completedStatusRow}>
+      <View style={styles.statusActionsRow}>
+        <Text style={[styles.statusLabel, {color: getStatusColor(status)}]}>{status || NA}</Text>
+        <View style={styles.actionIconsRow}>
+          <TouchableOpacity style={styles.actionIconButton} onPress={() => openWhatsapp(custPhoneWhatsapp)}>
+            <Ionicons name="logo-whatsapp" size={ms(24)} color={COLORS.primary} />
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.actionIconButton} onPress={() => openCall(custPhone)}>
+            <Ionicons name="call-outline" size={ms(24)} color={COLORS.primary} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.actionIconButton}
+            onPress={() =>
+              setReassignValues(
+                buildTaskFormValues(task as never, isCompleted ? 'reassignCompleted' : 'reassign'),
+              )
+            }>
+            <Ionicons name="refresh" size={ms(24)} color={COLORS.primary} />
+          </TouchableOpacity>
+          {hasQrScans ? (
+            <TouchableOpacity style={styles.actionIconButton} onPress={() => closureRef.current?.openQrHistory()}>
+              <Ionicons name="qr-code-outline" style={styles.actionIconText} />
+            </TouchableOpacity>
+          ) : null}
+          {isCompleted ? (
+            <TouchableOpacity style={styles.actionIconButton} onPress={handleDownloadReport}>
+              <Ionicons name="download-outline" style={styles.actionIconText} />
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      </View>
+    </View>
+    <ScrollView style={styles.body} contentContainerStyle={styles.completedBodyContent}>
+      <View style={styles.titleRow}>
+        <Text style={styles.sectionHeading}>{t('task_details_title')}</Text>
+        {displayTaskId ? <Text style={styles.taskIdText}> [{displayTaskId}]</Text> : null}
+      </View>
+      {(
+        [
+          ['Task Name', valueOrNA(taskName)],
+          ['Task Tag', valueOrNA(taskTag)],
+          ['Employee Name', valueOrNA(employeeName)],
+          // dialog_task_details.xml hides the Estimated / Earned Amount rows (visibility=gone);
+          // the amounts are shown under Payment Details instead.
+          ['Payment Mode', valueOrNA(paymentMode)],
+          ['Start Date & Time', valueOrNA(startDateTime)],
+          ['End Date & Time', valueOrNA(endDateTime)],
+        ] as [string, string][]
+      ).map(([label, value]) => (
+        <View key={label} style={styles.fieldRow}>
+          <Text style={styles.fieldLabel}>{label}</Text>
+          <Text style={styles.fieldValue}>{value}</Text>
+        </View>
+      ))}
+      <View style={styles.fieldRow}>
+        <Text style={styles.fieldLabel}>{t('attachment')}</Text>
+        <Text style={[styles.fieldValue, styles.linkText]} onPress={() => closureRef.current?.openDocuments()}>
+          {t('view_attachment')}
+        </Text>
+      </View>
+
+      <View style={styles.itemDetailsHeaderRow}>
+        <Text style={[styles.sectionHeading, styles.itemNameHeading]}>{t('item_details')}</Text>
+        <Text style={styles.itemColumnHeading}>{t('issued_qty')}</Text>
+        <Text style={styles.itemColumnHeading}>{t('used_qty')}</Text>
+      </View>
+      {withKeys(itemDetails).map(({ item, key: indexKey }) => (
+        <View key={indexKey} style={styles.itemDetailsRow}>
+          <Text style={styles.itemName} numberOfLines={1}>{getItemName(item)}</Text>
+          <Text style={styles.itemQty}>{getIssuedQty(item)}</Text>
+          <Text style={styles.itemQty}>{getUsedQty(item)}</Text>
+        </View>
+      ))}
+
+      <Text style={[styles.sectionHeading, styles.sectionSpacing]}>{t('customer_details')}</Text>
+      {(
+        [
+          ['Customer Name', valueOrNA(custName)],
+          ['Customer Number', valueOrNA(custPhoneDisplay)],
+          ['Address', valueOrNA(custAddress)],
+          ['Landmark', valueOrNA(landmark)],
+        ] as [string, string][]
+      ).map(([label, value]) => (
+        <View key={label} style={styles.fieldRow}>
+          <Text style={styles.fieldLabel}>{label}</Text>
+          <Text style={styles.fieldValue}>{value}</Text>
+        </View>
+      ))}
+
+      <TaskClosureSection
+        ref={closureRef}
+        ownerId={ownerId}
+        taskId={getNumberField(record, ['id', 'Id']) || taskId}
+        taskName={taskName}
+        newTaskId={newTaskId}
+        customerId={getNumberField(record, ['customerDetailsid', 'CustomerDetailsid'])}
+        isRejected={isRejected}
+        paymentMode={rawPaymentMode}
+        earningAmount={earningAmount}
+        discountAmount={taskDiscount}
+        currencySymbol={currencySymbol}
+        assignedTo={employeeName}
+        onClosureLoaded={setClosureLoaded}
+        onQrAvailable={setHasQrScans}
+      />
+    </ScrollView>
+    </View>
+  );
+
+  const renderDefaultBody = () => (
+    <ScrollView
+      style={[styles.body, sheetStyle ? styles.bodySheet : null]}
+      contentContainerStyle={[styles.bodyContent, sheetStyle ? styles.bodyContentSheet : null]}
+    >
+      {sheetStyle ? (
+        <Image
+          source={
+            getStringField(record, ['photo', 'Photo'])
+              ? {uri: getStringField(record, ['photo', 'Photo'])}
+              : require('../../../assets/images/profile_icon.png')
+          }
+          style={styles.sheetAvatar}
+        />
+      ) : null}
+      <View style={styles.statusActionsRow}>
+        <Text
+          style={[styles.statusLabel, {color: getStatusColor(status)}]}
+        >
+          {status || NA}
+        </Text>
+        {/* dialog_crm_task_details.xml order: message, call, reassign, download */}
+        <View style={styles.actionIconsRow}>
+          <TouchableOpacity
+            style={styles.actionIconButton}
+            onPress={() => openWhatsapp(custPhoneWhatsapp)}
+          >
+            <Ionicons name="logo-whatsapp" style={styles.actionIconText} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.actionIconButton}
+            onPress={() => openCall(custPhone)}
+          >
+            <Ionicons name="call-outline" style={styles.actionIconText} />
+          </TouchableOpacity>
+          {isCompleted && task ? (
+            <>
+              <TouchableOpacity
+                style={styles.actionIconButton}
+                onPress={() =>
+                  setReassignValues(buildTaskFormValues(task as never, 'reassignCompleted'))
+                }>
+                <Ionicons name="refresh" style={styles.actionIconText} />
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.actionIconButton} onPress={handleDownloadReport}>
+                <Ionicons name="download-outline" style={styles.actionIconText} />
+              </TouchableOpacity>
+            </>
+          ) : null}
+        </View>
+      </View>
+
+      <View style={styles.titleRow}>
+        <Text style={styles.sectionHeading}>{t('task_details_title')}</Text>
+        {displayTaskId ? (
+          <Text style={styles.taskIdText}> [{displayTaskId}]</Text>
+        ) : null}
+      </View>
+
+      <View style={styles.fieldRow}>
+        <Text style={styles.fieldLabel}>{t('task_name')}</Text>
+        <Text style={styles.fieldValue}>{valueOrNA(taskName)}</Text>
+      </View>
+      <View style={styles.fieldRow}>
+        <Text style={styles.fieldLabel}>{t('rn_task_tag')}</Text>
+        <Text style={styles.fieldValue}>{valueOrNA(taskTag)}</Text>
+      </View>
+      {/* Row order follows dialog_crm_task_details.xml. Task Type is
+          'gone' there, so it isn't shown here either. */}
+      <View style={styles.fieldRow}>
+        <Text style={styles.fieldLabel}>{t('estimated_amount')}</Text>
+        <Text style={styles.fieldValue}>{valueOrNA(estimatedAmount)}</Text>
+      </View>
+      <View style={styles.fieldRow}>
+        <Text style={styles.fieldLabel}>{t('payment_mode')}</Text>
+        <Text style={styles.fieldValue}>{valueOrNA(paymentMode)}</Text>
+      </View>
+      <View style={styles.fieldRow}>
+        <Text style={styles.fieldLabel}>{t('technician_name')}</Text>
+        <Text style={styles.fieldValue}>{valueOrNA(employeeName)}</Text>
+      </View>
+      {isOnHold ? (
+        <>
+          <View style={styles.fieldRow}>
+            <Text style={styles.fieldLabel}>{t('on_hold_date_time')}</Text>
+            <Text style={styles.fieldValue}>{valueOrNA(onHoldDateTime)}</Text>
+          </View>
+          <View style={styles.fieldRow}>
+            <Text style={styles.fieldLabel}>{t('on_hold_reason')}</Text>
+            <Text style={styles.fieldValue}>{valueOrNA(onHoldReason)}</Text>
+          </View>
+        </>
+      ) : null}
+      <View style={styles.fieldRow}>
+        <Text style={styles.fieldLabel}>{t('earned_amount_title')}</Text>
+        <Text style={styles.fieldValue}>{valueOrNA(earnedAmount)}</Text>
+      </View>
+      {discountText ? (
+        <>
+          <View style={styles.fieldRow}>
+            <Text style={styles.fieldLabel}>{t('discount')}</Text>
+            <Text style={styles.fieldValue}>{discountText}</Text>
+          </View>
+          {netEarnedAmount ? (
+            <View style={styles.fieldRow}>
+              <Text style={styles.fieldLabel}>{t('rn_net_amount')}</Text>
+              <Text style={styles.fieldValue}>{netEarnedAmount}</Text>
+            </View>
+          ) : null}
+        </>
+      ) : null}
+      <View style={styles.fieldRow}>
+        <Text style={styles.fieldLabel}>{t('start_date_amp_time')}</Text>
+        <Text style={styles.fieldValue}>{valueOrNA(startDateTime)}</Text>
+      </View>
+      <View style={styles.fieldRow}>
+        <Text style={styles.fieldLabel}>{t('end_date_amp_time')}</Text>
+        <Text style={styles.fieldValue}>{valueOrNA(endDateTime)}</Text>
+      </View>
+
+      <View style={styles.itemDetailsHeaderRow}>
+        <Text style={[styles.sectionHeading, styles.itemNameHeading]}>
+          {t('item_details')}
+        </Text>
+        <Text style={styles.itemColumnHeading}>{t('issued_qty')}</Text>
+        <Text style={styles.itemColumnHeading}>{t('used_qty')}</Text>
+      </View>
+      {itemDetails.length > 0 ? (
+        withKeys(itemDetails).map(({ item, key: indexKey }) => (
+          <View key={indexKey} style={styles.itemDetailsRow}>
+            <Text style={styles.itemName} numberOfLines={1}>
+              {getItemName(item)}
+            </Text>
+            <Text style={styles.itemQty}>{getIssuedQty(item)}</Text>
+            <Text style={styles.itemQty}>{getUsedQty(item)}</Text>
+          </View>
+        ))
+      ) : null}
+
+
+      <Text style={[styles.sectionHeading, styles.sectionSpacing]}>
+        {t('customer_details')}
+      </Text>
+      <View style={styles.fieldRow}>
+        <Text style={styles.fieldLabel}>{t('customer_name')}</Text>
+        <Text style={styles.fieldValue}>{valueOrNA(custName)}</Text>
+      </View>
+      <View style={styles.fieldRow}>
+        <Text style={styles.fieldLabel}>{t('customer_number')}</Text>
+        <Text style={styles.fieldValue}>{valueOrNA(custPhoneDisplay)}</Text>
+      </View>
+      <View style={styles.fieldRow}>
+        <Text style={styles.fieldLabel}>{t('address')}</Text>
+        <Text style={styles.fieldValue}>{valueOrNA(custAddress)}</Text>
+      </View>
+      <View style={styles.fieldRow}>
+        <Text style={styles.fieldLabel}>{t('landmark')}</Text>
+        <Text style={styles.fieldValue}>
+          {landmark || 'na'}
+        </Text>
+      </View>
+
+      {/* Warranty Details is always visible in Java, after Customer Details. */}
+      {(
+        <>
+          <Text style={[styles.sectionHeading, styles.sectionSpacing]}>
+            {t('warranty_details')}
+          </Text>
+          <View style={styles.fieldRow}>
+            <Text style={styles.fieldLabel}>{t('warranty_type')}</Text>
+            <Text style={styles.fieldValue}>{valueOrNA(warrantyTypeName)}</Text>
+          </View>
+          <View style={styles.fieldRow}>
+            <Text style={styles.fieldLabel}>{t('task_start_date')}</Text>
+            <Text style={styles.fieldValue}>{valueOrNA(warrantyStartDate)}</Text>
+          </View>
+          <View style={styles.fieldRow}>
+            <Text style={styles.fieldLabel}>{t('task_end_date')}</Text>
+            <Text style={styles.fieldValue}>{valueOrNA(warrantyEndDate)}</Text>
+          </View>
+          <View style={styles.fieldRow}>
+            <Text style={styles.fieldLabel}>{t('label_brand_name')}</Text>
+            <Text style={styles.fieldValue}>{warrantyBrandName}</Text>
+          </View>
+          <View style={styles.fieldRow}>
+            <Text style={styles.fieldLabel}>{t('label_model_name')}</Text>
+            <Text style={styles.fieldValue}>{warrantyModelName}</Text>
+          </View>
+          <View style={styles.fieldRow}>
+            <Text style={styles.fieldLabel}>{t('label_serial_no')}</Text>
+            <Text style={styles.fieldValue}>{warrantySerialNo}</Text>
+          </View>
+        </>
+      )}
+
+      <Text style={[styles.sectionHeading, styles.sectionSpacing]}>
+        {t('rn_code_s_detail')}
+      </Text>
+      <View style={styles.fieldRow}>
+        <Text style={styles.fieldLabel}>{t('enter_response_code') + ':'}</Text>
+        <Text style={styles.fieldValue}>{valueOrNA(responseCode)}</Text>
+      </View>
+      <View style={styles.fieldRow}>
+        <Text style={styles.fieldLabel}>{t('enter_satisfaction_code') + ':'}</Text>
+        <Text style={styles.fieldValue}>
+          {valueOrNA(satisfactionCode)}
+        </Text>
+      </View>
+
+      {renderOnHoldPhotos()}
+    </ScrollView>
+  );
+
+  // Spinner while loading, the error if loading failed, else the layout for this task's status.
+  const renderBody = () => {
+    if (isLoading && !task) {
+      return (
+        <View style={styles.centerBox}>
+          <ActivityIndicator color={THEME_PRIMARY} size="large" />
+        </View>
+      );
+    }
+    if (error && !task) {
+      return (
+        <View style={styles.centerBox}>
+          <Text style={styles.errorText}>{error}</Text>
+        </View>
+      );
+    }
+    if (showTrackingLayout) return renderTrackingBody();
+    if (showCompletedLayout && task) return renderCompletedBody();
+    return renderDefaultBody();
+  };
 
   return (
     <View style={[styles.screen, headerOffset ? {paddingTop: headerOffset} : null]}>
       {hideBackBar ? null : <BackBar onBack={onBack} underAppHeader={underAppHeader} />}
 
-      {showTrackingLayout ? (
-        <OwnerTaskTrackingMap
-          technicianId={getNumberField(record, ['userId', 'UserId'])}
-          technicianName={employeeName}
-          isOngoing={status.toLowerCase() === 'ongoing'}
-          fieldLatitude={taskLat || geocodedDestination?.latitude || 0}
-          fieldLongitude={taskLng || geocodedDestination?.longitude || 0}
-          taskName={taskName}
-          customerName={custName}
-        />
-      ) : null}
-      {showCompletedLayout || showTrackingLayout || sheetStyle ? null : (
-      <View style={styles.avatarWrap}>
-        <Animated.View style={[styles.avatarCircle, avatarRotationStyle]}>
-          <Text style={styles.avatarIcon}>👤</Text>
-        </Animated.View>
-        {employeeName ? (
-          <Text style={styles.avatarName}>{employeeName}</Text>
-        ) : null}
-        {fieldworkerAvailability ? (
-          <Text style={styles.avatarAvailability}>
-            {fieldworkerAvailability}
-          </Text>
-        ) : null}
-      </View>
-      )}
+      {renderTrackingMap()}
+      {renderAvatar()}
 
-      {isLoading && !task ? (
-        <View style={styles.centerBox}>
-          <ActivityIndicator color={THEME_PRIMARY} size="large" />
-        </View>
-      ) : error && !task ? (
-        <View style={styles.centerBox}>
-          <Text style={styles.errorText}>{error}</Text>
-        </View>
-      ) : showTrackingLayout ? (
-        // OwnerTaskTrackingFragmentNew / owner_task_tracking_fragment_new.xml, in XML order.
-        <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
-          <View style={styles.statusActionsRow}>
-            <Text style={[styles.statusLabel, {color: getStatusColor(status)}]}>{status || NA}</Text>
-            <View style={styles.actionIconsRow}>
-              <TouchableOpacity style={styles.actionIconButton} onPress={() => openWhatsapp(custPhoneWhatsapp)}>
-                <Ionicons name="logo-whatsapp" style={styles.actionIconText} />
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.actionIconButton} onPress={() => openCall(custPhone)}>
-                <Ionicons name="call-outline" style={styles.actionIconText} />
-              </TouchableOpacity>
-            </View>
-          </View>
-          <View style={styles.titleRow}>
-            <Text style={styles.sectionHeading}>{t('task_details_title')}</Text>
-            {displayTaskId ? <Text style={styles.taskIdText}> [{displayTaskId}]</Text> : null}
-          </View>
-          {renderRows([
-            ['Task Name', valueOrNA(taskName)],
-            ['Task Tag', valueOrNA(taskTag)],
-            // Java hides the row unless the task has an estimated amount.
-            ...(wagesPerHour ? ([['Estimated Amount', `Rs. ${formatAmount(wagesPerHour)}`]] as [string, string][]) : []),
-            ['Payment Mode', valueOrNA(paymentMode)],
-            ['Fieldworker', valueOrNA(employeeName)],
-            ...(isOnHold
-              ? ([
-                  ['OnHold Date & Time', valueOrNA(onHoldDateTime)],
-                  ['OnHold Reason', valueOrNA(onHoldReason)],
-                ] as [string, string][])
-              : []),
-          ])}
-
-          <View style={styles.itemDetailsHeaderRow}>
-            <Text style={[styles.sectionHeading, styles.itemNameHeading]}>{t('item_details')}</Text>
-            <Text style={styles.itemColumnHeading}>{t('issued_qty')}</Text>
-            <Text style={styles.itemColumnHeading}>{t('used_qty')}</Text>
-          </View>
-          {itemDetails.map((item, index) => (
-            <View key={index} style={styles.itemDetailsRow}>
-              <Text style={styles.itemName} numberOfLines={1}>{getItemName(item)}</Text>
-              <Text style={styles.itemQty}>{getIssuedQty(item)}</Text>
-              <Text style={styles.itemQty}>{getUsedQty(item)}</Text>
-            </View>
-          ))}
-
-          <Text style={[styles.sectionHeading, styles.sectionSpacing]}>{t('customer_details')}</Text>
-          {renderRows([
-            ['Customer Name', valueOrNA(custName)],
-            ['Customer Number', valueOrNA(custPhoneDisplay)],
-            ['Address', valueOrNA(custAddress)],
-            ['Landmark', valueOrNA(landmark)],
-          ])}
-
-          {serviceName ? (
-            <>
-              <Text style={[styles.sectionHeading, styles.sectionSpacing]}>{t('service_details')}</Text>
-              {renderRows([['Service Name', serviceName]])}
-            </>
-          ) : null}
-
-          <Text style={[styles.sectionHeading, styles.sectionSpacing]}>{t('rn_code_s_detail')}</Text>
-          {renderRows([
-            ['Response Code:', valueOrNA(responseCode)],
-            ['Satisfaction Code:', valueOrNA(satisfactionCode)],
-          ])}
-
-          {hasWarranty ? (
-            <>
-              <Text style={[styles.sectionHeading, styles.sectionSpacing]}>{t('warranty_details')}</Text>
-              {renderRows([
-                ['Warranty Type', warrantyTypeName || '-NA-'],
-                ['Start Date', warrantyStartDate || '-NA-'],
-                ['End Date', warrantyEndDate || '-NA-'],
-                ['Brand Name', warrantyBrandName || '-NA-'],
-                ['Model Name', warrantyModelName || '-NA-'],
-                ['Serial No', warrantySerialNo || '-NA-'],
-              ])}
-            </>
-          ) : null}
-
-          {isOnHold && onHoldPhotos.length > 0 ? (
-            <>
-              <Text style={[styles.sectionHeading, styles.sectionSpacing]}>{t('on_hold_photos')}</Text>
-              <View style={styles.onHoldPhotoRow}>
-                {onHoldPhotos.map(uri => (
-                  <Image key={uri} source={{uri}} style={styles.onHoldPhoto} />
-                ))}
-              </View>
-            </>
-          ) : null}
-        </ScrollView>
-      ) : showCompletedLayout && task ? (
-        // TaskDetailsFragmentNew / dialog_task_details.xml, in XML order: a 300dp map and the
-        // status row stay in place, everything below scrolls.
-        <View style={styles.body}>
-        <CompletedTaskMap
-          latitude={taskLat || geocodedDestination?.latitude || 0}
-          longitude={taskLng || geocodedDestination?.longitude || 0}
-          title={taskName}
-          customerName={custName}
-        />
-        <View style={styles.completedStatusRow}>
-          <View style={styles.statusActionsRow}>
-            <Text style={[styles.statusLabel, {color: getStatusColor(status)}]}>{status || NA}</Text>
-            <View style={styles.actionIconsRow}>
-              <TouchableOpacity style={styles.actionIconButton} onPress={() => openWhatsapp(custPhoneWhatsapp)}>
-                <Ionicons name="logo-whatsapp" size={ms(24)} color={COLORS.primary} />
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.actionIconButton} onPress={() => openCall(custPhone)}>
-                <Ionicons name="call-outline" size={ms(24)} color={COLORS.primary} />
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.actionIconButton}
-                onPress={() =>
-                  setReassignValues(
-                    buildTaskFormValues(task as never, isCompleted ? 'reassignCompleted' : 'reassign'),
-                  )
-                }>
-                <Ionicons name="refresh" size={ms(24)} color={COLORS.primary} />
-              </TouchableOpacity>
-              {hasQrScans ? (
-                <TouchableOpacity style={styles.actionIconButton} onPress={() => closureRef.current?.openQrHistory()}>
-                  <Ionicons name="qr-code-outline" style={styles.actionIconText} />
-                </TouchableOpacity>
-              ) : null}
-              {isCompleted ? (
-                <TouchableOpacity style={styles.actionIconButton} onPress={handleDownloadReport}>
-                  <Ionicons name="download-outline" style={styles.actionIconText} />
-                </TouchableOpacity>
-              ) : null}
-            </View>
-          </View>
-        </View>
-        <ScrollView style={styles.body} contentContainerStyle={styles.completedBodyContent}>
-          <View style={styles.titleRow}>
-            <Text style={styles.sectionHeading}>{t('task_details_title')}</Text>
-            {displayTaskId ? <Text style={styles.taskIdText}> [{displayTaskId}]</Text> : null}
-          </View>
-          {(
-            [
-              ['Task Name', valueOrNA(taskName)],
-              ['Task Tag', valueOrNA(taskTag)],
-              ['Employee Name', valueOrNA(employeeName)],
-              // dialog_task_details.xml hides the Estimated / Earned Amount rows (visibility=gone);
-              // the amounts are shown under Payment Details instead.
-              ['Payment Mode', valueOrNA(paymentMode)],
-              ['Start Date & Time', valueOrNA(startDateTime)],
-              ['End Date & Time', valueOrNA(endDateTime)],
-            ] as [string, string][]
-          ).map(([label, value]) => (
-            <View key={label} style={styles.fieldRow}>
-              <Text style={styles.fieldLabel}>{label}</Text>
-              <Text style={styles.fieldValue}>{value}</Text>
-            </View>
-          ))}
-          <View style={styles.fieldRow}>
-            <Text style={styles.fieldLabel}>{t('attachment')}</Text>
-            <Text style={[styles.fieldValue, styles.linkText]} onPress={() => closureRef.current?.openDocuments()}>
-              {t('view_attachment')}
-            </Text>
-          </View>
-
-          <View style={styles.itemDetailsHeaderRow}>
-            <Text style={[styles.sectionHeading, styles.itemNameHeading]}>{t('item_details')}</Text>
-            <Text style={styles.itemColumnHeading}>{t('issued_qty')}</Text>
-            <Text style={styles.itemColumnHeading}>{t('used_qty')}</Text>
-          </View>
-          {itemDetails.map((item, index) => (
-            <View key={index} style={styles.itemDetailsRow}>
-              <Text style={styles.itemName} numberOfLines={1}>{getItemName(item)}</Text>
-              <Text style={styles.itemQty}>{getIssuedQty(item)}</Text>
-              <Text style={styles.itemQty}>{getUsedQty(item)}</Text>
-            </View>
-          ))}
-
-          <Text style={[styles.sectionHeading, styles.sectionSpacing]}>{t('customer_details')}</Text>
-          {(
-            [
-              ['Customer Name', valueOrNA(custName)],
-              ['Customer Number', valueOrNA(custPhoneDisplay)],
-              ['Address', valueOrNA(custAddress)],
-              ['Landmark', valueOrNA(landmark)],
-            ] as [string, string][]
-          ).map(([label, value]) => (
-            <View key={label} style={styles.fieldRow}>
-              <Text style={styles.fieldLabel}>{label}</Text>
-              <Text style={styles.fieldValue}>{value}</Text>
-            </View>
-          ))}
-
-          <TaskClosureSection
-            ref={closureRef}
-            ownerId={ownerId}
-            taskId={getNumberField(record, ['id', 'Id']) || taskId}
-            taskName={taskName}
-            newTaskId={newTaskId}
-            customerId={getNumberField(record, ['customerDetailsid', 'CustomerDetailsid'])}
-            isRejected={isRejected}
-            paymentMode={rawPaymentMode}
-            earningAmount={earningAmount}
-            discountAmount={taskDiscount}
-            currencySymbol={currencySymbol}
-            assignedTo={employeeName}
-            onClosureLoaded={setClosureLoaded}
-            onQrAvailable={setHasQrScans}
-          />
-        </ScrollView>
-        </View>
-      ) : (
-        <ScrollView
-          style={[styles.body, sheetStyle ? styles.bodySheet : null]}
-          contentContainerStyle={[styles.bodyContent, sheetStyle ? styles.bodyContentSheet : null]}
-        >
-          {sheetStyle ? (
-            <Image
-              source={
-                getStringField(record, ['photo', 'Photo'])
-                  ? {uri: getStringField(record, ['photo', 'Photo'])}
-                  : require('../../../assets/images/profile_icon.png')
-              }
-              style={styles.sheetAvatar}
-            />
-          ) : null}
-          <View style={styles.statusActionsRow}>
-            <Text
-              style={[styles.statusLabel, {color: getStatusColor(status)}]}
-            >
-              {status || NA}
-            </Text>
-            {/* dialog_crm_task_details.xml order: message, call, reassign, download */}
-            <View style={styles.actionIconsRow}>
-              <TouchableOpacity
-                style={styles.actionIconButton}
-                onPress={() => openWhatsapp(custPhoneWhatsapp)}
-              >
-                <Ionicons name="logo-whatsapp" style={styles.actionIconText} />
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.actionIconButton}
-                onPress={() => openCall(custPhone)}
-              >
-                <Ionicons name="call-outline" style={styles.actionIconText} />
-              </TouchableOpacity>
-              {isCompleted && task ? (
-                <>
-                  <TouchableOpacity
-                    style={styles.actionIconButton}
-                    onPress={() =>
-                      setReassignValues(buildTaskFormValues(task as never, 'reassignCompleted'))
-                    }>
-                    <Ionicons name="refresh" style={styles.actionIconText} />
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.actionIconButton} onPress={handleDownloadReport}>
-                    <Ionicons name="download-outline" style={styles.actionIconText} />
-                  </TouchableOpacity>
-                </>
-              ) : null}
-            </View>
-          </View>
-
-          <View style={styles.titleRow}>
-            <Text style={styles.sectionHeading}>{t('task_details_title')}</Text>
-            {displayTaskId ? (
-              <Text style={styles.taskIdText}> [{displayTaskId}]</Text>
-            ) : null}
-          </View>
-
-          <View style={styles.fieldRow}>
-            <Text style={styles.fieldLabel}>{t('task_name')}</Text>
-            <Text style={styles.fieldValue}>{valueOrNA(taskName)}</Text>
-          </View>
-          <View style={styles.fieldRow}>
-            <Text style={styles.fieldLabel}>{t('rn_task_tag')}</Text>
-            <Text style={styles.fieldValue}>{valueOrNA(taskTag)}</Text>
-          </View>
-          {/* Row order follows dialog_crm_task_details.xml. Task Type is
-              'gone' there, so it isn't shown here either. */}
-          <View style={styles.fieldRow}>
-            <Text style={styles.fieldLabel}>{t('estimated_amount')}</Text>
-            <Text style={styles.fieldValue}>{valueOrNA(estimatedAmount)}</Text>
-          </View>
-          <View style={styles.fieldRow}>
-            <Text style={styles.fieldLabel}>{t('payment_mode')}</Text>
-            <Text style={styles.fieldValue}>{valueOrNA(paymentMode)}</Text>
-          </View>
-          <View style={styles.fieldRow}>
-            <Text style={styles.fieldLabel}>{t('technician_name')}</Text>
-            <Text style={styles.fieldValue}>{valueOrNA(employeeName)}</Text>
-          </View>
-          {isOnHold ? (
-            <>
-              <View style={styles.fieldRow}>
-                <Text style={styles.fieldLabel}>{t('on_hold_date_time')}</Text>
-                <Text style={styles.fieldValue}>{valueOrNA(onHoldDateTime)}</Text>
-              </View>
-              <View style={styles.fieldRow}>
-                <Text style={styles.fieldLabel}>{t('on_hold_reason')}</Text>
-                <Text style={styles.fieldValue}>{valueOrNA(onHoldReason)}</Text>
-              </View>
-            </>
-          ) : null}
-          <View style={styles.fieldRow}>
-            <Text style={styles.fieldLabel}>{t('earned_amount_title')}</Text>
-            <Text style={styles.fieldValue}>{valueOrNA(earnedAmount)}</Text>
-          </View>
-          {discountText ? (
-            <>
-              <View style={styles.fieldRow}>
-                <Text style={styles.fieldLabel}>{t('discount')}</Text>
-                <Text style={styles.fieldValue}>{discountText}</Text>
-              </View>
-              {netEarnedAmount ? (
-                <View style={styles.fieldRow}>
-                  <Text style={styles.fieldLabel}>{t('rn_net_amount')}</Text>
-                  <Text style={styles.fieldValue}>{netEarnedAmount}</Text>
-                </View>
-              ) : null}
-            </>
-          ) : null}
-          <View style={styles.fieldRow}>
-            <Text style={styles.fieldLabel}>{t('start_date_amp_time')}</Text>
-            <Text style={styles.fieldValue}>{valueOrNA(startDateTime)}</Text>
-          </View>
-          <View style={styles.fieldRow}>
-            <Text style={styles.fieldLabel}>{t('end_date_amp_time')}</Text>
-            <Text style={styles.fieldValue}>{valueOrNA(endDateTime)}</Text>
-          </View>
-
-          <View style={styles.itemDetailsHeaderRow}>
-            <Text style={[styles.sectionHeading, styles.itemNameHeading]}>
-              {t('item_details')}
-            </Text>
-            <Text style={styles.itemColumnHeading}>{t('issued_qty')}</Text>
-            <Text style={styles.itemColumnHeading}>{t('used_qty')}</Text>
-          </View>
-          {itemDetails.length > 0 ? (
-            itemDetails.map((item, index) => (
-              <View key={index} style={styles.itemDetailsRow}>
-                <Text style={styles.itemName} numberOfLines={1}>
-                  {getItemName(item)}
-                </Text>
-                <Text style={styles.itemQty}>{getIssuedQty(item)}</Text>
-                <Text style={styles.itemQty}>{getUsedQty(item)}</Text>
-              </View>
-            ))
-          ) : null}
-
-
-          <Text style={[styles.sectionHeading, styles.sectionSpacing]}>
-            {t('customer_details')}
-          </Text>
-          <View style={styles.fieldRow}>
-            <Text style={styles.fieldLabel}>{t('customer_name')}</Text>
-            <Text style={styles.fieldValue}>{valueOrNA(custName)}</Text>
-          </View>
-          <View style={styles.fieldRow}>
-            <Text style={styles.fieldLabel}>{t('customer_number')}</Text>
-            <Text style={styles.fieldValue}>{valueOrNA(custPhoneDisplay)}</Text>
-          </View>
-          <View style={styles.fieldRow}>
-            <Text style={styles.fieldLabel}>{t('address')}</Text>
-            <Text style={styles.fieldValue}>{valueOrNA(custAddress)}</Text>
-          </View>
-          <View style={styles.fieldRow}>
-            <Text style={styles.fieldLabel}>{t('landmark')}</Text>
-            <Text style={styles.fieldValue}>
-              {landmark ? landmark : 'na'}
-            </Text>
-          </View>
-
-          {/* Warranty Details is always visible in Java, after Customer Details. */}
-          {(
-            <>
-              <Text style={[styles.sectionHeading, styles.sectionSpacing]}>
-                {t('warranty_details')}
-              </Text>
-              <View style={styles.fieldRow}>
-                <Text style={styles.fieldLabel}>{t('warranty_type')}</Text>
-                <Text style={styles.fieldValue}>{valueOrNA(warrantyTypeName)}</Text>
-              </View>
-              <View style={styles.fieldRow}>
-                <Text style={styles.fieldLabel}>{t('task_start_date')}</Text>
-                <Text style={styles.fieldValue}>{valueOrNA(warrantyStartDate)}</Text>
-              </View>
-              <View style={styles.fieldRow}>
-                <Text style={styles.fieldLabel}>{t('task_end_date')}</Text>
-                <Text style={styles.fieldValue}>{valueOrNA(warrantyEndDate)}</Text>
-              </View>
-              <View style={styles.fieldRow}>
-                <Text style={styles.fieldLabel}>{t('label_brand_name')}</Text>
-                <Text style={styles.fieldValue}>{valueOrNA(warrantyBrandName)}</Text>
-              </View>
-              <View style={styles.fieldRow}>
-                <Text style={styles.fieldLabel}>{t('label_model_name')}</Text>
-                <Text style={styles.fieldValue}>{valueOrNA(warrantyModelName)}</Text>
-              </View>
-              <View style={styles.fieldRow}>
-                <Text style={styles.fieldLabel}>{t('label_serial_no')}</Text>
-                <Text style={styles.fieldValue}>{valueOrNA(warrantySerialNo)}</Text>
-              </View>
-            </>
-          )}
-
-          <Text style={[styles.sectionHeading, styles.sectionSpacing]}>
-            {t('rn_code_s_detail')}
-          </Text>
-          <View style={styles.fieldRow}>
-            <Text style={styles.fieldLabel}>{t('enter_response_code') + ':'}</Text>
-            <Text style={styles.fieldValue}>{valueOrNA(responseCode)}</Text>
-          </View>
-          <View style={styles.fieldRow}>
-            <Text style={styles.fieldLabel}>{t('enter_satisfaction_code') + ':'}</Text>
-            <Text style={styles.fieldValue}>
-              {valueOrNA(satisfactionCode)}
-            </Text>
-          </View>
-
-          {isOnHold && onHoldPhotos.length > 0 ? (
-            <>
-              <Text style={[styles.sectionHeading, styles.sectionSpacing]}>
-                {t('on_hold_photos')}
-              </Text>
-              <View style={styles.onHoldPhotoRow}>
-                {onHoldPhotos.map(uri => (
-                  <Image key={uri} source={{uri}} style={styles.onHoldPhoto} />
-                ))}
-              </View>
-            </>
-          ) : null}
-        </ScrollView>
-      )}
+      {renderBody()}
 
       <AddTaskModal
         visible={reassignValues !== null}
@@ -1021,6 +1122,7 @@ const TaskDetailsScreen = ({
         initialValues={reassignValues}
         onClose={() => setReassignValues(null)}
       />
+      {pdf.modals}
     </View>
   );
 };

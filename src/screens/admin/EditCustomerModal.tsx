@@ -1,3 +1,4 @@
+import { numpadAccessoryId } from '../../components/NumpadDoneBar';
 import React, {useEffect, useState} from 'react';
 import {ms, sp} from '../../utils/responsive';
 import Ionicons from 'react-native-vector-icons/Ionicons';
@@ -8,14 +9,15 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import Modal from '../../components/AppModal';
 import OutlinedInput from '../../components/OutlinedInput';
 import PlaceSearchModal from '../../components/PlaceSearchModal';
-import {ContactBookIcon, EnquiryIcon} from '../../components/FabIcons';
+import {EnquiryIcon} from '../../components/FabIcons';
+import ContactBookButton from '../../components/ContactBookButton';
+import {useContactPicker} from '../../hooks/useContactPicker';
 import {COLORS} from '../../theme/theme';
 import {taskStyles} from './AddTaskModal';
 import {
@@ -27,8 +29,14 @@ import {
   type StateListResponse,
   type UpdateCustomerDetailsRequest,
 } from './adminLegacyApiTypes';
-import { ensureSuccess } from '../../utils/apiResponse';
-import { getStateList, getCityList, updateCustomerDetails, addCustomer, getCustomerTagList } from '../../api/customerList/customerListService';
+import {ensureSuccess} from '../../utils/apiResponse';
+import {
+  getStateList,
+  getCityList,
+  updateCustomerDetails,
+  addCustomer,
+  getCustomerTagList,
+} from '../../api/customerList/customerListService';
 import {
   CUSTOMER_ADDRESS_KEYS,
   CUSTOMER_ID_KEYS,
@@ -44,10 +52,12 @@ import {
   type CityOption,
   type StateOption,
 } from './crmShared';
-import { showFailureMsg, showSuccessMsg } from '../../utils/toast';
+import {showFailureMsg, showSuccessMsg} from '../../utils/toast';
 
 import {useTranslation} from 'react-i18next';
-import { tr } from '../../i18n/tr';
+import {tr} from '../../i18n/tr';
+import { toText } from '../../utils/toText';
+
 const STATE_KEYS = ['state', 'State', 'stateName', 'StateName'];
 const CITY_KEYS = ['city', 'City', 'cityName', 'CityName'];
 const PINCODE_KEYS = ['pinCode', 'PinCode', 'pincode', 'Pincode', 'zipCode', 'ZipCode'];
@@ -167,6 +177,104 @@ const EMPTY_FORM = {
   modelNumber: '',
 };
 
+type LookupOption = { id: number; name: string };
+
+// Drop-down under the State / City field: spinner while loading, else the matching options.
+const SuggestionBox = ({ visible, loading, options, onSelect }: {
+  visible: boolean;
+  loading: boolean;
+  options: LookupOption[];
+  onSelect: (option: any) => void;
+}) => {
+  if (!visible || (!loading && options.length === 0)) return null;
+  return (
+    <View style={styles.suggestionBox}>
+      {loading ? (
+        <ActivityIndicator color={THEME_PRIMARY} size="small" style={styles.suggestionLoader} />
+      ) : (
+        <ScrollView style={styles.suggestionScroll} nestedScrollEnabled>
+          {options.map(option => (
+            <TouchableOpacity
+              key={option.id}
+              style={styles.suggestionItem}
+              onPress={() => onSelect(option)}
+            >
+              <Text numberOfLines={1} style={styles.suggestionItemText}>
+                {option.name}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      )}
+    </View>
+  );
+};
+
+// Translation key of the first required field that is still empty, or null when the form is complete.
+const findMissingRequiredField = (form: typeof EMPTY_FORM): string | null => {
+  if (!form.customerName.trim()) return 'rn_customer_name_is_required';
+  if (!form.address.trim()) return 'rn_primary_address_is_required';
+  if (!form.state.trim() || !form.city.trim() || !form.pinCode.trim()) {
+    return 'rn_state_city_and_pin_code_are_required';
+  }
+  if (!form.mobileNumber.trim()) return 'rn_phone_number_is_required';
+  return null;
+};
+
+// The API answers with either camelCase or PascalCase keys.
+const readResponseCode = (response: unknown): string => {
+  const record = (response ?? {}) as Record<string, unknown>;
+  return toText(record.code ?? record.Code);
+};
+
+const readResponseMessage = (response: unknown): string => {
+  const record = (response ?? {}) as Record<string, unknown>;
+  return toText(record.message ?? record.Message).trim();
+};
+
+// Java (EnquiryDialogNew add-customer): same fields as update, plus
+// Telephone_Number and an AddressList entry carrying the representative.
+const buildAddCustomerPayload = (
+  payload: UpdateCustomerDetailsRequest,
+  form: typeof EMPTY_FORM,
+  extra: { ownerId: number; customerTagId: number; customerTagName: string },
+) => ({
+  Address: payload.Address,
+  BrandName: payload.BrandName,
+  BuildingNumber: payload.BuildingNumber,
+  City: payload.City,
+  CreatedBy: extra.ownerId,
+  CustomerName: payload.CustomerName,
+  CustomerTagId: extra.customerTagId,
+  CustomerTagName: extra.customerTagName,
+  Description: payload.Description,
+  EmailId: payload.EmailId,
+  Instructions: payload.Instructions,
+  IsActive: true,
+  MobileNumber: payload.MobileNumber,
+  ModelNumber: payload.ModelNumber,
+  PinCode: payload.PinCode,
+  SecondaryAddress: payload.SecondaryAddress,
+  SecondaryDescription: payload.SecondaryDescription,
+  SecondaryEmailId: payload.SecondaryEmailId,
+  SecondaryInstructions: payload.SecondaryInstructions,
+  SecondaryMobileNumber: payload.SecondaryMobileNumber,
+  State: payload.State,
+  Telephone_Number: form.telephoneNumber.trim(),
+  AddressList: [
+    {
+      AddressId: 0,
+      Address: payload.Address,
+      State: payload.State,
+      City: payload.City,
+      PinCode: payload.PinCode,
+      LandMarkPACI: form.secondaryDescription.trim(),
+      RepName: form.representativeName.trim(),
+      RepNo: form.representativeNumber.trim(),
+    },
+  ],
+});
+
 const EditCustomerModal = ({
   visible,
   ownerId,
@@ -205,6 +313,8 @@ const EditCustomerModal = ({
   // Which address field the Google Places search is currently filling.
   const [placeSearchFor, setPlaceSearchFor] = useState<'address' | 'secondaryAddress' | null>(null);
   const [pickedCoords, setPickedCoords] = useState<{latitude: string; longitude: string} | null>(null);
+  // Which phone field the device contact picker should fill.
+  const [contactTarget, setContactTarget] = useState<'mobile' | 'secondary'>('mobile');
 
   useEffect(() => {
     setPickedCoords(null);
@@ -274,6 +384,24 @@ const EditCustomerModal = ({
 
   const setField = (key: keyof typeof EMPTY_FORM, value: string) => {
     setForm(previous => ({...previous, [key]: value}));
+  };
+
+  // Fills the phone field that opened the picker. The primary number also fills the name
+  // when it is still empty, matching the other customer forms.
+  const {openContacts, contactPickerModal} = useContactPicker(contact => {
+    if (contactTarget === 'secondary') {
+      setField('secondaryMobileNumber', contact.phone);
+    } else {
+      setField('mobileNumber', contact.phone.replace(/\D/g, '').slice(0, 12));
+      if (!form.customerName.trim()) {
+        setField('customerName', contact.name);
+      }
+    }
+  });
+
+  const openContactsFor = (target: 'mobile' | 'secondary') => {
+    setContactTarget(target);
+    void openContacts();
   };
 
   const loadStateSuggestions = async (query: string) => {
@@ -367,20 +495,9 @@ const EditCustomerModal = ({
   };
 
   const handleUpdate = async () => {
-    if (!form.customerName.trim()) {
-      showFailureMsg(t('rn_customer_name_is_required'));
-      return;
-    }
-    if (!form.address.trim()) {
-      showFailureMsg(t('rn_primary_address_is_required'));
-      return;
-    }
-    if (!form.state.trim() || !form.city.trim() || !form.pinCode.trim()) {
-      showFailureMsg(t('rn_state_city_and_pin_code_are_required'));
-      return;
-    }
-    if (!form.mobileNumber.trim()) {
-      showFailureMsg(t('rn_phone_number_is_required'));
+    const missingFieldKey = findMissingRequiredField(form);
+    if (missingFieldKey) {
+      showFailureMsg(t(missingFieldKey));
       return;
     }
 
@@ -414,54 +531,18 @@ const EditCustomerModal = ({
         UpdatedBy: ownerId,
         // Java re-sends the stored coordinates on update; omitting them risks
         // clearing the customer's saved map location.
-        latitude: pickedCoords?.latitude ?? String(customer?.latitude ?? customer?.Latitude ?? ''),
-        Longitude: pickedCoords?.longitude ?? String(customer?.Longitude ?? customer?.longitude ?? ''),
+        latitude: pickedCoords?.latitude ?? toText(customer?.latitude ?? customer?.Latitude),
+        Longitude: pickedCoords?.longitude ?? toText(customer?.Longitude ?? customer?.longitude),
       };
 
       if (isAddMode) {
         // Java (EnquiryDialogNew add-customer): same fields as update, plus
         // Telephone_Number and an AddressList entry carrying the representative.
-        const addPayload = {
-          Address: payload.Address,
-          BrandName: payload.BrandName,
-          BuildingNumber: payload.BuildingNumber,
-          City: payload.City,
-          CreatedBy: ownerId,
-          CustomerName: payload.CustomerName,
-          CustomerTagId: customerTagId,
-          CustomerTagName: customerTagName,
-          Description: payload.Description,
-          EmailId: payload.EmailId,
-          Instructions: payload.Instructions,
-          IsActive: true,
-          MobileNumber: payload.MobileNumber,
-          ModelNumber: payload.ModelNumber,
-          PinCode: payload.PinCode,
-          SecondaryAddress: payload.SecondaryAddress,
-          SecondaryDescription: payload.SecondaryDescription,
-          SecondaryEmailId: payload.SecondaryEmailId,
-          SecondaryInstructions: payload.SecondaryInstructions,
-          SecondaryMobileNumber: payload.SecondaryMobileNumber,
-          State: payload.State,
-          Telephone_Number: form.telephoneNumber.trim(),
-          AddressList: [
-            {
-              AddressId: 0,
-              Address: payload.Address,
-              State: payload.State,
-              City: payload.City,
-              PinCode: payload.PinCode,
-              LandMarkPACI: form.secondaryDescription.trim(),
-              RepName: form.representativeName.trim(),
-              RepNo: form.representativeNumber.trim(),
-            },
-          ],
-        };
+        const addPayload = buildAddCustomerPayload(payload, form, { ownerId, customerTagId, customerTagName });
         const addResponse = ensureSuccess(
           await addCustomer(addPayload as unknown as Parameters<typeof addCustomer>[0]),
         );
-        const addRecord = (addResponse ?? {}) as unknown as Record<string, unknown>;
-        showSuccessMsg(String(addRecord.Message ?? addRecord.message ?? '').trim() || 'Customer added successfully.');
+        showSuccessMsg(readResponseMessage(addResponse) || 'Customer added successfully.');
         onUpdated({...addPayload});
         return;
       }
@@ -469,23 +550,20 @@ const EditCustomerModal = ({
       const response = await updateCustomerDetails(
         payload as unknown as Parameters<typeof updateCustomerDetails>[0],
       );
-      const responseRecord = (response ?? {}) as Record<string, unknown>;
-      const code = String(responseRecord.code ?? responseRecord.Code ?? '');
-      const message = String(responseRecord.message ?? responseRecord.Message ?? '').trim();
+      const code = readResponseCode(response);
+      const message = readResponseMessage(response);
 
-      if (code && code !== '200' && code !== '') {
+      if (code && code !== '200') {
         throw new Error(message || 'Unable to update customer details.');
       }
 
       showSuccessMsg(message || 'Customer details updated successfully.');
       onUpdated({
-        ...(customer ?? {}),
+        ...customer,
         ...payload,
       });
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : 'Unable to update customer details.';
-      showFailureMsg(message);
+      showFailureMsg(error instanceof Error ? error.message : 'Unable to update customer details.');
     } finally {
       setIsSubmitting(false);
     }
@@ -515,309 +593,273 @@ const EditCustomerModal = ({
               contentContainerStyle={taskStyles.modalScrollContent}
               keyboardShouldPersistTaps="handled"
             >
-            <LabeledField
-              label={t('customer_name')}
-              required
-              value={form.customerName}
-              onChangeText={text => setField('customerName', text)}
-            />
+              <LabeledField
+                label={t('customer_name')}
+                required
+                value={form.customerName}
+                onChangeText={text => setField('customerName', text)}
+              />
 
-            <Text style={styles.sectionLabel}>{t('primary_details')}</Text>
+              <Text style={styles.sectionLabel}>{t('primary_details')}</Text>
 
-            <LabeledField
-              label={t('primary_address')}
-              required
-              value={form.address}
-              onChangeText={text => setField('address', text)}
-              onPress={() => setPlaceSearchFor('address')}
-            />
+              <LabeledField
+                label={t('primary_address')}
+                required
+                value={form.address}
+                onChangeText={text => setField('address', text)}
+                onPress={() => setPlaceSearchFor('address')}
+              />
 
-            <LabeledField
-              label={t('rn_building_flat_number')}
-              value={form.buildingNumber}
-              onChangeText={text => setField('buildingNumber', text)}
-            />
+              <LabeledField
+                label={t('rn_building_flat_number')}
+                value={form.buildingNumber}
+                onChangeText={text => setField('buildingNumber', text)}
+              />
 
-            <View style={styles.fieldRow}>
-              <View style={[styles.halfWrap, styles.stateZIndex]}>
-                <LabeledField
-                  label={t('state')}
-                  required
-                  half
-                  value={form.state}
-                  onChangeText={text => {
-                    setField('state', text);
-                    setSelectedStateId(0);
-                    setShowStateSuggestions(true);
-                    if (text.trim().length >= 2) {
-                      loadStateSuggestions(text);
-                    } else {
-                      setStateSuggestions([]);
-                    }
-                  }}
-                  onFocus={() => setShowStateSuggestions(true)}
-                />
-                {showStateSuggestions &&
-                form.state.trim().length >= 2 &&
-                (isStateLoading || stateSuggestions.length > 0) ? (
-                  <View style={styles.suggestionBox}>
-                    {isStateLoading ? (
-                      <ActivityIndicator
-                        color={THEME_PRIMARY}
-                        size="small"
-                        style={styles.suggestionLoader}
-                      />
-                    ) : (
-                      <ScrollView style={styles.suggestionScroll} nestedScrollEnabled>
-                        {stateSuggestions.map(option => (
-                          <TouchableOpacity
-                            key={option.id}
-                            style={styles.suggestionItem}
-                            onPress={() => handleStateSelect(option)}
-                          >
-                            <Text numberOfLines={1} style={styles.suggestionItemText}>
-                              {option.name}
-                            </Text>
-                          </TouchableOpacity>
-                        ))}
-                      </ScrollView>
-                    )}
-                  </View>
-                ) : null}
-              </View>
-              <View style={styles.halfWrap}>
-                <LabeledField
-                  label={t('city')}
-                  required
-                  half
-                  value={form.city}
-                  onChangeText={text => {
-                    setField('city', text);
-                    setShowCitySuggestions(true);
-                    if (selectedStateId && text.trim().length >= 2) {
-                      loadCitySuggestions(text, selectedStateId);
-                    } else {
-                      setCitySuggestions([]);
-                    }
-                  }}
-                  onFocus={() => setShowCitySuggestions(true)}
-                />
-                {showCitySuggestions &&
-                form.city.trim().length >= 2 &&
-                (isCityLoading || citySuggestions.length > 0) ? (
-                  <View style={styles.suggestionBox}>
-                    {isCityLoading ? (
-                      <ActivityIndicator
-                        color={THEME_PRIMARY}
-                        size="small"
-                        style={styles.suggestionLoader}
-                      />
-                    ) : (
-                      <ScrollView style={styles.suggestionScroll} nestedScrollEnabled>
-                        {citySuggestions.map(option => (
-                          <TouchableOpacity
-                            key={option.id}
-                            style={styles.suggestionItem}
-                            onPress={() => handleCitySelect(option)}
-                          >
-                            <Text numberOfLines={1} style={styles.suggestionItemText}>
-                              {option.name}
-                            </Text>
-                          </TouchableOpacity>
-                        ))}
-                      </ScrollView>
-                    )}
-                  </View>
-                ) : null}
-              </View>
-            </View>
-
-            {/* Row order follows dialog_add_customer.xml:
-                [Pin Code | Mobile Number], then [Landmark/PACI | Telephone]. */}
-            <View style={styles.fieldRow}>
-              <View style={styles.halfWrap}>
-                <LabeledField
-                  label={t('pin_code')}
-                  required
-                  half
-                  value={form.pinCode}
-                  keyboardType="number-pad"
-                  maxLength={6}
-                  onChangeText={text => setField('pinCode', text.replace(/[^0-9]/g, '').slice(0, 6))}
-                />
-              </View>
-              <View style={styles.halfWrap}>
-                <LabeledField
-                  label={t('mobile_number')}
-                  required
-                  half
-                  value={form.mobileNumber}
-                  keyboardType="phone-pad"
-                  icon="👤"
-                  onChangeText={text => setField('mobileNumber', text)}
-                />
-              </View>
-            </View>
-
-            <View style={styles.fieldRow}>
-              <View style={styles.halfWrap}>
-                <LabeledField
-                  label={t('sec_landmark_paci')}
-                  required
-                  half
-                  value={form.description}
-                  onChangeText={text => setField('description', text)}
-                />
-              </View>
-              {isAddMode ? (
-                <View style={styles.halfWrap}>
+              <View style={styles.fieldRow}>
+                <View style={[styles.halfWrap, styles.stateZIndex]}>
                   <LabeledField
-                    label={t('tele_number')}
+                    label={t('state')}
+                    required
                     half
-                    value={form.telephoneNumber}
-                    keyboardType="phone-pad"
-                    onChangeText={text => setField('telephoneNumber', text)}
+                    value={form.state}
+                    onChangeText={text => {
+                      setField('state', text);
+                      setSelectedStateId(0);
+                      setShowStateSuggestions(true);
+                      if (text.trim().length >= 2) {
+                        void loadStateSuggestions(text);
+                      } else {
+                        setStateSuggestions([]);
+                      }
+                    }}
+                    onFocus={() => setShowStateSuggestions(true)}
+                  />
+                  <SuggestionBox
+                    visible={showStateSuggestions && form.state.trim().length >= 2}
+                    loading={isStateLoading}
+                    options={stateSuggestions}
+                    onSelect={handleStateSelect}
                   />
                 </View>
-              ) : null}
-            </View>
-
-            <View style={styles.fieldRow}>
-              <View style={styles.halfWrap}>
-                <LabeledField
-                  label={t('email_id')}
-                  half
-                  value={form.emailId}
-                  keyboardType="email-address"
-                  onChangeText={text => setField('emailId', text)}
-                />
+                <View style={styles.halfWrap}>
+                  <LabeledField
+                    label={t('city')}
+                    required
+                    half
+                    value={form.city}
+                    onChangeText={text => {
+                      setField('city', text);
+                      setShowCitySuggestions(true);
+                      if (selectedStateId && text.trim().length >= 2) {
+                        void loadCitySuggestions(text, selectedStateId);
+                      } else {
+                        setCitySuggestions([]);
+                      }
+                    }}
+                    onFocus={() => setShowCitySuggestions(true)}
+                  />
+                  <SuggestionBox
+                    visible={showCitySuggestions && form.city.trim().length >= 2}
+                    loading={isCityLoading}
+                    options={citySuggestions}
+                    onSelect={handleCitySelect}
+                  />
+                </View>
               </View>
-              <View style={styles.halfWrap}>
-                <TouchableOpacity
-                  style={styles.dropdownField}
-                onPress={() => {
-                  loadCustomerTags();
-                  setIsTagModalOpen(true);
-                }}
-              >
-                <Text
-                  style={
-                    customerTagName
-                      ? styles.dropdownValueText
-                      : styles.dropdownPlaceholderText
-                  }
-                  numberOfLines={1}
-                >
-                  {customerTagName || 'Select Customer Tag'}
-                </Text>
-                <Ionicons name="chevron-down" style={styles.dropdownChevron} />
-              </TouchableOpacity>
-</View>
-            </View>
 
-            <View style={styles.fieldRow}>
-              <View style={styles.halfWrap}>
-                <LabeledField
-                  label={t('representative_name')}
-                  half
-                  value={form.representativeName}
-                  onChangeText={text => setField('representativeName', text)}
-                />
+              {/* Row order follows dialog_add_customer.xml:
+                  [Pin Code | Mobile Number], then [Landmark/PACI | Telephone]. */}
+              <View style={styles.fieldRow}>
+                <View style={styles.halfWrap}>
+                  <LabeledField
+                    label={t('Pin/Post Code *')}
+                    required
+                    half
+                    value={form.pinCode}
+                    keyboardType="number-pad"
+                    maxLength={6}
+                    onChangeText={text => setField('pinCode', text.replace(/\D/g, '').slice(0, 6))}
+                  />
+                </View>
+                <View style={styles.halfWrap}>
+                  <LabeledField
+                    label={t('mobile_number')}
+                    required
+                    half
+                    value={form.mobileNumber}
+                    keyboardType="phone-pad"
+                    icon="👤"
+                    maxLength={12}
+                    onIconPress={() => openContactsFor('mobile')}
+                    onChangeText={text => setField('mobileNumber', text.replace(/\D/g, '').slice(0, 12))}
+                  />
+                </View>
               </View>
-              <View style={styles.halfWrap}>
-                <LabeledField
-                  label={t('representative_number')}
-                  half
-                  value={form.representativeNumber}
-                  keyboardType="phone-pad"
-                  onChangeText={text => setField('representativeNumber', text)}
-                />
-              </View>
-            </View>
 
-            <LabeledField
-              label={t('notes')}
-              value={form.instructions}
-              onChangeText={text => setField('instructions', text)}
-            />
-
-            <Text style={styles.sectionLabel}>{t('secondary_details')}</Text>
-
-            <LabeledField
-              label={t('secondary_address')}
-              value={form.secondaryAddress}
-              onChangeText={text => setField('secondaryAddress', text)}
-              onPress={() => setPlaceSearchFor('secondaryAddress')}
-            />
-
-            <View style={styles.fieldRow}>
-              <View style={styles.halfWrap}>
-                <LabeledField
-                  label={t('sec_landmark_paci')}
-                  half
-                  value={form.secondaryDescription}
-                  onChangeText={text => setField('secondaryDescription', text)}
-                />
-              </View>
-              <View style={styles.halfWrap}>
-                <LabeledField
-                  label={t('phone_number')}
-                  half
-                  value={form.secondaryMobileNumber}
-                  keyboardType="phone-pad"
-                  icon="👤"
-                  onChangeText={text => setField('secondaryMobileNumber', text)}
-                />
-              </View>
-            </View>
-
-            <LabeledField
-              label={t('email_id')}
-              value={form.secondaryEmailId}
-              keyboardType="email-address"
-              onChangeText={text => setField('secondaryEmailId', text)}
-            />
-
-            <LabeledField
-              label={t('notes')}
-              value={form.secondaryInstructions}
-              onChangeText={text => setField('secondaryInstructions', text)}
-            />
-
-            <Text style={styles.sectionLabel}>{t('rn_asset_details')}</Text>
-
-            <LabeledField
-              label={t('label_brand_name')}
-              value={form.brandName}
-              onChangeText={text => setField('brandName', text)}
-            />
-
-            <LabeledField
-              label={t('model_number')}
-              value={form.modelNumber}
-              onChangeText={text => setField('modelNumber', text)}
-            />
-
-            <TouchableOpacity
-              style={styles.updateButton}
-              onPress={handleUpdate}
-              disabled={isSubmitting}
-            >
-              {isSubmitting ? (
-                <ActivityIndicator color="#FFFFFF" />
-              ) : (
-                <>
-                  <View style={styles.updateButtonIconWrap}>
-                    <EnquiryIcon size={ms(30)} color="#FFFFFF" />
+              <View style={styles.fieldRow}>
+                <View style={styles.halfWrap}>
+                  <LabeledField
+                    label={t('sec_landmark_paci')}
+                    required
+                    half
+                    value={form.description}
+                    onChangeText={text => setField('description', text)}
+                  />
+                </View>
+                {isAddMode ? (
+                  <View style={styles.halfWrap}>
+                    <LabeledField
+                      label={t('tele_number')}
+                      half
+                      value={form.telephoneNumber}
+                      keyboardType="phone-pad"
+                      maxLength={15}
+                      onChangeText={text =>
+                        setField('telephoneNumber', text.replace(/\D/g, '').slice(0, 15))
+                      }
+                    />
                   </View>
-                  <Text style={styles.updateButtonText}>{isAddMode ? tr('ADD') : tr('UPDATE')}</Text>
-                </>
-              )}
-            </TouchableOpacity>
+                ) : null}
+              </View>
 
-            <TouchableOpacity onPress={onClose}>
-              <Text style={taskStyles.cancelText}>{t('cancel')}</Text>
-            </TouchableOpacity>
+              <View style={styles.fieldRow}>
+                <View style={styles.halfWrap}>
+                  <LabeledField
+                    label={t('email_id')}
+                    half
+                    value={form.emailId}
+                    keyboardType="email-address"
+                    onChangeText={text => setField('emailId', text)}
+                  />
+                </View>
+                <View style={styles.halfWrap}>
+                  <TouchableOpacity
+                    style={styles.dropdownField}
+                    onPress={() => {
+                      loadCustomerTags();
+                      setIsTagModalOpen(true);
+                    }}
+                  >
+                    <Text
+                      style={
+                        customerTagName
+                          ? styles.dropdownValueText
+                          : styles.dropdownPlaceholderText
+                      }
+                      numberOfLines={1}
+                    >
+                      {customerTagName || 'Select Customer Tag'}
+                    </Text>
+                    <Ionicons name="chevron-down" style={styles.dropdownChevron} />
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              <View style={styles.fieldRow}>
+                <View style={styles.halfWrap}>
+                  <LabeledField
+                    label={t('representative_name')}
+                    half
+                    value={form.representativeName}
+                    onChangeText={text => setField('representativeName', text)}
+                  />
+                </View>
+                <View style={styles.halfWrap}>
+                  <LabeledField
+                    label={t('representative_number')}
+                    half
+                    value={form.representativeNumber}
+                    keyboardType="phone-pad"
+                    onChangeText={text => setField('representativeNumber', text)}
+                  />
+                </View>
+              </View>
+
+              <LabeledField
+                label={t('notes')}
+                value={form.instructions}
+                onChangeText={text => setField('instructions', text)}
+              />
+
+              <Text style={styles.sectionLabel}>{t('secondary_details')}</Text>
+
+              <LabeledField
+                label={t('secondary_address')}
+                value={form.secondaryAddress}
+                onChangeText={text => setField('secondaryAddress', text)}
+                onPress={() => setPlaceSearchFor('secondaryAddress')}
+              />
+
+              <View style={styles.fieldRow}>
+                <View style={styles.halfWrap}>
+                  <LabeledField
+                    label={t('sec_landmark_paci')}
+                    half
+                    value={form.secondaryDescription}
+                    onChangeText={text => setField('secondaryDescription', text)}
+                  />
+                </View>
+                <View style={styles.halfWrap}>
+                  <LabeledField
+                    label={t('phone_number')}
+                    half
+                    value={form.secondaryMobileNumber}
+                    keyboardType="phone-pad"
+                    icon="👤"
+                    onIconPress={() => openContactsFor('secondary')}
+                    onChangeText={text => setField('secondaryMobileNumber', text)}
+                  />
+                </View>
+              </View>
+
+              <LabeledField
+                label={t('email_id')}
+                value={form.secondaryEmailId}
+                keyboardType="email-address"
+                onChangeText={text => setField('secondaryEmailId', text)}
+              />
+
+              <LabeledField
+                label={t('notes')}
+                value={form.secondaryInstructions}
+                onChangeText={text => setField('secondaryInstructions', text)}
+              />
+
+              <Text style={styles.sectionLabel}>{t('rn_asset_details')}</Text>
+
+              <LabeledField
+                label={t('label_brand_name')}
+                value={form.brandName}
+                onChangeText={text => setField('brandName', text)}
+              />
+
+              <LabeledField
+                label={t('model_number')}
+                value={form.modelNumber}
+                onChangeText={text => setField('modelNumber', text)}
+              />
+
+              <TouchableOpacity
+                style={styles.updateButton}
+                onPress={handleUpdate}
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <>
+                    <View style={styles.updateButtonIconWrap}>
+                      <EnquiryIcon size={ms(30)} color="#FFFFFF" />
+                    </View>
+                    <Text style={styles.updateButtonText}>{isAddMode ? tr('ADD') : tr('UPDATE')}</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity onPress={onClose}>
+                <Text style={taskStyles.cancelText}>{t('cancel')}</Text>
+              </TouchableOpacity>
             </ScrollView>
           </KeyboardAvoidingView>
         </View>
@@ -836,11 +878,13 @@ const EditCustomerModal = ({
         >
           <View style={styles.tagModalSheet}>
             <Text style={styles.tagModalTitle}>{t('rn_select_customer_tag')}</Text>
-            {isTagLoading ? (
+            {isTagLoading && (
               <ActivityIndicator color={THEME_PRIMARY} style={styles.tagModalLoader} />
-            ) : customerTags.length === 0 ? (
+            )}
+            {!isTagLoading && customerTags.length === 0 && (
               <Text style={styles.tagModalEmptyText}>{t('rn_no_customer_tags_available')}</Text>
-            ) : (
+            )}
+            {!isTagLoading && customerTags.length > 0 && (
               <ScrollView style={styles.tagModalScroll}>
                 {customerTags.map(option => (
                   <TouchableOpacity
@@ -871,6 +915,8 @@ const EditCustomerModal = ({
           setPlaceSearchFor(null);
         }}
       />
+
+      {contactPickerModal}
     </Modal>
   );
 };
@@ -879,6 +925,7 @@ type LabeledFieldProps = {
   label: string;
   value: string;
   onChangeText: (text: string) => void;
+  onIconPress?: () => void;
   required?: boolean;
   half?: boolean;
   icon?: string;
@@ -897,12 +944,13 @@ const LabeledField = ({
   value,
   onChangeText,
   icon,
+  onIconPress,
   keyboardType,
   maxLength,
   onFocus,
   onPress,
 }: LabeledFieldProps) => {
-  const labelText = `${label}${required ? ' *' : ''}`;
+  const labelText = required && !label.trim().endsWith('*') ? `${label} *` : label;
   return (
     <View style={half ? undefined : styles.fieldFull}>
       <OutlinedInput
@@ -912,6 +960,7 @@ const LabeledField = ({
         value={value}
         onChangeText={onChangeText}
         keyboardType={keyboardType}
+        inputAccessoryViewID={numpadAccessoryId(keyboardType)}
         maxLength={maxLength}
         onFocus={onFocus}
         editable={onPress ? false : undefined}
@@ -920,9 +969,7 @@ const LabeledField = ({
         <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onPress} />
       ) : null}
       {icon ? (
-        <View style={taskStyles.phonebookButton} pointerEvents="none">
-          <ContactBookIcon size={ms(25)} />
-        </View>
+        <ContactBookButton onPress={onIconPress ?? (() => {})} style={taskStyles.phonebookButton} />
       ) : null}
     </View>
   );

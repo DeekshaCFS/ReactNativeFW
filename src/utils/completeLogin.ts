@@ -5,7 +5,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { authEvents, AUTH_CHANGED } from './authEvents';
 import { getProfileDetails } from '../api/users/usersService';
-import { urlLogin } from '../api/auth/loginService';
+import { biometricLogin } from '../api/auth/loginService';
 import { getAndroidId } from './deviceId';
 import { setCurrentUserId, persistLoggedInUserId } from '../state/session';
 
@@ -14,6 +14,7 @@ export type LoginSession = {
   token: string;
   role: string;
   ownerId: number;
+  groupId?: number;
   mobile: string;
 };
 
@@ -24,6 +25,7 @@ export const completeLogin = async (s: LoginSession) => {
     ['uid',      String(s.userId)],
     ['token',    s.token],
     ['role',     s.role],
+    ['group_id', String(s.groupId ?? 0)],
     ['username', s.mobile],
     ['owner_id', String(s.ownerId)],
   ]);
@@ -45,19 +47,18 @@ export const completeLogin = async (s: LoginSession) => {
 };
 
 // Java doTouchlessBioMetricLogin (LoginTouchlessActivity.userBioMetricAuth): same request as the OTP
-// login, but the token is used straight away -- no OTP screen. Returns null when the server
+// login, on its own route, and the token is used straight away -- no OTP screen. Returns null when the server
 // doesn't know the account (caller sends the user to Signup).
-// TODO: confirm the endpoint -- the Java Api.doTouchlessBioMetricLogin URL isn't in the local
-// FW_Android copy, so this reuses Login/UserLoginMobile.
 export const fetchBiometricSession = async (loginId: string): Promise<LoginSession | null> => {
   const androidId = await getAndroidId();
-  const response = await urlLogin({
+  const response = await biometricLogin({
     UserName: loginId, Password: '', AndroidID: androidId, UserPreferredLanguage: 'en',
   });
   const r = response?.ResultData;
   if (response?.Code !== '200' || !r?.Token) return null;
   return {
     userId: r.UserID ?? 0, token: r.Token, role: r.UserGroupName ?? '',
-    ownerId: r.OwnerId ?? 0, mobile: loginId,
+    // ownerId: r.OwnerId ?? 0, mobile: loginId,
+    groupId: r.UserGroupCode ?? 0, ownerId: r.OwnerId ?? 0, mobile: loginId,
   };
 };

@@ -10,7 +10,7 @@
 // repo), so we hit the plain REST API instead of adding the
 // @react-native-firebase native SDK for two numeric fields.
 
-const FIREBASE_DB_URL = 'https://fieldwebrelease.firebaseio.com';
+import {FIREBASE_DB_URL} from '../config/env';
 
 export type LiveLocation = {
   latitude: number;
@@ -26,7 +26,7 @@ export async function getLiveLocation(userId: number): Promise<LiveLocation | nu
   try {
     const response = await fetch(`${FIREBASE_DB_URL}/${userId}.json`);
     const data = await response.json();
-    if (!data || data.lat == null || data.lng == null) {
+    if (data?.lat == null || data.lng == null) {
       return null;
     }
     const latitude = Number(data.lat);
@@ -43,14 +43,23 @@ export async function getLiveLocation(userId: number): Promise<LiveLocation | nu
 /**
  * Pushes the technician's current location. Uses PATCH (not PUT) so it
  * doesn't clobber the "step" field Android's LocationUpdatesService also
- * writes to the same node.
+ * writes to the same node. The day's step count is written as "step" when the caller has it.
  */
-export async function putLiveLocation(userId: number, latitude: number, longitude: number): Promise<void> {
+export async function putLiveLocation(
+  userId: number,
+  latitude: number,
+  longitude: number,
+  steps?: number,
+): Promise<void> {
   try {
     await fetch(`${FIREBASE_DB_URL}/${userId}.json`, {
       method: 'PATCH',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({lat: latitude, lng: longitude}),
+      body: JSON.stringify({
+        lat: latitude,
+        lng: longitude,
+        ...(steps != null && steps >= 0 && {step: steps}),
+      }),
     });
   } catch {
     // Best-effort; a dropped location update isn't worth surfacing to the technician.

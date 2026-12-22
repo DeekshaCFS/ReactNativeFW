@@ -2,7 +2,7 @@
 // Auto-generated from URLConstant.java (FSRManagement endpoints actually used by the Android app)
 // Request/response types sourced from the shared DTO.zip — see fsrManagement.types.ts
 import apiClient from '../apiClient';
-import type { AllChkPointInputFormDTO, AllChkPointInputFormDTOResultData, FSRBindListDTO, FSRBindListDTOResultData, GetAllFSR_ChkPoint_WithCategory, GetAllFSR_ChkPoint_WithCategoryResultData, GetChkPointsStatusName, GetChkPointsStatusNameResultData, RoutineServiceCustomerListDTO, RoutineServiceCustomerListDTOResultData, SaveSelectedChkPointData, SaveSelectedChkPointDataResultData } from './fsrManagement.types';
+import type { AllChkPointInputFormDTO, FSRBindListDTO, GetAllFSRChkPointWithCategory, GetChkPointsStatusName, RoutineServiceCustomerListDTO, SaveSelectedChkPointData, SaveSelectedChkPointDataResultData } from './fsrManagement.types';
 
 /**
  * Source: URLConstant.FSR.GET_FSR_BIND_LIST
@@ -26,7 +26,7 @@ export const getRoutineCustomerList = async (params?: Record<string, any>): Prom
  * Source: URLConstant.FSR.GET_ALLCHKPOINT_CATEGORY
  * Endpoint: GET FSRManagement/GetAllCheckpointWithCategoriesAndInputFormByTaskId
  */
-export const getAllchkpointCategory = async (params?: Record<string, any>): Promise<GetAllFSR_ChkPoint_WithCategory> => {
+export const getAllchkpointCategory = async (params?: Record<string, any>): Promise<GetAllFSRChkPointWithCategory> => {
   const response = await apiClient.get('FSRManagement/GetAllCheckpointWithCategoriesAndInputFormByTaskId', { params });
   return response.data;
 };

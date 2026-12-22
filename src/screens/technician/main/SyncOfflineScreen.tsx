@@ -32,7 +32,7 @@ export default function SyncOfflineScreen({ navigation }: any) {
   }, []);
 
   useEffect(() => {
-    reload();
+    void reload();
     // Tasks the admin deleted meanwhile no longer belong on this page.
     (async () => {
       const uid = Number(await AsyncStorage.getItem('uid'));

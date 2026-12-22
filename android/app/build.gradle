@@ -1,6 +1,8 @@
 apply plugin: "com.android.application"
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
+apply plugin: "com.google.gms.google-services"
+apply plugin: "com.google.firebase.crashlytics"
 
 /**
  * This is the configuration block to customize your React Native Android app.
@@ -72,6 +74,12 @@ def enableProguardInReleaseBuilds = false
  */
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
+// Version comes from package.json ("version": "MAJOR.MINOR.PATCH"), the single place to edit per release.
+// versionCode = MAJOR*10000 + MINOR*100 + PATCH (4.7.3 -> 40703); it must rise with every store upload.
+def appVersionName = (file("../../package.json").text =~ /"version"\s*:\s*"([^"]+)"/)[0][1]
+def versionParts = (appVersionName.tokenize("-")[0].tokenize(".") + ["0", "0"]).take(3).collect { it.toInteger() }
+def appVersionCode = versionParts[0] * 10000 + versionParts[1] * 100 + versionParts[2]
+
 android {
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
@@ -82,8 +90,8 @@ android {
         applicationId "com.fieldwebapp"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode appVersionCode
+        versionName appVersionName
         // Maps SDK key comes from android/local.properties (git-ignored), never committed.
         def localProps = new Properties()
         def localFile = rootProject.file("local.properties")
@@ -126,3 +134,6 @@ dependencies {
 }
 
 apply from: file("../../node_modules/react-native-vector-icons/fonts.gradle")
+
+// react-native-config: copies .env (or $ENVFILE) into BuildConfig so JS Config.* is populated.
+apply from: project(":react-native-config").projectDir.getPath() + "/dotenv.gradle"

@@ -1,3 +1,5 @@
+import {stampPhotoOnIos} from '../../utils/photoStamp';
+import { numpadAccessoryId } from '../../components/NumpadDoneBar';
 // src/screens/admin/AddLeadModal.tsx
 //
 // Port of Java's LeadManagement/AddEditLeadDialog.addLead -- a single shared
@@ -9,19 +11,7 @@
 
 import { launchCameraWithPermission } from '../../utils/cameraPermission';
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  StyleSheet,
-  ScrollView,
-  Pressable,
-  Alert,
-  ActivityIndicator,
-  Image,
-  KeyboardAvoidingView,
-  Platform,
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, Image, KeyboardAvoidingView, Platform } from 'react-native';
 import Modal from '../../components/AppModal';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -46,6 +36,7 @@ import { showFailureMsg, showSuccessMsg, showToast } from '../../utils/toast';
 import {useTranslation} from 'react-i18next';
 import { showImageSourceDialog } from '../../components/ImageSourceHost';
 import { tr } from '../../i18n/tr';
+import { withKeys } from '../../utils/listKeys';
 type Photo = { base64: string; uri: string; fileName: string };
 
 const MAX_SUGGESTIONS = 6;
@@ -65,6 +56,27 @@ type AddLeadModalProps = {
   onClose: () => void;
   onSuccess?: () => void;
   technician?: boolean;
+};
+
+const hasInvalidSpacing = (value: string) => !value.trim() || /^\s/.test(value);
+
+// India numbers are exactly 10 digits; elsewhere anything over 6 digits passes. All zeros never does.
+const isInvalidMobile = (mobile: string, isIndia: boolean) => {
+  const badLength = isIndia ? mobile.length !== 10 : mobile.length <= 6;
+  return badLength || Number(mobile) === 0;
+};
+
+// Java sends all six image fields only when at least one photo exists.
+const buildPhotoFields = (photos: ({ fileName?: string; base64?: string } | null | undefined)[]) => {
+  if (!photos.some(Boolean)) return {};
+  return {
+    ImageFileName: photos[0]?.fileName ?? '',
+    ImageFileBase64Str: photos[0]?.base64 ?? '',
+    ImageFileName1: photos[1]?.fileName ?? '',
+    ImageFileBase64Str1: photos[1]?.base64 ?? '',
+    ImageFileName2: photos[2]?.fileName ?? '',
+    ImageFileBase64Str2: photos[2]?.base64 ?? '',
+  };
 };
 
 export default function AddLeadModal({ visible, onClose, onSuccess, technician = false }: AddLeadModalProps) {
@@ -101,7 +113,7 @@ export default function AddLeadModal({ visible, onClose, onSuccess, technician =
   // types in LeadsFragmentForTechnician). Failures leave the pickers empty.
   useEffect(() => {
     const userId = getCurrentUserId();
-    (async () => {
+    void (async () => {
       const ownerId = Number(await AsyncStorage.getItem('owner_id')) || 0;
       try {
         const res = await getCustomerList({ UserId: ownerId, CustomerTagId: 0 });
@@ -181,7 +193,7 @@ export default function AddLeadModal({ visible, onClose, onSuccess, technician =
     // Java sets state/city text only; the city list stays tied to the last picked state.
     setCities([]);
     const match = states.find(s => s.label.toLowerCase() === (c.State ?? '').toLowerCase());
-    if (match) loadCities(match.id);
+    if (match) void loadCities(match.id);
   };
 
   const onNameChange = (text: string) => {
@@ -206,14 +218,14 @@ export default function AddLeadModal({ visible, onClose, onSuccess, technician =
 
   const choosePhoto = (slot: number) => {
     const options = { mediaType: 'photo' as const, includeBase64: true, quality: 0.6 as const };
-    const handle = (result: any, label: string) => {
+    const handle = async (result: any, label: string) => {
       if (result.didCancel) return;
       if (result.errorCode) {
         showToast(result.errorMessage || `Unable to open ${label.toLowerCase()}.`);
         return;
       }
       const asset = result.assets?.[0];
-      if (asset) setPhoto(slot, asset);
+      if (asset) setPhoto(slot, await stampPhotoOnIos(asset, label === 'Camera' ? 'camera' : 'gallery'));
     };
     showImageSourceDialog(
       async () => handle(await launchCameraWithPermission(options), 'Camera'),
@@ -223,19 +235,13 @@ export default function AddLeadModal({ visible, onClose, onSuccess, technician =
 
   // Java's validation chain, in the same order.
   const validate = (): string | null => {
-    const n = name.trim();
     if (!name) return 'Please enter customer name';
-    if (!n || /^\s/.test(name)) return 'Space is not allowed';
+    if (hasInvalidSpacing(name)) return 'Space is not allowed';
     if (!mobile) return 'Please enter customer number';
-    if (isIndiaCountryDetailsId()) {
-      if (mobile.length !== 10) return 'Please enter valid number';
-    } else if (mobile.length <= 6) {
-      return 'Please enter valid number';
-    }
-    if (Number(mobile) === 0) return 'Please enter valid number';
+    if (isInvalidMobile(mobile, isIndiaCountryDetailsId())) return 'Please enter valid number';
     if (!address) return 'Please enter address';
     if (!landmark) return 'Please enter landmark';
-    if (!landmark.trim() || /^\s/.test(landmark)) return 'Space is not allowed';
+    if (hasInvalidSpacing(landmark)) return 'Space is not allowed';
     if (!service) return 'Please select service type';
     if (isStateEnable && !stateText) return 'Please select state';
     if (isCityEnable && !cityText) return 'Please select city';
@@ -247,12 +253,11 @@ export default function AddLeadModal({ visible, onClose, onSuccess, technician =
     if (submitting) return;
     const error = validate();
     if (error) {
-      showFailureMsg(error || 'Add Lead');
+      showFailureMsg(error);
       return;
     }
 
     const userId = getCurrentUserId();
-    const hasPhoto = photos.some(p => p);
 
     setSubmitting(true);
     try {
@@ -278,17 +283,7 @@ export default function AddLeadModal({ visible, onClose, onSuccess, technician =
         State: stateText,
         City: cityText,
         PinCode: pincode,
-        // Java sends all six image fields only when at least one photo exists.
-        ...(hasPhoto
-          ? {
-              ImageFileName: photos[0]?.fileName ?? '',
-              ImageFileBase64Str: photos[0]?.base64 ?? '',
-              ImageFileName1: photos[1]?.fileName ?? '',
-              ImageFileBase64Str1: photos[1]?.base64 ?? '',
-              ImageFileName2: photos[2]?.fileName ?? '',
-              ImageFileBase64Str2: photos[2]?.base64 ?? '',
-            }
-          : {}),
+        ...buildPhotoFields(photos),
       };
       const res = technician
         ? await postExternalLeadFormByTech(payload)
@@ -333,9 +328,9 @@ export default function AddLeadModal({ visible, onClose, onSuccess, technician =
         />
         {suggestions.length > 0 && (
           <View style={styles.suggestBox}>
-            {suggestions.map((c, i) => (
+            {withKeys(suggestions).map(({ item: c, key: iKey }) => (
               <Pressable
-                key={`${c.CustomerDetailsid ?? i}`}
+                key={iKey}
                 style={styles.suggestRow}
                 onPress={() => pickCustomer(c)}
               >
@@ -350,7 +345,7 @@ export default function AddLeadModal({ visible, onClose, onSuccess, technician =
           style={styles.input}
           value={mobile}
           onChangeText={t => {
-            setMobile(t.replace(/[^0-9]/g, ''));
+            setMobile(t.replace(/\D/g, ''));
             setShowNumberSuggestions(true);
             setShowSuggestions(false);
             // typing a different number detaches it from a previously picked customer
@@ -361,15 +356,16 @@ export default function AddLeadModal({ visible, onClose, onSuccess, technician =
             setShowSuggestions(false);
           }}
           keyboardType="number-pad"
+          inputAccessoryViewID={numpadAccessoryId("number-pad")}
           maxLength={15}
           placeholder={t('star_phone_number')}
           placeholderTextColor={COLORS.lightGray}
         />
         {numberSuggestions.length > 0 && (
           <View style={styles.suggestBox}>
-            {numberSuggestions.map((c, i) => (
+            {withKeys(numberSuggestions).map(({ item: c, key: iKey }) => (
               <Pressable
-                key={`${c.CustomerDetailsid ?? i}-n`}
+                key={iKey}
                 style={styles.suggestRow}
                 onPress={() => pickCustomer(c)}
               >
@@ -412,8 +408,9 @@ export default function AddLeadModal({ visible, onClose, onSuccess, technician =
           <OutlinedInput
             style={[styles.input, styles.half]}
             value={pincode}
-            onChangeText={t => setPincode(t.replace(/[^0-9]/g, ''))}
+            onChangeText={t => setPincode(t.replace(/\D/g, ''))}
             keyboardType="number-pad"
+            inputAccessoryViewID={numpadAccessoryId("number-pad")}
             maxLength={10}
             placeholder={`Pin Code${isPincodeEnable ? ' *' : ''}`}
             placeholderTextColor={COLORS.lightGray}
@@ -438,8 +435,8 @@ export default function AddLeadModal({ visible, onClose, onSuccess, technician =
         />
 
         <View style={styles.photoRow}>
-          {photos.map((p, i) => (
-            <View key={i} style={styles.photoWrap}>
+          {withKeys(photos).map(({ item: p, key: iKey }, i) => (
+            <View key={iKey} style={styles.photoWrap}>
               <Pressable style={styles.photoBox} onPress={() => choosePhoto(i)}>
                 {p ? (
                   <Image source={{ uri: p.uri }} style={styles.photoImg} />
@@ -518,7 +515,7 @@ export default function AddLeadModal({ visible, onClose, onSuccess, technician =
               setStateText(o.label);
               setCityText('');
               setPicker(null);
-              loadCities(o.id);
+              void loadCities(o.id);
             }}
             onClose={() => setPicker(null)}
           />

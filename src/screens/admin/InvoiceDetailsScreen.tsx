@@ -1,24 +1,24 @@
+import { numpadAccessoryId } from '../../components/NumpadDoneBar';
 // src/screens/admin/InvoiceDetailsScreen.tsx
 
 import React, {useCallback, useEffect, useState} from 'react';
+import {setHeaderBack} from '../../state/headerBack';
 import {
   ActivityIndicator,
   Image,
-  Linking,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
-import DateTimePicker, {type DateTimePickerChangeEvent} from '@react-native-community/datetimepicker';
+import AppDateTimePicker from '../../components/AppDateTimePicker';
 import {AccountsDeleteSheet, AccountsFormSheet, sheetPill} from '../../components/AccountsSheets';
 import {OutlinedInput, OutlinedSelect} from '../../components/OutlinedInput';
 import SearchPickerModal from '../../components/SearchPickerModal';
 import {COLORS} from '../../theme/theme';
 import {CalendarInvoiceIcon} from '../../components/AccountsIcons';
-import {ActionCell, DETAIL_DARK, DETAIL_GREEN, DETAIL_LIGHT, DetailRow, SectionTitle, StatusIconRow} from '../../components/AccountsDetailParts';
+import {ActionCell, DETAIL_DARK, DETAIL_GREEN, DetailRow, SectionTitle, StatusIconRow} from '../../components/AccountsDetailParts';
 import {
   getInvoicedetailsByInvoiceId,
   deleteInvoiceDetails,
@@ -33,27 +33,19 @@ import {ensureSuccess} from '../../utils/apiResponse';
 import {formatAmount, sanitizeDecimalInput} from '../../utils/decimal';
 import {DeleteAccIcon, EditProfileIcon} from '../../components/JavaIcons';
 import {getCurrentCountryCode} from '../../state/session';
-import { showFailureMsg, showToast } from '../../utils/toast';
-import DecimalInput from '../../components/DecimalInput';
-
+import {showFailureMsg, showToast} from '../../utils/toast';
+import {usePdfDownload} from '../../hooks/usePdfDownload';
 import {useTranslation} from 'react-i18next';
-import { tr } from '../../i18n/tr';
+import {tr} from '../../i18n/tr';
+
+import { withKeys } from '../../utils/listKeys';
 const THEME_PRIMARY = '#c3002f';
 const HEADER_PRIMARY = '#a80030';
-const GREEN_AMOUNT = '#2E7D32';
 const RED = '#c3002f';
 
 // Matches Java's UpdatePaymentStatus() dialog spinner exactly
 // (dialog_update_payment_status / InvoiceDetailsFragment.java).
 const PAYMENT_TYPES = ['Cash', 'UPI', 'NEFT', 'Cheque', 'Credit', 'Other'] as const;
-
-const getTodayDateString = () => {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-};
 
 // Java String.valueOf(double): 0 -> "0.0", 12.5 -> "12.5".
 const javaDouble = (value: unknown) => {
@@ -62,14 +54,6 @@ const javaDouble = (value: unknown) => {
     return '0.0';
   }
   return Number.isInteger(num) ? num.toFixed(1) : String(num);
-};
-
-const formatPercent = (value: unknown) => {
-  const num = Number(value ?? 0);
-  if (!Number.isFinite(num)) {
-    return '0.0';
-  }
-  return Number.isInteger(num) ? num.toFixed(1) : String(Number(num.toFixed(3)));
 };
 
 const formatDateOnly = (raw?: string | null) => {
@@ -96,6 +80,9 @@ const getStatusColor = (statusLabel: string) => {
   if (normalized === 'partialpaid') {
     return '#ff9b00';
   }
+  if (normalized === 'followup') {
+    return '#7b1fa2';
+  }
   return THEME_PRIMARY;
 };
 
@@ -119,11 +106,25 @@ const InvoiceDetailsScreen = ({
   onDeleted,
   onUpdated,
 }: InvoiceDetailsScreenProps) => {
+
+  // The shared header's hamburger becomes a back arrow while this detail is open (iPhone has no
+  // hardware back; Android has none here either). Going back closes this detail.
+  useEffect(() => {
+    setHeaderBack(onBack);
+    return () => setHeaderBack(null);
+  }, [onBack]);
   const {t} = useTranslation();
+  const pdf = usePdfDownload();
   const [details, setDetails] = useState<InvoiceDetailsDTOResultData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [isDownloading, setIsDownloading] = useState(false);
+
+  // Paid / Pending come from GetPaymentStatusByInvoiceId so they stay current.
+  const [summaryStatus, setSummaryStatus] = useState<{
+    total?: number;
+    received?: number;
+    remaining?: number;
+  } | null>(null);
 
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   // Java (InvoiceDetailsFragment.getInvoicePaymentStatus) refreshes Total /
@@ -148,12 +149,26 @@ const InvoiceDetailsScreen = ({
   const loadDetails = useCallback(async () => {
     setIsLoading(true);
     try {
-      const response = await getInvoicedetailsByInvoiceId({
-        InvoiceId: invoiceId,
-        UserId: ownerId,
-      });
-      const resultData = response.ResultData ?? null;
-      setDetails(resultData);
+      const [response, statusResponse] = await Promise.all([
+        getInvoicedetailsByInvoiceId({
+          InvoiceId: invoiceId,
+          UserId: ownerId,
+        }),
+        getInvoicePaymentStatus({Id: invoiceId, UserId: ownerId}).catch(() => null),
+      ]);
+      setDetails(response.ResultData ?? null);
+      const row = Array.isArray(statusResponse?.ResultData)
+        ? statusResponse.ResultData[0]
+        : undefined;
+      setSummaryStatus(
+        row
+          ? {
+              total: row.TotalAmount,
+              received: row.RecievedAmount,
+              remaining: row.RemainingAmount,
+            }
+          : null,
+      );
     } catch (error) {
       const message =
         error instanceof Error ? error.message : 'Unable to load invoice details.';
@@ -164,7 +179,7 @@ const InvoiceDetailsScreen = ({
   }, [invoiceId, ownerId]);
 
   useEffect(() => {
-    loadDetails();
+    void loadDetails();
   }, [loadDetails]);
 
   // Java deleteInvoiceDetailsDialog: confirm sheet, then DeleteInvoice.
@@ -188,8 +203,9 @@ const InvoiceDetailsScreen = ({
     }
   };
 
+  // Fetches the invoice PDF link, then downloads it with the loading overlay and opens it in the
+  // in-app viewer (or the device's apps for non-PDF files).
   const handleDownload = async () => {
-    setIsDownloading(true);
     try {
       const response = await getInvoicePdf({UserId: ownerId, invoiceId: invoiceId});
       const pdfUrl = String(response.ResultData?.InvoicePdfPath ?? '').trim();
@@ -197,12 +213,10 @@ const InvoiceDetailsScreen = ({
         showToast(t('rn_pdf_is_not_available_for_this_invoice'));
         return;
       }
-      await Linking.openURL(pdfUrl);
+      await pdf.openFile(pdfUrl, `Invoice_${invoiceId}`);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unable to download PDF.';
       showFailureMsg(message || 'Download failed');
-    } finally {
-      setIsDownloading(false);
     }
   };
 
@@ -310,12 +324,23 @@ const InvoiceDetailsScreen = ({
   // Partial Paid / UnPaid — see setInvoiceStatusUI() in the Java source.
   const normalizedStatus = statusLabel.trim().toLowerCase().replace(/[\s-]/g, '');
   const isPaid = normalizedStatus === 'paid';
+  const isFollowUp = normalizedStatus === 'followup';
+  const shownDownload = isPaid || isFollowUp;
+
   const rawTaxName = details?.TaxName;
-  const taxLabel = rawTaxName === null || rawTaxName === undefined || String(rawTaxName).toLowerCase() === 'null' ? 'Tax' : String(rawTaxName);
-  const taskDiscountAmount = Number((details as any)?.TaskDiscountedAmount ?? 0);
+  const taxLabel =
+    rawTaxName === null ||
+    rawTaxName === undefined ||
+    String(rawTaxName).trim() === '' ||
+    String(rawTaxName).toLowerCase() === 'null'
+      ? 'Tax'
+      : String(rawTaxName);
   const itemList = details?.ItemList ?? [];
   const serviceList = details?.ServiceList ?? [];
   const paymentList = details?.PaymentList ?? [];
+
+  // Pending comes from the payment-status API, falling back to the invoice details.
+  const pendingAmount = Number(summaryStatus?.remaining ?? details?.RemainingAmount ?? 0);
 
   return (
     <View style={styles.screen}>
@@ -337,13 +362,14 @@ const InvoiceDetailsScreen = ({
                 <ActionCell hidden={isPaid} onPress={openFollowUpModal}>
                   <Image source={require('../../../assets/images/ic_calendar.png')} style={styles.pngIcon} />
                 </ActionCell>
-                <ActionCell hidden={!isPaid} onPress={handleDownload} disabled={isDownloading}>
+                <ActionCell hidden={!shownDownload} onPress={handleDownload} disabled={pdf.isDownloading}>
                   <Image source={require('../../../assets/images/ic_download.png')} style={styles.pngIcon} />
                 </ActionCell>
               </StatusIconRow>
 
               <SectionTitle first>{t('invoice_details')}</SectionTitle>
-              <DetailRow first label={t('task_name')} value={details?.QuotationCode ?? initialTaskName ?? ''} />
+              {/* Java shows the task name passed from the list (getQuoteTaskName). */}
+              <DetailRow first label={t('task_name')} value={initialTaskName ?? details?.QuotationCode ?? ''} />
               <DetailRow label={t('rn_invoice_date')} value={formatDateOnly(details?.InvoiceDateTime)} />
               <DetailRow label={t('rn_invoice_id')} value={details?.InvoiceCode ?? ''} />
 
@@ -363,10 +389,11 @@ const InvoiceDetailsScreen = ({
                 <Text style={[styles.tableHeaderCell, styles.eq]}>{t('rn_unit_price')}</Text>
                 <Text style={[styles.tableHeaderCell, styles.eq]}>{t('rn_total_price')}</Text>
               </View>
-              {itemList.map((line, index) => (
-                <View key={`item-${index}`} style={styles.listRow}>
+              {withKeys(itemList).map(({ item: line, key: indexKey }) => (
+                <View key={indexKey} style={styles.listRow}>
                   <Text style={[styles.rowCell, styles.eq, {textAlign: 'left'}]}>{line.ItemName ?? ''}</Text>
-                  <Text style={[styles.rowCell, styles.eq]}>{line.Quantity ?? 0}</Text>
+                  {/* Java InvoiceItemDetailsListAdapter: quantity 0 is shown as 1. */}
+                  <Text style={[styles.rowCell, styles.eq]}>{line.Quantity || 1}</Text>
                   <Text style={[styles.rowCell, styles.eq]}>₹ {formatAmount(line.UnitPrice)}</Text>
                   <Text style={[styles.rowCell, styles.eq]}>₹ {formatAmount(line.TotalPrice)}</Text>
                 </View>
@@ -377,11 +404,12 @@ const InvoiceDetailsScreen = ({
                 <Text style={[styles.tableHeaderCell, {flex: 0.3}]}>{t('rn_qty')}</Text>
                 <Text style={[styles.tableHeaderCell, {flex: 0.3}]}>{t('rn_service_price_2')}</Text>
               </View>
-              {serviceList.map((line, index) => (
-                <View key={`service-${index}`} style={styles.listRow}>
+              {withKeys(serviceList).map(({ item: line, key: indexKey }) => (
+                <View key={indexKey} style={styles.listRow}>
                   <Text style={[styles.rowCell, {flex: 0.42, textAlign: 'left'}]}>{line.ServiceName ?? ''}</Text>
                   <Text style={[styles.rowCell, {flex: 0.3, textAlign: 'left'}]}>{line.Quantity ?? 0}</Text>
-                  <Text style={[styles.rowCell, {flex: 0.28}]}>₹ {formatAmount(line.Price)}</Text>
+                  {/* Java InvoiceServiceDetailsListAdapter shows TotalPrice, not Price. */}
+                  <Text style={[styles.rowCell, {flex: 0.28}]}>₹ {formatAmount(line.TotalPrice)}</Text>
                 </View>
               ))}
 
@@ -395,19 +423,9 @@ const InvoiceDetailsScreen = ({
                 label={taxLabel}
                 value={`₹ ${javaDouble(details?.TaxAmount)}(${javaDouble(details?.Tax)}%)`}
               />
-              {taskDiscountAmount !== 0 ? (
-                <View style={[styles.rowPlain, {marginTop: ms(10), marginBottom: ms(12)}]}>
-                  <Text style={{flex: 0.4, fontSize: sp(14), color: DETAIL_DARK}}>{t('rn_task_discount_amount')}</Text>
-                  <Text style={{flex: 0.6, fontSize: sp(14), color: DETAIL_GREEN, fontWeight: '700'}}>
-                    ₹ {formatAmount(taskDiscountAmount)}
-                  </Text>
-                </View>
-              ) : null}
               <View style={[styles.rowPlain, {marginTop: ms(10), marginBottom: ms(12)}]}>
-                <Text style={{flex: 0.4, fontSize: sp(14), color: DETAIL_DARK}}>{t('rn_grand_total_amount')}</Text>
-                <Text style={{flex: 0.6, fontSize: sp(14), color: DETAIL_GREEN, fontWeight: '700'}}>
-                  ₹ {formatAmount(details?.GrandTotalAmount)}
-                </Text>
+                <Text style={styles.summaryLabelGreen}>{t('rn_grand_total_amount')}</Text>
+                <Text style={styles.summaryValueGreen}>₹ {formatAmount(details?.GrandTotalAmount)}</Text>
               </View>
 
               <SectionTitle>{t('rn_payment_history')}</SectionTitle>
@@ -416,22 +434,21 @@ const InvoiceDetailsScreen = ({
                 <Text style={[styles.tableHeaderCell, styles.eq, {textAlign: 'left'}]}>{t('rn_payment_type')}</Text>
                 <Text style={[styles.tableHeaderCell, styles.eq]}>{t('received_amount')}</Text>
               </View>
-              {paymentList.map((payment, index) => (
-                <View key={`payment-${index}`} style={styles.listRow}>
+              {withKeys(paymentList).map(({ item: payment, key: indexKey }) => (
+                <View key={indexKey} style={styles.listRow}>
                   <Text style={[styles.rowCell, {flex: 0.8, textAlign: 'left'}]}>{formatDateOnly(payment.PaymentDate)}</Text>
                   <Text style={[styles.rowCell, {flex: 1.2}]}>{payment.PaymentTransactionType ?? ''}</Text>
                   <Text style={[styles.rowCell, {flex: 1}]}>₹ {formatAmount(payment.Amount)}</Text>
                 </View>
               ))}
 
-              {isPaid ? null : (
+              {/* Java hides pending when Paid; also hidden when the amount is 0. */}
+              {!isPaid && pendingAmount !== 0 ? (
                 <View style={[styles.rowPlain, {marginTop: ms(10), marginBottom: ms(12)}]}>
-                  <Text style={{flex: 0.4, fontSize: sp(14), fontWeight: '700', color: DETAIL_DARK}}>{t('rn_pending_amount')}</Text>
-                  <Text style={{flex: 0.6, fontSize: sp(14), fontWeight: '700', color: THEME_PRIMARY}}>
-                    ₹ {formatAmount(details?.RemainingAmount)}
-                  </Text>
+                  <Text style={styles.summaryLabel}>{t('rn_pending_amount')}</Text>
+                  <Text style={styles.summaryValue}>₹ {formatAmount(pendingAmount)}</Text>
                 </View>
-              )}
+              ) : null}
             </>
           )}
         </View>
@@ -477,6 +494,7 @@ const InvoiceDetailsScreen = ({
           placeholder={t('enter_amount')}
           placeholderTextColor={COLORS.lightGray}
           keyboardType="decimal-pad"
+          inputAccessoryViewID={numpadAccessoryId("decimal-pad")}
           maxLength={10}
           value={paymentAmount}
           onChangeText={v => setPaymentAmount(sanitizeDecimalInput(v))}
@@ -536,23 +554,23 @@ const InvoiceDetailsScreen = ({
         />
       </AccountsFormSheet>
 
-      {isFollowUpDatePickerOpen ? (
-        <DateTimePicker
-          value={followUpDate ? new Date(followUpDate) : new Date()}
-          mode="date"
-          display="default"
-          onValueChange={(_: DateTimePickerChangeEvent, date: Date) => {
-            const y = date.getFullYear();
-            const m = String(date.getMonth() + 1).padStart(2, '0');
-            const d = String(date.getDate()).padStart(2, '0');
-            setFollowUpDate(`${y}-${m}-${d}`);
-            setIsFollowUpDatePickerOpen(false);
-          }}
-          onDismiss={() => setIsFollowUpDatePickerOpen(false)}
-          positiveButton={{label: t('qr_code_positive_button_know'), textColor: COLORS.primary}}
-          negativeButton={{label: tr('CANCEL'), textColor: COLORS.primary}}
-        />
-      ) : null}
+      {/* Follow-up date: shared app picker (calendar). */}
+      <AppDateTimePicker
+        visible={isFollowUpDatePickerOpen}
+        mode="date"
+        value={followUpDate ? new Date(followUpDate) : new Date()}
+        onConfirm={date => {
+          const y = date.getFullYear();
+          const m = String(date.getMonth() + 1).padStart(2, '0');
+          const d = String(date.getDate()).padStart(2, '0');
+          setFollowUpDate(`${y}-${m}-${d}`);
+          setIsFollowUpDatePickerOpen(false);
+        }}
+        onCancel={() => setIsFollowUpDatePickerOpen(false)}
+      />
+
+      {/* In-app download overlay and PDF viewer for the invoice PDF. */}
+      {pdf.modals}
     </View>
   );
 };
@@ -618,7 +636,29 @@ const styles = StyleSheet.create({
   listRow: {flexDirection: 'row', alignItems: 'center', margin: ms(10)},
   rowCell: {fontSize: sp(13), color: DETAIL_DARK, textAlign: 'center'},
   rowPlain: {flexDirection: 'row'},
-  invisible: {opacity: 0},
+  summaryLabel: {
+    flex: 0.4,
+    fontSize: sp(14),
+    fontWeight: '700',
+    color: DETAIL_DARK,
+  },
+  summaryValue: {
+    flex: 0.6,
+    fontSize: sp(14),
+    fontWeight: '700',
+    color: THEME_PRIMARY,
+  },
+  summaryLabelGreen: {
+    flex: 0.4,
+    fontSize: sp(14),
+    color: DETAIL_DARK,
+  },
+  summaryValueGreen: {
+    flex: 0.6,
+    fontSize: sp(14),
+    color: DETAIL_GREEN,
+    fontWeight: '700',
+  },
   amountRow: {flexDirection: 'row', marginTop: ms(20)},
   amountLabel: {flex: 0.5, fontSize: sp(14), color: '#808080'},
   amountValue: {flex: 0.5, fontSize: sp(14), color: '#808080'},

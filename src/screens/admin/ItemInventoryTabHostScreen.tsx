@@ -1,8 +1,8 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useConfirmDelete} from '../../components/ConfirmDeleteDialog';
 import {ms, sp} from '../../utils/responsive';
 import {
   ActivityIndicator,
-  Alert,
   BackHandler,
   ScrollView,
   FlatList,
@@ -52,7 +52,7 @@ import { showFailureMsg } from '../../utils/toast';
 import DecimalInput from '../../components/DecimalInput';
 
 import {useTranslation} from 'react-i18next';
-import {tr, trf} from '../../i18n/tr';
+import { tr } from '../../i18n/tr';
 type ItemInventoryTabHostScreenProps = {
   ownerId: number;
   isFieldWorker?: boolean;
@@ -190,10 +190,7 @@ const getItemString = (
   return typeof value === 'string' ? value.trim() : '';
 };
 
-const getItemStringFromKeys = (
-  item: ItemInventoryListItem,
-  keys: Array<keyof ItemInventoryListItem>,
-) => {
+const getStringFromKeys = <T extends object>(item: T, keys: Array<keyof T>) => {
   for (const key of keys) {
     const value = item[key];
     if (typeof value === 'string' && value.trim()) {
@@ -207,44 +204,13 @@ const getItemStringFromKeys = (
   return '';
 };
 
-const getAssignedString = (
-  item: AssignedItemListItem,
-  keys: Array<keyof AssignedItemListItem>,
-) => {
-  for (const key of keys) {
-    const value = item[key];
-    if (typeof value === 'string' && value.trim()) {
-      return value.trim();
-    }
-    if (typeof value === 'number' && Number.isFinite(value)) {
-      return String(value);
-    }
-  }
+const getItemStringFromKeys = getStringFromKeys<ItemInventoryListItem>;
 
-  return '';
-};
+const getAssignedString = getStringFromKeys<AssignedItemListItem>;
 
-const getUsedString = (
-  item: UsedItemListItem,
-  keys: Array<keyof UsedItemListItem>,
-) => {
-  for (const key of keys) {
-    const value = item[key];
-    if (typeof value === 'string' && value.trim()) {
-      return value.trim();
-    }
-    if (typeof value === 'number' && Number.isFinite(value)) {
-      return String(value);
-    }
-  }
+const getUsedString = getStringFromKeys<UsedItemListItem>;
 
-  return '';
-};
-
-const getItemNumber = (
-  item: ItemInventoryListItem,
-  keys: Array<keyof ItemInventoryListItem>,
-) => {
+const getNumberFromKeys = <T extends object>(item: T, keys: Array<keyof T>) => {
   for (const key of keys) {
     const value = item[key];
     const parsed = Number(value);
@@ -256,35 +222,11 @@ const getItemNumber = (
   return 0;
 };
 
-const getAssignedNumber = (
-  item: AssignedItemListItem,
-  keys: Array<keyof AssignedItemListItem>,
-) => {
-  for (const key of keys) {
-    const value = item[key];
-    const parsed = Number(value);
-    if (Number.isFinite(parsed)) {
-      return parsed;
-    }
-  }
+const getItemNumber = getNumberFromKeys<ItemInventoryListItem>;
 
-  return 0;
-};
+const getAssignedNumber = getNumberFromKeys<AssignedItemListItem>;
 
-const getUsedNumber = (
-  item: UsedItemListItem,
-  keys: Array<keyof UsedItemListItem>,
-) => {
-  for (const key of keys) {
-    const value = item[key];
-    const parsed = Number(value);
-    if (Number.isFinite(parsed)) {
-      return parsed;
-    }
-  }
-
-  return 0;
-};
+const getUsedNumber = getNumberFromKeys<UsedItemListItem>;
 
 const getItemId = (item: ItemInventoryListItem) =>
   getItemNumber(item, ['id', 'Id', 'itemId', 'ItemId']);
@@ -523,11 +465,16 @@ const DefaultItemIcon = ({color = THEME_PRIMARY}: {color?: string}) => (
   </View>
 );
 
+// Issued / Used sub-views use the red shell.
+const isRedShell = (selectedItem: unknown, view: ItemInventoryView): boolean =>
+  !!selectedItem && (view === 'issued' || view === 'used');
+
 const ItemInventoryTabHostScreen = ({
   ownerId,
   isFieldWorker = false,
 }: ItemInventoryTabHostScreenProps) => {
   const {t} = useTranslation();
+  const {askDelete, deleteDialog} = useConfirmDelete();
   const [activeTab, setActiveTab] = useState<InventoryTabKey>('primary');
   // Row actions (Java ItemListAdapterNew): edit, assign, delete; plus return
   // on an assigned row (ItemInventoryAdapter -> ItemDialog.updateReturnItem).
@@ -553,7 +500,7 @@ const ItemInventoryTabHostScreen = ({
   );
   const navigation = useNavigation();
   const [focDetail, setFocDetail] = useState<Record<string, unknown> | null>(null);
-  const [isItemDetailLoading, setIsItemDetailLoading] = useState(false);
+  const [, setIsItemDetailLoading] = useState(false);
   const [itemDetailErrorMessage, setItemDetailErrorMessage] = useState('');
   const [assignedItems, setAssignedItems] = useState<AssignedItemListItem[]>([]);
   const [assignedSearchText, setAssignedSearchText] = useState('');
@@ -733,7 +680,7 @@ const ItemInventoryTabHostScreen = ({
 
   const loadFirstItemPage = useCallback(
     (refreshing = false, searchParam = submittedItemSearch) => {
-      fetchItemPage({
+      void fetchItemPage({
         nextPage: PAGE_START,
         replace: true,
         refreshing,
@@ -773,24 +720,21 @@ const ItemInventoryTabHostScreen = ({
     // otherwise asks for confirmation (SureTodeleteItemDialog) first.
     const assigned = getItemNumber(item, ['assignedQuantity', 'AssignedQuantity']);
     if (assigned > 0) {
-      showFailureMsg(t('rn_this_item_is_assigned_to_fieldworkers_retu'));
+      // Java dialog_delete_item: Cancel / PROCEED; PROCEED reloads the inventory (no delete).
+      askDelete(t('rn_this_item_is_assigned_to_fieldworkers_retu'), () => loadFirstItemPage(true), {
+        confirmLabel: tr('Proceed').toUpperCase(),
+        cancelLabel: tr('Cancel'),
+      });
       return;
     }
-    Alert.alert(tr('Delete item'), tr('Are you sure do you want to delete the item ?'), [
-      {text: tr('No'), style: 'cancel'},
-      {
-        text: tr('Yes'),
-        style: 'destructive',
-        onPress: async () => {
+    askDelete(tr('Are you sure do you want to delete the item ?'), async () => {
           try {
             ensureSuccess(await getDeleteItemPortal({Id: getItemId(item)}));
             loadFirstItemPage(true);
           } catch (error) {
             showFailureMsg(error instanceof Error ? error.message : tr('Unable to delete item.'));
           }
-        },
-      },
-    ]);
+    });
   };
 
   const openReturnDialog = (row: AssignedItemListItem) => {
@@ -833,7 +777,7 @@ const ItemInventoryTabHostScreen = ({
         }),
       );
       setReturningRow(null);
-      handleIssuedDetailsPress();
+      void handleIssuedDetailsPress();
       loadFirstItemPage(true);
     } catch (error) {
       showFailureMsg(error instanceof Error ? error.message : tr('Unable to return item.'));
@@ -1055,7 +999,7 @@ const ItemInventoryTabHostScreen = ({
           </Pressable>
         </View>
         <Pressable style={styles.addItemButton} onPress={() => setIsAddingItem(true)}>
-          <Text style={styles.addItemButtonText}>{t('item')}</Text>
+          <Text style={styles.addItemButtonText}>+ {t('item')}</Text>
         </Pressable>
       </View>
 
@@ -1080,12 +1024,14 @@ const ItemInventoryTabHostScreen = ({
           />
         }
         ListEmptyComponent={
-          isItemInitialLoading ? null : itemErrorMessage ? (
+          <>
+{!isItemInitialLoading && !!itemErrorMessage && (
             <View style={styles.emptyState}>
               <Text style={styles.emptyTitle}>{t('rn_unable_to_load_items')}</Text>
               <Text style={styles.emptyText}>{itemErrorMessage}</Text>
             </View>
-          ) : (
+          )}
+{!isItemInitialLoading && !itemErrorMessage && (
             <View style={styles.emptyState}>
               <Image
                 source={require('../../../assets/images/noresultfound.png')}
@@ -1093,7 +1039,8 @@ const ItemInventoryTabHostScreen = ({
                 resizeMode="contain"
               />
             </View>
-          )
+          )}
+          </>
         }
         ListFooterComponent={
           isItemLoadingMore ? (
@@ -1105,7 +1052,7 @@ const ItemInventoryTabHostScreen = ({
         onEndReachedThreshold={0.35}
         onEndReached={() => {
           if (!isItemInitialLoading && !isItemLoadingMore && !isItemLastPage) {
-            fetchItemPage({nextPage: itemPageIndex + 1, replace: false});
+            void fetchItemPage({nextPage: itemPageIndex + 1, replace: false});
           }
         }}
       />
@@ -1354,12 +1301,14 @@ const ItemInventoryTabHostScreen = ({
           renderItem={renderAssignedItemRow}
           contentContainerStyle={styles.assignedListContent}
           ListEmptyComponent={
-            isAssignedLoading ? null : assignedErrorMessage ? (
+            <>
+{!isAssignedLoading && !!assignedErrorMessage && (
               <View style={styles.emptyState}>
                 <Text style={styles.emptyTitle}>{t('rn_unable_to_load_issued_items')}</Text>
                 <Text style={styles.emptyText}>{assignedErrorMessage}</Text>
               </View>
-            ) : (
+            )}
+{!isAssignedLoading && !assignedErrorMessage && (
               <View style={styles.emptyState}>
                 <Image
                   source={require('../../../assets/images/noresultfound.png')}
@@ -1367,7 +1316,8 @@ const ItemInventoryTabHostScreen = ({
                   resizeMode="contain"
                 />
               </View>
-            )
+            )}
+            </>
           }
         />
       </View>
@@ -1441,12 +1391,14 @@ const ItemInventoryTabHostScreen = ({
           renderItem={renderUsedItemRow}
           contentContainerStyle={styles.assignedListContent}
           ListEmptyComponent={
-            isUsedLoading ? null : usedErrorMessage ? (
+            <>
+{!isUsedLoading && !!usedErrorMessage && (
               <View style={styles.emptyState}>
                 <Text style={styles.emptyTitle}>{t('rn_unable_to_load_used_items')}</Text>
                 <Text style={styles.emptyText}>{usedErrorMessage}</Text>
               </View>
-            ) : (
+            )}
+{!isUsedLoading && !usedErrorMessage && (
               <View style={styles.emptyState}>
                 <Image
                   source={require('../../../assets/images/noresultfound.png')}
@@ -1454,7 +1406,8 @@ const ItemInventoryTabHostScreen = ({
                   resizeMode="contain"
                 />
               </View>
-            )
+            )}
+            </>
           }
         />
       </View>
@@ -1472,41 +1425,101 @@ const ItemInventoryTabHostScreen = ({
     </View>
   );
 
-  return (
-    <View
-      style={[
-        styles.shell,
-        selectedItem && (inventoryView === 'issued' || inventoryView === 'used')
-          ? styles.shellRed
-          : null,
-      ]}>
-      {focDetail ? (
-        <FOCDetailsScreen admin focRequest={focDetail} onClose={() => setFocDetail(null)} />
-      ) : selectedItem && inventoryView === 'issued' ? (
-        renderIssuedDetails()
-      ) : selectedItem && inventoryView === 'used' ? (
-        renderUsedDetails()
-      ) : selectedItem && inventoryView === 'detail' ? (
-        renderItemDetail()
-      ) : (
-        <>
-          <TabStrip
-            tabs={tabs.map(tab => ({key: tab.key, label: tab.label.toUpperCase()}))}
-            active={activeTab}
-            onChange={setActiveTab}
-          />
+  const renderListBody = () => (
+    <>
+      <TabStrip
+        tabs={tabs.map(tab => ({key: tab.key, label: tab.label.toUpperCase()}))}
+        active={activeTab}
+        onChange={setActiveTab}
+      />
 
-          {activeTab === 'requested'
-            ? <FOCScreen
-                ownerId={ownerId}
-                isFieldWorker={isFieldWorker}
-                onOpenDetails={item => setFocDetail(item as unknown as Record<string, unknown>)}
-              />
-            : isFieldWorker
-              ? renderPlaceholderTab()
-              : renderItemListTab()}
-        </>
-      )}
+      {renderActiveTab()}
+    </>
+  );
+
+  const renderActiveTab = () => {
+    if (activeTab === 'requested') {
+      return (
+        <FOCScreen
+          ownerId={ownerId}
+          isFieldWorker={isFieldWorker}
+          onOpenDetails={item => setFocDetail(item as unknown as Record<string, unknown>)}
+        />
+      );
+    }
+    return isFieldWorker ? renderPlaceholderTab() : renderItemListTab();
+  };
+
+  // Whichever view is open: FOC request details, an item's issued / used / detail page, or the tabbed list.
+  const renderBody = () => {
+    if (focDetail) {
+      return <FOCDetailsScreen admin={!isFieldWorker} focRequest={focDetail} onClose={() => setFocDetail(null)} />;
+    }
+    if (selectedItem && inventoryView === 'issued') return renderIssuedDetails();
+    if (selectedItem && inventoryView === 'used') return renderUsedDetails();
+    if (selectedItem && inventoryView === 'detail') return renderItemDetail();
+    return renderListBody();
+  };
+
+  const renderReturnModal = () => (
+    <Modal
+      visible={returningRow !== null}
+      transparent
+      animationType="fade"
+      onRequestClose={() => setReturningRow(null)}>
+      <View style={{flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: ms(24)}}>
+        <View style={{backgroundColor: '#FFFFFF', borderRadius: ms(12), padding: ms(16)}}>
+          <Text style={{fontSize: sp(16), fontWeight: '700', marginBottom: ms(10)}}>{t('rn_return_item')}</Text>
+          <Text style={{marginBottom: ms(4)}}>{selectedItem ? getItemName(selectedItem) : ''}</Text>
+          <Text style={{color: '#6B7280', marginBottom: ms(10)}}>
+            {returningRow ? getAssignedFieldWorkerName(returningRow) : ''} {t('rn_issued_2')}{' '}
+            {returningRow ? getAssignedQuantity(returningRow) : 0}
+          </Text>
+          <View style={{flexDirection: 'row', alignItems: 'center', marginBottom: ms(10)}}>
+            <Pressable
+              onPress={() => setReturnQuantity(String(Math.max(0, (Number(returnQuantity) || 0) - 1)))}
+              style={{padding: ms(10)}}>
+              <Text style={{fontSize: sp(20)}}>−</Text>
+            </Pressable>
+            <DecimalInput integer
+              style={{flex: 1, borderWidth: 1, borderColor: '#d5d7db', borderRadius: ms(8), textAlign: 'center', padding: ms(6)}}
+              value={returnQuantity}
+              onChangeText={setReturnQuantity}
+            />
+            <Pressable
+              onPress={() => setReturnQuantity(String((Number(returnQuantity) || 0) + 1))}
+              style={{padding: ms(10)}}>
+              <Text style={{fontSize: sp(20)}}>+</Text>
+            </Pressable>
+          </View>
+          <TextInput
+            style={{borderWidth: 1, borderColor: '#d5d7db', borderRadius: ms(8), padding: ms(8), minHeight: ms(70), textAlignVertical: 'top', marginBottom: ms(12)}}
+            placeholder={t('note')}
+            placeholderTextColor="#9aa0a6"
+            multiline
+            value={returnNotes}
+            onChangeText={setReturnNotes}
+          />
+          <Pressable
+            onPress={submitReturn}
+            disabled={isReturning}
+            style={{backgroundColor: THEME_PRIMARY, borderRadius: ms(24), paddingVertical: ms(12), alignItems: 'center', marginBottom: ms(8)}}>
+            <Text style={{color: '#FFFFFF', fontWeight: '700'}}>{isReturning ? tr('RETURNING...') : tr('RETURN')}</Text>
+          </Pressable>
+          <Pressable onPress={() => setReturningRow(null)} style={{alignItems: 'center', padding: ms(6)}}>
+            <Text style={{color: '#6B7280'}}>{t('cancel')}</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
+  );
+
+  return (
+    <>
+      {deleteDialog}
+    <View
+      style={[styles.shell, isRedShell(selectedItem, inventoryView) ? styles.shellRed : null]}>
+      {renderBody()}
       <AddItemModal
         visible={isAddingItem}
         ownerId={ownerId}
@@ -1535,56 +1548,7 @@ const ItemInventoryTabHostScreen = ({
         onAssigned={() => loadFirstItemPage(true)}
       />
 
-      <Modal
-        visible={returningRow !== null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setReturningRow(null)}>
-        <View style={{flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: ms(24)}}>
-          <View style={{backgroundColor: '#FFFFFF', borderRadius: ms(12), padding: ms(16)}}>
-            <Text style={{fontSize: sp(16), fontWeight: '700', marginBottom: ms(10)}}>{t('rn_return_item')}</Text>
-            <Text style={{marginBottom: ms(4)}}>{selectedItem ? getItemName(selectedItem) : ''}</Text>
-            <Text style={{color: '#6B7280', marginBottom: ms(10)}}>
-              {returningRow ? getAssignedFieldWorkerName(returningRow) : ''} {t('rn_issued_2')}{' '}
-              {returningRow ? getAssignedQuantity(returningRow) : 0}
-            </Text>
-            <View style={{flexDirection: 'row', alignItems: 'center', marginBottom: ms(10)}}>
-              <Pressable
-                onPress={() => setReturnQuantity(String(Math.max(0, (Number(returnQuantity) || 0) - 1)))}
-                style={{padding: ms(10)}}>
-                <Text style={{fontSize: sp(20)}}>−</Text>
-              </Pressable>
-              <DecimalInput integer
-                style={{flex: 1, borderWidth: 1, borderColor: '#d5d7db', borderRadius: ms(8), textAlign: 'center', padding: ms(6)}}
-                value={returnQuantity}
-                onChangeText={setReturnQuantity}
-              />
-              <Pressable
-                onPress={() => setReturnQuantity(String((Number(returnQuantity) || 0) + 1))}
-                style={{padding: ms(10)}}>
-                <Text style={{fontSize: sp(20)}}>+</Text>
-              </Pressable>
-            </View>
-            <TextInput
-              style={{borderWidth: 1, borderColor: '#d5d7db', borderRadius: ms(8), padding: ms(8), minHeight: ms(70), textAlignVertical: 'top', marginBottom: ms(12)}}
-              placeholder={t('note')}
-              placeholderTextColor="#9aa0a6"
-              multiline
-              value={returnNotes}
-              onChangeText={setReturnNotes}
-            />
-            <Pressable
-              onPress={submitReturn}
-              disabled={isReturning}
-              style={{backgroundColor: THEME_PRIMARY, borderRadius: ms(24), paddingVertical: ms(12), alignItems: 'center', marginBottom: ms(8)}}>
-              <Text style={{color: '#FFFFFF', fontWeight: '700'}}>{isReturning ? tr('RETURNING...') : tr('RETURN')}</Text>
-            </Pressable>
-            <Pressable onPress={() => setReturningRow(null)} style={{alignItems: 'center', padding: ms(6)}}>
-              <Text style={{color: '#6B7280'}}>{t('cancel')}</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
+      {renderReturnModal()}
 
       <UsedItemUpdateModal
         row={usedItemToUpdate}
@@ -1592,10 +1556,11 @@ const ItemInventoryTabHostScreen = ({
         onUpdated={() => {
           // Java reloads ItemInventoryTabHost after the update; reload the used list.
           setUsedItemToUpdate(null);
-          handleUsedDetailsPress();
+          void handleUsedDetailsPress();
         }}
       />
     </View>
+    </>
   );
 };
 

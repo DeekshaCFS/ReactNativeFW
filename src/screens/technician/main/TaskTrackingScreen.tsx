@@ -12,13 +12,13 @@ import TaskTrackingSheet from '../../../components/TaskTrackingSheet';
 type Props = NativeStackScreenProps<TechnicianStackParamList, 'TaskTracking'>;
 
 export default function TaskTrackingScreen({ navigation, route }: Props) {
-  const { task, autoReject = false, resumeOnHold = false } = route.params;
+  const { task, initialStep = 'actions', resumeOnHold = false } = route.params;
 
   return (
     <View style={styles.root}>
       <TaskTrackingSheet
         task={task}
-        autoReject={autoReject}
+        initialStep={initialStep}
         resumeOnHold={resumeOnHold}
         navigation={navigation}
         onClose={() => navigation.goBack()}

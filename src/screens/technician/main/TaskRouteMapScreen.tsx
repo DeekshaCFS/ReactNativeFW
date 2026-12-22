@@ -3,11 +3,12 @@
 // Java StartTaskTrackingFragmentNew (start_task_tracking_frag.xml): the map fills the screen, a
 // collapsible task card floats under the app header, START NAVIGATION / Skip sit at the bottom
 // and, once navigation was started or skipped, the "Have you reached your destination?" card.
+import {MAP_PROVIDER} from '../../../config/mapProvider';
 import React, { useState, useRef, useEffect } from 'react';
 import {
   View, Text, StyleSheet, Pressable, Animated, LayoutAnimation, Linking, Alert, Platform, Image,
 } from 'react-native';
-import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
+import MapView, { Marker, Polyline } from 'react-native-maps';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { COLORS } from '../../../theme/theme';
 import { ms, sp, useAppHeaderHeight } from '../../../utils/responsive';
@@ -40,7 +41,7 @@ export default function TaskRouteMapScreen({ navigation, route }: Props) {
   // permission and reads the technician's current position as soon as the
   // screen loads (the origin of the route and of the technician marker).
   useEffect(() => {
-    (async () => {
+    void (async () => {
       const granted = await requestLocationPermission();
       if (!granted) return;
       try {
@@ -87,7 +88,7 @@ export default function TaskRouteMapScreen({ navigation, route }: Props) {
     if (!currentPosition || !destination) return;
     let cancelled = false;
     setRouteFailed(false);
-    fetchDrivingRoute(currentPosition, destination).then(r => {
+    void fetchDrivingRoute(currentPosition, destination).then(r => {
       if (cancelled) return;
       setRoute(r);
       setRouteFailed(!r);
@@ -101,7 +102,7 @@ export default function TaskRouteMapScreen({ navigation, route }: Props) {
   const chevronRotation = useRef(new Animated.Value(0));
 
   const toggleCard = (forceExpand?: boolean) => {
-    const shouldExpand = forceExpand !== undefined ? forceExpand : !cardExpanded;
+    const shouldExpand = forceExpand ?? !cardExpanded;
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setCardExpanded(shouldExpand);
     Animated.timing(chevronRotation.current, {
@@ -125,17 +126,33 @@ export default function TaskRouteMapScreen({ navigation, route }: Props) {
       return;
     }
 
-    const nativeNavUrl = `google.navigation:q=${lat},${lng}`;
-    const webFallbackUrl = `https://maps.google.com/maps?daddr=${lat},${lng}`;
+    // iOS: try Google Maps app, then Apple Maps (built in, always available), then the web link.
+    // Android: keep the Google navigation intent, then the web link.
+    const candidates = Platform.OS === 'ios'
+      ? [
+          `comgooglemaps://?daddr=${lat},${lng}&directionsmode=driving`,
+          `maps://?daddr=${lat},${lng}`,
+          `https://maps.google.com/maps?daddr=${lat},${lng}`,
+        ]
+      : [
+          `google.navigation:q=${lat},${lng}`,
+          `https://maps.google.com/maps?daddr=${lat},${lng}`,
+        ];
 
-    try {
-      const canOpenNative = await Linking.canOpenURL(nativeNavUrl);
-      if (canOpenNative) {
-        await Linking.openURL(nativeNavUrl);
-      } else {
-        await Linking.openURL(webFallbackUrl);
+    let opened = false;
+    for (const url of candidates) {
+      try {
+        if (await Linking.canOpenURL(url)) {
+          await Linking.openURL(url);
+          opened = true;
+          break;
+        }
+      } catch (error) {
+        console.log('[startNavigation] could not open', url, error);
       }
-    } catch {
+    }
+
+    if (!opened) {
       showToast(t('rn_please_install_a_maps_application_to_conti'));
       return;
     }
@@ -156,15 +173,15 @@ export default function TaskRouteMapScreen({ navigation, route }: Props) {
     navigation.navigate('TaskExecution', { task });
   };
 
-  const customerNumber = task.ContactNo && task.ContactNo.trim() ? task.ContactNo : 'NA';
+  const customerNumber = task.ContactNo?.trim() ? task.ContactNo : 'NA';
   // Java: with the TeleCMI module on, the customer's number is hidden.
   const masked = getCurrentUserProfile().teleCmiModuleFlag === 'true';
 
   const handleCall = () => {
     const phone = task.ContactNo ?? task.TechContactNo;
     // Java: TeleCMI module on -> bridged call (number stays hidden); otherwise the dialer.
-    if (masked) placeTeleCmiCall(phone);
-    else if (phone && phone.trim()) Linking.openURL(`tel:${phone}`);
+    if (masked) void placeTeleCmiCall(phone);
+    else if (phone?.trim()) void Linking.openURL(`tel:${phone}`);
     else showToast(t('contact_no_is_not_available'));
   };
 
@@ -208,7 +225,7 @@ export default function TaskRouteMapScreen({ navigation, route }: Props) {
       <MapView
         ref={mapRef}
         style={styles.map}
-        provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
+        provider={MAP_PROVIDER}
         customMapStyle={FIELDWEB_MAP_STYLE}
         // Java: my-location button off, zoom controls on; the technician is drawn as a marker.
         showsUserLocation={false}

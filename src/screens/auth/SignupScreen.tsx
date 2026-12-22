@@ -1,3 +1,4 @@
+import { numpadAccessoryId } from '../../components/NumpadDoneBar';
 // src/screens/auth/SignupScreen.tsx
 // Java: TouchLessSignupActivity / touchless_signup_activity.xml
 import {
@@ -48,11 +49,14 @@ type AuthStackParamList = {
   };
 };
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 
 // Java wraps these in a ConstraintLayout that centres the content vertically.
 // Java requestEmail() only: no ID token / server client id needed.
-GoogleSignin.configure({});
+GoogleSignin.configure({
+  iosClientId:
+    '589569957120-t7punj6qrsqerhih7j4ppvgdu2p09i20.apps.googleusercontent.com',
+});
 
 const CENTER_CONTENT = { justifyContent: 'center' as const };
 
@@ -72,11 +76,11 @@ export default function SignupScreen() {
   const [bioAvailable, setBioAvailable] = useState(false);
 
   // Same rule as Login: the biometric option only shows when the device can authenticate.
-  useEffect(() => { isBiometricAvailable().then(setBioAvailable); }, []);
+  useEffect(() => { void isBiometricAvailable().then(setBioAvailable); }, []);
 
 
   useEffect(() => {
-    (async () => {
+    void (async () => {
       try {
         const res = await getCountryList();
         if (res.Code === '200' && res.ResultData) {
@@ -138,6 +142,64 @@ export default function SignupScreen() {
     await signup(undefined, undefined, true);
   };
 
+  // Asks the server for the signup OTP. Returns its result, or null once the failure has been shown.
+  const requestSignupOtp = async (contact: string, sendEmail: boolean, countryDetailsId: number) => {
+    // legacy sends RAW mobile number + CountryDetailsId separately — no dial-code concatenation
+    const response = await getOtpRegister({
+      EmailId: sendEmail ? contact : '',
+      ContactNo: sendEmail ? '' : contact,
+      CountryDetailsId: countryDetailsId,
+    });
+    if (response.Code === '404') {
+      showFailureMsg(response.Message || 'Something went wrong. Please try again.');
+      if (response.Message?.toLowerCase().includes('already exist')) {
+        navigation.navigate('Login');
+      }
+      return null;
+    }
+    const result = response?.ResultData;
+    if (response.Code !== '200' || !result?.OTP) {
+      showFailureMsg(t('rn_failed_to_get_otp_please_try_again'));
+      return null;
+    }
+    return { OTP: result.OTP, TouchlessSignupId: result.TouchlessSignupId ?? 0 };
+  };
+
+  // Mobile / typed e-mail / Google e-mail — whichever identifies this sign-up.
+  const resolveContact = (googleEmail?: string) => {
+    if (typeof googleEmail === 'string') return googleEmail;
+    return useEmail ? email.trim() : mobile;
+  };
+
+  // Moves on once the OTP request succeeded: Google / biometric sign-ups skip the OTP screen.
+  const continueAfterOtpRequest = (
+    result: { OTP: number; TouchlessSignupId: number },
+    contact: string,
+    country: NonNullable<typeof selectedCountry>,
+    skipOtp: boolean,
+    googleName?: string,
+  ) => {
+    if (skipOtp) {
+      // Java navigateToWelcome(): Google / biometric sign-ups skip OTP verification.
+      navigation.navigate('CompanyDetails', {
+        emailOrContactNo: contact,
+        touchlessSignupId: result.TouchlessSignupId,
+        countryDetailsId: country.CountryDetailsId ?? 0,
+        displayName: googleName,
+      });
+      return;
+    }
+    navigation.navigate('Otp', {
+      mobile: contact,
+      countryCode: country.CountryCode ?? '',
+      countryDetailsId: country.CountryDetailsId,
+      touchlessSignupId: result.TouchlessSignupId,
+      serverOtp: result.OTP,
+      token: '', userId: 0, role: '',
+      flow: 'signup',
+    });
+  };
+
   const signup = async (googleEmail?: string, googleName?: string, skipOtp = false) => {
     if (loading) return; // guard against double-fire from keyboard submit + button tap
     const fromGoogle = typeof googleEmail === 'string';
@@ -150,49 +212,12 @@ export default function SignupScreen() {
       showFailureMsg(t('rn_please_select_your_country'));
       return;
     }
-    const contact = fromGoogle ? googleEmail : useEmail ? email.trim() : mobile;
-    const sendEmail = fromGoogle || useEmail;
+    const contact = resolveContact(googleEmail);
     try {
       setLoading(true);
-      // legacy sends RAW mobile number + CountryDetailsId separately — no dial-code concatenation
-      const response = await getOtpRegister({
-        EmailId: sendEmail ? contact : '',
-        ContactNo: sendEmail ? '' : contact,
-        CountryDetailsId: selectedCountry.CountryDetailsId ?? 0,
-      });
-      if (response.Code === '404') {
-        showFailureMsg(response.Message || 'Something went wrong. Please try again.');
-        if (response.Message?.toLowerCase().includes('already exist')) {
-          navigation.navigate('Login');
-        }
-        return;
-      }
-      const result = response?.ResultData;
-      if (response.Code !== '200' || !result?.OTP) {
-        showFailureMsg(t('rn_failed_to_get_otp_please_try_again'));
-        return;
-      }
-
-      if (fromGoogle || skipOtp) {
-        // Java navigateToWelcome(): Google / biometric sign-ups skip OTP verification.
-        navigation.navigate('CompanyDetails', {
-          emailOrContactNo: contact,
-          touchlessSignupId: result.TouchlessSignupId ?? 0,
-          countryDetailsId: selectedCountry.CountryDetailsId ?? 0,
-          displayName: googleName,
-        });
-        return;
-      }
-
-      navigation.navigate('Otp', {
-        mobile: contact,
-        countryCode: selectedCountry.CountryCode ?? '',
-        countryDetailsId: selectedCountry.CountryDetailsId,
-        touchlessSignupId: result.TouchlessSignupId ?? 0,
-        serverOtp: result.OTP,
-        token: '', userId: 0, role: '',
-        flow: 'signup',
-      });
+      const result = await requestSignupOtp(contact, fromGoogle || useEmail, selectedCountry.CountryDetailsId ?? 0);
+      if (!result) return;
+      continueAfterOtpRequest(result, contact, selectedCountry, fromGoogle || skipOtp, googleName);
     } catch (err: any) {
       showFailureMsg(err?.message || 'Something went wrong');
     } finally {
@@ -274,6 +299,7 @@ export default function SignupScreen() {
                 placeholder={t('enter_your_mobile_number')}
                 placeholderTextColor={COLORS.authText}
                 keyboardType="number-pad"
+                inputAccessoryViewID={numpadAccessoryId("number-pad")}
                 maxLength={15}
                 style={[GlobalStyles.input, !!error && GlobalStyles.inputError]}
                 onChangeText={t => { setMobile(t); if (error) setError(''); }}

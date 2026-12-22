@@ -26,7 +26,7 @@ export default function DisclaimerModal({ visible, disclaimerHtml, loading, onAc
       showFailureMsg(t('click_on_agree'));
       return;
     }
-    onAccept();
+    void onAccept();
   };
 
   return (

@@ -31,6 +31,7 @@ import { showToast } from '../../utils/toast';
 
 import { useTranslation } from 'react-i18next';
 import { tr } from '../../i18n/tr';
+import { withKeys } from '../../utils/listKeys';
 type Props = {
   visible: boolean;
   employee: EmployeeListItem | null;
@@ -58,13 +59,8 @@ const getDotColor = (record: TechMonthlyAttendanceResultData | undefined, cellDa
 
 const statusColor = (record: TechMonthlyAttendanceResultData | undefined) => {
   if (!record) return '#f87171';
-  return record.Attendance === 'Present'
-    ? '#22c55e'
-    : record.Attendance === 'Idle'
-    ? '#f59e0b'
-    : record.Attendance === 'OnLeave'
-    ? '#000'
-    : '#f87171';
+  const colors: Record<string, string> = { Present: '#22c55e', Idle: '#f59e0b', OnLeave: '#000' };
+  return colors[record.Attendance ?? ''] ?? '#f87171';
 };
 
 const formatTime = (dateStr?: string) => {
@@ -92,7 +88,7 @@ const EmployeeAttendanceModal: React.FC<Props> = ({visible, employee, onClose}) 
     if (!visible || !employee?.EmployeeNumber) return;
     let cancelled = false;
 
-    (async () => {
+    void (async () => {
       setLoading(true);
       try {
         const year = viewedMonth.getFullYear();
@@ -184,7 +180,16 @@ const EmployeeAttendanceModal: React.FC<Props> = ({visible, employee, onClose}) 
         </Pressable>,
       );
     }
-    return cells;
+    // Build explicit rows of exactly 7 days, so a row can never wrap early.
+    const rows = [];
+    for (let r = 0; r < cells.length; r += 7) {
+      rows.push(
+        <View key={`row${r}`} style={styles.weekLine}>
+          {cells.slice(r, r + 7)}
+        </View>,
+      );
+    }
+    return rows;
   };
 
   return (
@@ -234,8 +239,8 @@ const EmployeeAttendanceModal: React.FC<Props> = ({visible, employee, onClose}) 
               </View>
 
               <View style={styles.weekRow}>
-                {DAYS.map((d, i) => (
-                  <Text key={i} style={styles.weekText}>
+                {withKeys(DAYS).map(({ item: d, key: iKey }) => (
+                  <Text key={iKey} style={styles.weekText}>
                     {d}
                   </Text>
                 ))}
@@ -361,21 +366,22 @@ const styles = StyleSheet.create({
   },
   weekRow: {
     flexDirection: 'row',
-    justifyContent: 'space-evenly',
   },
   weekText: {
-    width: '14%',
+    flex: 1,
     textAlign: 'center',
     color: '#84868a',
     fontWeight: '500',
     fontSize: sp(13),
   },
   calendarGrid: {
+    // Rows are stacked vertically; each row holds 7 equal columns (see weekLine).
+  },
+  weekLine: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
   },
   dayCell: {
-    width: '14%',
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     marginVertical: vs(3),

@@ -1,19 +1,17 @@
+import { numpadAccessoryId } from '../../components/NumpadDoneBar';
 // src/screens/auth/OtpScreen.tsx
 import {
-  View, TextInput, Text, Image, ImageBackground,
-  TouchableOpacity, StyleSheet, Pressable,
+  View, TextInput, Text, Image, ImageBackground, StyleSheet, Pressable,
   KeyboardAvoidingView, ScrollView, Platform, StatusBar,
 } from 'react-native';
 import { useState, useRef, useEffect } from 'react';
-import { useRoute, useNavigation } from '@react-navigation/native';
-import { RouteProp } from '@react-navigation/native';
+import { useRoute, useNavigation, RouteProp } from '@react-navigation/native';
 import { COLORS } from '../../theme/theme';
 import { GlobalStyles } from '../../styles/globalStyles';
 import { AuthBackButton } from '../../components/AuthExtras';
-import { completeLogin } from '../../utils/completeLogin';
+import { completeLogin, type LoginSession } from '../../utils/completeLogin';
 import { isAccountEnabled, isBiometricAvailable, promptBiometric, addBiometricAccount } from '../../utils/biometricAuth';
 import BiometricEnableDialog from '../../components/BiometricEnableDialog';
-import type { LoginSession } from '../../utils/completeLogin';
 import { urlLogin } from '../../api/auth/loginService';
 import { getOtpRegister } from '../../api/signUp/signUpService';
 import { getAndroidId } from '../../utils/deviceId';
@@ -26,7 +24,7 @@ import { tr } from '../../i18n/tr';
 type AuthStackParamList = {
   Otp: {
     mobile: string; serverOtp: number; token: string;
-    userId: number; role: string; ownerId: number;
+    userId: number; role: string; groupId?: number; ownerId: number;
     flow: 'login' | 'signup';
     countryDetailsId?: number;
     touchlessSignupId?: number;
@@ -39,6 +37,8 @@ type AuthStackParamList = {
 };
 
 const OTP_LENGTH = 4;
+// Fixed ids for the OTP boxes (the boxes never reorder), so keys are not array positions.
+const OTP_BOX_KEYS = Array.from({ length: OTP_LENGTH }, (_, n) => `otp-box-${n}`);
 const OTP_EXPIRY_SECONDS = 270;
 const RESEND_COOLDOWN = 60;
 
@@ -47,12 +47,12 @@ export default function OtpScreen() {
   const route = useRoute<RouteProp<AuthStackParamList, 'Otp'>>();
   const navigation = useNavigation<any>();
   const {
-    mobile, serverOtp, token, userId, role, ownerId,
+    mobile, serverOtp, token, userId, role, groupId, ownerId,
     flow, countryDetailsId, touchlessSignupId,
   } = route.params;
 
-  const [otp, setOtp] = useState<string[]>(Array(OTP_LENGTH).fill(''));
-  const [focusedIndex, setFocusedIndex] = useState(0);
+  const [otp, setOtp] = useState<string[]>(new Array(OTP_LENGTH).fill(''));
+  const [, setFocusedIndex] = useState(0);
   const [expiryTimer, setExpiryTimer] = useState(OTP_EXPIRY_SECONDS);
   const [resendTimer, setResendTimer] = useState(0);
   const [otpExpired, setOtpExpired] = useState(false);
@@ -72,7 +72,7 @@ export default function OtpScreen() {
     await completeLogin(sess);
   };
 
-  const inputRefs = useRef<Array<TextInput | null>>(Array(OTP_LENGTH).fill(null));
+  const inputRefs = useRef<Array<TextInput | null>>(new Array(OTP_LENGTH).fill(null));
   const isOtpComplete = otp.every((d) => d !== '');
 
   useEffect(() => { inputRefs.current[0]?.focus(); }, []);
@@ -122,7 +122,7 @@ export default function OtpScreen() {
       }
 
       // flow === 'login'
-      const session = { userId, token, role, ownerId, mobile };
+      const session = { userId, token, role, groupId, ownerId, mobile };
       // First login on this device: offer Fingerprint / Face / MPIN quick login before entering
       // the app. The session is persisted by the setup screen (or its "Maybe later").
       if ((await isBiometricAvailable()) && !(await isAccountEnabled(session.mobile))) {
@@ -155,7 +155,7 @@ export default function OtpScreen() {
         });
         newOtp = Number(response?.ResultData?.OTP);
       }
-      setOtp(Array(OTP_LENGTH).fill(''));
+      setOtp(new Array(OTP_LENGTH).fill(''));
       setExpiryTimer(OTP_EXPIRY_SECONDS);
       setOtpExpired(false);
       setResendTimer(RESEND_COOLDOWN);
@@ -220,12 +220,13 @@ export default function OtpScreen() {
           </Text>
 
           <View style={styles.otpRow}>
-            {otp.map((digit, index) => (
+            {OTP_BOX_KEYS.map((boxKey, index) => (
               <TextInput
-                key={index}
+                key={boxKey}
                 ref={(ref) => { inputRefs.current[index] = ref; }}
-                value={digit}
+                value={otp[index]}
                 keyboardType="number-pad"
+                inputAccessoryViewID={numpadAccessoryId("number-pad")}
                 maxLength={1}
                 onChangeText={(val) => handleOtpChange(val, index)}
                 onKeyPress={({ nativeEvent }) => handleKeyPress(nativeEvent.key ?? '', index)}

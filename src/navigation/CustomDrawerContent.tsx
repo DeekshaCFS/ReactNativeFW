@@ -1,8 +1,8 @@
 // src/navigation/CustomDrawerContent.tsx
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, Pressable, Image, PermissionsAndroid, Platform } from 'react-native';
 import Modal from '../components/AppModal';
-import Ionicons from 'react-native-vector-icons/Ionicons';
+import RippleTouchable from '../components/RippleTouchable';
 import {
   ItemInventoryDrawerIcon,
   PassbookDrawerIcon,
@@ -14,26 +14,25 @@ import {
   SettingsDrawerIcon,
   RoutineServiceDrawerIcon,
   CheckOutDrawerIcon,
+  AttendanceDrawerIcon,
 } from '../components/DrawerIcons';
 import { PencilEditIcon } from '../components/DialogIcons';
 import { DrawerContentComponentProps } from '@react-navigation/drawer';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '../theme/theme';
-import { useState, useEffect } from 'react';
+import { usesAdminShell, needsCheckIn } from '../utils/userRole';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Geolocation from 'react-native-geolocation-service';
 import { attendanceCheckOut, getUserDetails } from '../api';
+import { stopTaskTracking } from '../tracking/trackingController';
 import type { UserDetailsResultData } from '../api/users/users.types';
 import { authEvents, AUTH_CHANGED } from '../utils/authEvents';
-import { ms, sp, scale } from '../utils/responsive';
-import { checkedInTodayKey } from '../utils/attendanceKey';
+import { ms, sp } from '../utils/responsive';
 import { setPassbookTabOrder } from '../state/passbookTabOrder';
 import { showFailureMsg, showSuccessMsg } from '../utils/toast';
 
 import {useTranslation} from 'react-i18next';
 import { tr } from '../i18n/tr';
-// Same local-date key Home writes on check-in (see utils/attendanceKey.ts).
-const todayKey = checkedInTodayKey;
 
 const requestLocationPermission = async (): Promise<boolean> => {
   if (Platform.OS !== 'android') return true;
@@ -63,14 +62,18 @@ export default function CustomDrawerContent({ navigation }: DrawerContentCompone
 
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [showCheckOutModal, setShowCheckOutModal] = useState(false);
-  const [name, setName] = useState<string | null>(null);
+  const [, setName] = useState<string | null>(null);
   const [profile, setProfile] = useState<UserDetailsResultData | null>(null);
   const [phone, setPhone] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const [role, setRole] = useState<string | null>(null);
+  const [groupId, setGroupId] = useState<string | null>(null);
   const [photoLoadFailed, setPhotoLoadFailed] = useState(false);
 
-  const isAdmin = role?.toLowerCase() === 'admin' || role?.toLowerCase() === 'owner';
+  const isAdmin = usesAdminShell(role, groupId);
+  const showCheckOut = needsCheckIn(role, groupId);
+  // Sub-admin drawer: Attendance (Java HomeActivityNew R.id.attendance). Owner hides it in Java.
+  const showAttendance = needsCheckIn(role, groupId);
   // Route name differs per role — see DrawerNavigator (AdminTabs → AdminStack,
   // TechnicianTabs → TechnicianStack).
   const tabsRoute = isAdmin ? 'AdminTabs' : 'TechnicianTabs';
@@ -83,10 +86,12 @@ export default function CustomDrawerContent({ navigation }: DrawerContentCompone
       const storedPhone  = await AsyncStorage.getItem('username');
       const storedUserId = await AsyncStorage.getItem('uid');
       const storedRole   = await AsyncStorage.getItem('role');
+      const storedGroup  = await AsyncStorage.getItem('group_id');
       setName(storedName);
       setPhone(storedPhone);
       setUserId(storedUserId);
       setRole(storedRole);
+      setGroupId(storedGroup);
 
       if (storedUserId) {
         try {
@@ -101,7 +106,7 @@ export default function CustomDrawerContent({ navigation }: DrawerContentCompone
         }
       }
     };
-    loadSession();
+    void loadSession();
   }, []);
 
   useEffect(() => {
@@ -131,7 +136,8 @@ export default function CustomDrawerContent({ navigation }: DrawerContentCompone
         CheckOutPlace: `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`,
       });
       if (response?.Code === '200') {
-        await AsyncStorage.removeItem(todayKey());
+        // Java AlertDialog: cancelAlarm() stops the location alarm and GPS/battery status on check-out.
+        void stopTaskTracking();
         setShowCheckOutModal(false);
         // Java: showSuccessMsg(checkOut.getMessage()) -- the server text ("Check out successfully.").
         showSuccessMsg(response?.Message || 'Check out successfully.');
@@ -150,7 +156,7 @@ export default function CustomDrawerContent({ navigation }: DrawerContentCompone
       // clears user group, zone, disclaimer flag, health-safety flags, app-tour flag, permission
       // flag, and country code/symbol — if any of those are tracked in AsyncStorage elsewhere in
       // this app (vs. Redux/context), they should be cleared here too under their real key names.
-      await AsyncStorage.multiRemove(['token', 'uid', 'owner_id', 'name', 'username', 'role']);
+      await AsyncStorage.multiRemove(['token', 'uid', 'owner_id', 'name', 'username', 'role', 'group_id']);
       authEvents.emit(AUTH_CHANGED);
     } catch (err) {
       console.log('Logout error:', err);
@@ -218,17 +224,23 @@ export default function CustomDrawerContent({ navigation }: DrawerContentCompone
             { icon: 'Passbook',                 label: t('title_passbook'),         section: 'Passbook' },
             { icon: 'Amc',              label: t('title_amc'),              section: 'AMC' },
             { icon: 'Services',                 label: t('title_add_services'),         section: 'Services' },
-            { icon: 'Accounts',          label: 'Accounts',         section: 'Accounts' },
-            { icon: 'Leads',                 label: 'Leads',            section: 'Leads' },
-            { icon: 'BrandPng',              label: 'Brand Management', section: 'Brand Management' },
+            { icon: 'Accounts',          label: tr('Accounts'),         section: 'Accounts' },
+            { icon: 'Leads',                 label: tr('Leads'),            section: 'Leads' },
+            { icon: 'BrandPng',              label: tr('Brand Management'), section: 'Brand Management' },
+            ...(showAttendance
+              ? [{ icon: 'Attendance', label: t('attendance'), screen: 'Attendance' }]
+              : []),
             { icon: 'FieldwebAi',       label: t('AI'),      screen: 'FieldWeb AI' },
-            { icon: 'DemoPng',         label: 'Book App Demo',    screen: 'Book App Demo' },
+            { icon: 'DemoPng',         label: tr('Book App Demo'),    screen: 'Book App Demo' },
             { icon: 'Settings',               label: t('settings'),         screen: 'Settings' },
+            ...(showCheckOut
+              ? [{ icon: 'CheckOut',   label: t('title_check_out'),       screen: null }]
+              : []),
           ]
         : [
             { icon: 'ItemInventory',                   label: t('item_inventory'),  screen: 'Issued Items' },
             { icon: 'Passbook',                   label: t('expenditure'),     screen: 'Expenditure' },
-            { icon: 'RoutineService',                   label: 'Routine Service', screen: 'Routine Service' },
+            { icon: 'RoutineService',                   label: tr('Routine Service'), screen: 'Routine Service' },
             { icon: 'FieldwebAi',       label: t('AI'),     screen: 'FieldWeb AI' },
             { icon: 'Settings',               label: t('settings'),        screen: 'Settings' },
             { icon: 'CheckOut',   label: t('title_check_out'),       screen: null },
@@ -319,6 +331,7 @@ const DRAWER_SVG_ICONS: Record<string, React.ComponentType<{ size?: number; colo
   Settings: SettingsDrawerIcon,
   RoutineService: RoutineServiceDrawerIcon,
   CheckOut: CheckOutDrawerIcon,
+  Attendance: AttendanceDrawerIcon,
 };
 const DRAWER_PNG_ICONS: Record<string, any> = {
   BrandPng: require('../../assets/images/drawer_brand.png'),
@@ -328,14 +341,14 @@ const DRAWER_PNG_ICONS: Record<string, any> = {
 function DrawerItem({ icon, label, onPress }: DrawerItemProps) {
   const SvgIcon = DRAWER_SVG_ICONS[icon];
   return (
-    <Pressable style={styles.item} onPress={onPress}>
+    <RippleTouchable style={styles.item} onPress={onPress}>
       {SvgIcon ? (
         <SvgIcon size={ms(24)} color={COLORS.textBlack} />
       ) : (
         <Image source={DRAWER_PNG_ICONS[icon]} style={styles.itemIcon} resizeMode="contain" />
       )}
       <Text style={styles.label}>{label}</Text>
-    </Pressable>
+    </RippleTouchable>
   );
 }
 

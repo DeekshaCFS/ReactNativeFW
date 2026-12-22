@@ -1,3 +1,4 @@
+import { numpadAccessoryId } from './NumpadDoneBar';
 // src/components/DecimalInput.tsx
 //
 // Shared input for every numeric (amount / price / quantity / percentage / reading) field:
@@ -15,7 +16,7 @@ import React, { useState } from 'react';
 import { View, Text, TextInput, StyleSheet } from 'react-native';
 import { COLORS } from '../theme/theme';
 import { ms, sp } from '../utils/responsive';
-import { AMOUNT_DECIMALS, sanitizeDecimalInput } from '../utils/decimal';
+import { AMOUNT_DECIMALS, decimalsAfterWhole, limitDecimalInput } from '../utils/decimal';
 
 export const DECIMAL_PLACEHOLDER = (0).toFixed(AMOUNT_DECIMALS); // "0.000"
 
@@ -27,19 +28,25 @@ export const padDecimal = (text: string, decimals: number = AMOUNT_DECIMALS): st
   return Number.isFinite(n) ? n.toFixed(decimals) : t;
 };
 
-const WRAPPER_KEYS = [
+const WRAPPER_KEYS = new Set<string>([
   'flex', 'flexGrow', 'flexShrink', 'flexBasis', 'width', 'minWidth', 'maxWidth', 'margin', 'marginTop',
   'marginBottom', 'marginLeft', 'marginRight', 'marginHorizontal', 'marginVertical', 'alignSelf',
-];
+]);
 
 type Props = Omit<React.ComponentProps<typeof TextInput>, 'keyboardType' | 'maxLength'> & {
   /** Floating caption on the border (used when the field has no separate label). */
   label?: string;
   /** Background behind the floating caption; match the surface the field sits on. */
   labelBackground?: string;
-  /** Digits allowed before the point (default 9). */
+  /** Digits allowed before the point (default: maxTotalDigits when set, else 9). */
   maxIntDigits?: number;
   decimals?: number;
+  /**
+   * Caps the whole value as typed, counting the decimal point too (e.g. 10 means at most
+   * 10 characters such as "1234567.89" or "1234567890"). The decimals shrink to fit the
+   * whole part and the point, and the padding on blur respects the same limit.
+   */
+  maxTotalDigits?: number;
   /** Whole numbers only (quantities): number keyboard, digits only, no "0.000" padding. */
   integer?: boolean;
 };
@@ -47,8 +54,9 @@ type Props = Omit<React.ComponentProps<typeof TextInput>, 'keyboardType' | 'maxL
 export default function DecimalInput({
   label,
   labelBackground = COLORS.white,
-  maxIntDigits = 9,
+  maxIntDigits: maxIntDigitsProp,
   decimals: decimalsProp = AMOUNT_DECIMALS,
+  maxTotalDigits,
   integer = false,
   value,
   onChangeText,
@@ -59,9 +67,13 @@ export default function DecimalInput({
   ...rest
 }: Props) {
   const decimals = integer ? 0 : decimalsProp;
+  const integerMaxDigits = maxIntDigitsProp ?? 9;
   const [focused, setFocused] = useState(false);
   const raw = value ?? '';
-  const shown = integer ? raw : focused ? raw : padDecimal(raw, decimals);
+  // Decimals allowed after a given whole part. With maxTotalDigits the decimal point also
+  // counts toward the limit, so the whole part plus '.' plus decimals fits in maxTotalDigits.
+  const decimalsFor = (whole: string) => decimalsAfterWhole(whole, maxTotalDigits, decimals);
+  const shown = integer || focused ? raw : padDecimal(raw, decimalsFor(raw.split('.')[0] ?? ''));
 
   const input = (
     <TextInput
@@ -69,6 +81,7 @@ export default function DecimalInput({
       style={label ? [omitWrapperKeys(style), { marginBottom: 0 }] : style}
       value={shown}
       keyboardType={integer ? 'number-pad' : 'decimal-pad'}
+      inputAccessoryViewID={numpadAccessoryId(integer ? 'number-pad' : 'decimal-pad')}
       placeholder={placeholder ?? (integer ? '0' : padDecimal('0', decimals))}
       placeholderTextColor={rest.placeholderTextColor ?? COLORS.lightGray}
       onFocus={e => {
@@ -77,17 +90,14 @@ export default function DecimalInput({
       }}
       onChangeText={t => {
         if (integer) {
-          onChangeText?.(t.replace(/\D/g, '').slice(0, maxIntDigits));
+          onChangeText?.(t.replace(/\D/g, '').slice(0, integerMaxDigits));
           return;
         }
-        const clean = sanitizeDecimalInput(t, decimals);
-        const [whole, frac] = clean.split('.');
-        const capped = whole.length > maxIntDigits ? whole.slice(0, maxIntDigits) : whole;
-        onChangeText?.(frac === undefined ? capped : `${capped}.${frac}`);
+        onChangeText?.(limitDecimalInput(t, {maxTotalDigits, maxIntDigits: maxIntDigitsProp, decimals}));
       }}
       onBlur={e => {
         setFocused(false);
-        const padded = integer ? raw : padDecimal(raw, decimals);
+        const padded = integer ? raw : padDecimal(raw, decimalsFor(raw.split('.')[0] ?? ''));
         if (padded && padded !== raw) onChangeText?.(padded);
         onBlur?.(e);
       }}
@@ -106,14 +116,14 @@ export default function DecimalInput({
 function pickWrapperKeys(style: any) {
   const flat: Record<string, any> = StyleSheet.flatten(style) ?? {};
   const out: Record<string, any> = {};
-  Object.keys(flat).forEach(k => { if (WRAPPER_KEYS.includes(k)) out[k] = flat[k]; });
+  Object.keys(flat).forEach(k => { if (WRAPPER_KEYS.has(k)) out[k] = flat[k]; });
   return out;
 }
 
 function omitWrapperKeys(style: any) {
   const flat: Record<string, any> = StyleSheet.flatten(style) ?? {};
   const out: Record<string, any> = {};
-  Object.keys(flat).forEach(k => { if (!WRAPPER_KEYS.includes(k)) out[k] = flat[k]; });
+  Object.keys(flat).forEach(k => { if (!WRAPPER_KEYS.has(k)) out[k] = flat[k]; });
   return out;
 }
 

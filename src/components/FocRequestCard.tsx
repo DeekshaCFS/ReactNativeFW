@@ -15,7 +15,7 @@ import { tr } from '../i18n/tr';
 // dd-mm-yyyy from an ISO date, '' when unparsable.
 export const formatFocDate = (iso?: string | null): string => {
   const d = new Date(String(iso ?? ''));
-  if (isNaN(d.getTime())) return '';
+  if (Number.isNaN(d.getTime())) return '';
   const dd = String(d.getDate()).padStart(2, '0');
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   return `${dd}-${mm}-${d.getFullYear()}`;
@@ -69,8 +69,9 @@ export const FocRequestCard = ({
       <Text style={styles.reqText}>#REQ {requestId}</Text>
       <Text style={styles.issueLabel}>{i18n.t('issue') + ':'} </Text>
       <Text style={styles.issueValue}>{isIssue ? tr('Yes') : 'No'}</Text>
-      <Text style={styles.dateLabel}>{i18n.t('date')}</Text>
-      <Text style={styles.dateValue}>{date}</Text>
+      <Text style={styles.dateLabel}>
+        {i18n.t('date')} <Text style={styles.dateValue}>{date}</Text>
+      </Text>
       <View style={styles.flexGrow} />
     </View>
 
@@ -251,7 +252,6 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   dateValue: {
-    flexGrow: 1,
     color: COLORS.lightGray,
     fontSize: sp(12),
     fontWeight: 'bold',

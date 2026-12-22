@@ -1,24 +1,12 @@
 // src/screens/admin/AddItemModal.tsx
 
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import HelpVideoButton, {HELP_VIDEOS} from '../../components/HelpVideoButton';
+import React, { useCallback, useEffect, useState } from 'react';
 import {ms, sp} from '../../utils/responsive';
 import {ensureSuccess} from '../../utils/apiResponse';
 import {sanitizeDecimalInput} from '../../utils/decimal';
 import Ionicons from 'react-native-vector-icons/Ionicons';
-import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Modal from '../../components/AppModal';
 import SearchPickerModal from '../../components/SearchPickerModal';
 import {
@@ -28,12 +16,7 @@ import {
 import { launchCameraWithPermission } from '../../utils/cameraPermission';
 import {addItem, editItem, getItemGroup, getItemUnitType} from '../../api/item/itemService';
 import type {AddItem, ItemUnitTypeResultData} from '../../api/item/item.types';
-import {
-  THEME_PRIMARY,
-  getNumberField,
-  getStringField,
-  styles as sharedStyles,
-} from './crmShared';
+import { getNumberField, getStringField, styles as sharedStyles } from './crmShared';
 import {taskStyles} from './AddTaskModal';
 import OutlinedInput from '../../components/OutlinedInput';
 import {QuoteIcon} from '../../components/FabIcons';
@@ -121,9 +104,9 @@ const AddItemModal: React.FC<AddItemModalProps> = ({
   const [itemName, setItemName] = useState('');
   const [itemCode, setItemCode] = useState('');
   const [serialNo, setSerialNo] = useState('');
-  // Java uses dialog_update_edit_item_new for edits: title 'Update Quantity for <name>',
-  // no Item Name or Serial No inputs.
-  const modalTitle = isEditMode ? `Update Quantity for ${itemName}` : 'Add Item';
+  // Java uses dialog_update_edit_item_new for edits: title 'Update Quantity for', the item name
+  // centred below the header, and no Item Name or Serial No inputs.
+  const modalTitle = isEditMode ? t('update_quantity_for') : 'Add Item';
   const [hsnCode, setHsnCode] = useState('');
 
   const [itemGroups, setItemGroups] = useState<LookupOption[]>([]);
@@ -156,7 +139,7 @@ const AddItemModal: React.FC<AddItemModalProps> = ({
   // same way, on modal open, ahead of any inventory-location field this form grows later.
   useEffect(() => {
     if (visible) {
-      requestLocationPermission();
+      void requestLocationPermission();
     }
   }, [visible]);
 
@@ -438,6 +421,7 @@ const AddItemModal: React.FC<AddItemModalProps> = ({
           <View style={styles.modalSheet}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalHeaderTitle}>{modalTitle}</Text>
+              {isEditMode ? null : <HelpVideoButton videoId={HELP_VIDEOS.addItem} />}
               <TouchableOpacity onPress={handleClose}>
                 <Ionicons name="close" style={styles.modalCloseIcon} />
               </TouchableOpacity>
@@ -451,7 +435,9 @@ const AddItemModal: React.FC<AddItemModalProps> = ({
                 contentContainerStyle={styles.modalScrollContent}
                 keyboardShouldPersistTaps="handled"
               >
-                {isEditMode ? null : (
+                {isEditMode ? (
+                  <Text style={itemStyles.editItemName}>{itemName}</Text>
+                ) : (
                   <View style={styles.fieldWrap}>
                     <OutlinedInput
                       style={styles.pillInput}
@@ -512,13 +498,14 @@ const AddItemModal: React.FC<AddItemModalProps> = ({
                   <Text style={itemStyles.blockLabel}>{t('unit')}</Text>
                 </View>
                 <View style={styles.fieldRow}>
-                  {/* dialog_add_item: rounded_border stepper; the "-" TextView is clipped to an
-                      invisible tap area at the left, the "+" sits at the right. */}
+                  {/* dialog_add_item: rounded_border stepper, "-" at the left and "+" at the right. */}
                   <View style={itemStyles.quantityPill}>
                     <TouchableOpacity
                       style={itemStyles.quantityMinusArea}
                       onPress={handleQuantityDecrement}
-                    />
+                    >
+                      <Text style={itemStyles.quantityPlusText}>-</Text>
+                    </TouchableOpacity>
                     <DecimalInput integer
                       style={itemStyles.quantityInput}
                       value={quantity}
@@ -575,6 +562,7 @@ const AddItemModal: React.FC<AddItemModalProps> = ({
                   <DecimalInput
                     style={[styles.pillInput, itemStyles.halfInput]}
                     label={t('purchaseprice')}
+                    maxTotalDigits={10}
                     placeholderTextColor={COLORS.lightGray}
                     value={purchasePrice}
                     onChangeText={t => setPurchasePrice(sanitizeDecimalInput(t))}
@@ -582,6 +570,7 @@ const AddItemModal: React.FC<AddItemModalProps> = ({
                   <DecimalInput
                     style={[styles.pillInput, itemStyles.halfInput]}
                     label={t('salesprice')}
+                    maxTotalDigits={10}
                     placeholderTextColor={COLORS.lightGray}
                     value={salesPrice}
                     onChangeText={t => setSalesPrice(sanitizeDecimalInput(t))}
@@ -692,6 +681,13 @@ const itemStyles = StyleSheet.create({
   halfInput: {
     flex: 1,
   },
+  editItemName: {
+    fontSize: sp(22),
+    color: COLORS.ink,
+    textAlign: 'center',
+    marginTop: ms(8),
+    marginBottom: ms(20),
+  },
   // Quantity / Unit captions above the stepper row (default 14sp TextViews).
   labelRow: {
     flexDirection: 'row',
@@ -723,6 +719,8 @@ const itemStyles = StyleSheet.create({
   quantityMinusArea: {
     width: ms(36),
     height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   quantityPlusArea: {
     width: ms(36),

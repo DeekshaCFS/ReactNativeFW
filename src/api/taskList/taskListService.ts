@@ -2,14 +2,23 @@
 // Auto-generated from URLConstant.java (TaskList endpoints actually used by the Android app)
 // Request/response types sourced from the shared DTO.zip — see taskList.types.ts
 import apiClient from '../apiClient';
-import type { AddTask, AddTaskResultData, GetBeforeAfterOnHoldTaskImgDTO, GetBeforeAfterOnHoldTaskImgDTOResultData, GetPostedTaskDocDTO, GetPostedTaskDocDTOResultData, DocAttachmentType, QRGetScannedDTO, QRPostDataDTO, RejectedTaskDetailsDTO, RejectedTaskDetailsDTOResultData, TaskClosure, TaskClosureResultData, TasksList, TasksListResultData, UploadTaskDocDTO } from './taskList.types';
+import type { AddTask, AddTaskResultData, GetBeforeAfterOnHoldTaskImgDTO, GetPostedTaskDocDTO, DocAttachmentType, QRGetScannedDTO, QRPostDataDTO, RejectedTaskDetailsDTO, TaskClosure, TasksList, UploadTaskDocDTO } from './taskList.types';
 
 /**
  * Source: URLConstant.Task.ADD_TASK
- * Endpoint: POST TaskList/AddTaskDetails
+ * Endpoint: POST TaskList/AddTaskDetailsOptimised
+ *
+ * The server passes an empty MultipleItemAssigned list to SQL as DBNull, which its
+ * table-valued parameter rejects, so a task without items sends one blank (ItemId 0) row.
  */
 export const addTask = async (data?: Partial<AddTaskResultData>): Promise<AddTask> => {
-  const response = await apiClient.post('TaskList/AddTaskDetails', data);
+  const items = data?.MultipleItemAssigned?.length
+    ? data.MultipleItemAssigned
+    : [{ItemId: 0, ItemQuantity: 0, ItemIssuedId: 0, ItemName: '', UsedItemQty: 0}];
+  const response = await apiClient.post('TaskList/AddTaskDetailsOptimised', {
+    ...data,
+    MultipleItemAssigned: items,
+  });
   return response.data;
 };
 

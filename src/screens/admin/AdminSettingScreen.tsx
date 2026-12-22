@@ -12,7 +12,6 @@ import {useTour, type TourStep} from '../../tour/TourContext';
 import {useNavigation} from '@react-navigation/native';
 import {useTranslation} from 'react-i18next';
 import {AppTourIcon, RateUsIcon, ShareFeedbackIcon, LanguageIcon2, InviteFriendIcon, TermsIcon, PrivacyIcon, RefundIcon, AboutUsIcon, AccountsRowIcon} from '../../components/SettingsIcons';
-import {DeleteAccIcon} from '../../components/JavaIcons';
 import SettingsScreenBase, {type SettingsRow} from '../../components/SettingsScreenBase';
 import LanguagePickerModal from '../../components/LanguagePickerModal';
 import RateUsModal from '../../components/RateUsModal';
@@ -44,7 +43,7 @@ const ADMIN_APP_TOUR_STEPS: TourStep[] = [
   {key: 'employeeTab', titleKey: 'manage_amc', descriptionKey: 'manage_amc_desc'},
   {key: 'headerMenu', titleKey: 'manage_expense_assigned_items', descriptionKey: 'manage_expense_assigned_items_desc'},
   {key: 'headerHelp', titleKey: 'help_and_support_tour', descriptionKey: 'help_and_support_tour', radius: 30},
-  {key: 'profileCompletion', titleKey: 'profile', descriptionKey: 'complete_ur_profile', fixed: {x: 0.2, y: 0.158}, textPosition: 'below'},
+  {key: 'profileCompletion', titleKey: 'profile', descriptionKey: 'complete_ur_profile', textPosition: 'below'},
 ];
 
 export default function AdminSettingScreen() {
@@ -64,12 +63,12 @@ export default function AdminSettingScreen() {
 
   // Java: cardView_AppTour -> dashboard, then the TapTargetSequence above.
   const handleAppTour = () => {
-    navigation.navigate('Home');
-    startTour(ADMIN_APP_TOUR_STEPS);
+    navigation.navigate('Home', {drawerSection: 'Dashboard'});
+    setTimeout(() => startTour(ADMIN_APP_TOUR_STEPS), 300);
   };
 
   const handleSelectLanguage = (code: LanguageCode) => {
-    setAppLanguage(code);
+    void setAppLanguage(code);
     setLangModalVisible(false);
   };
 
@@ -102,7 +101,6 @@ export default function AdminSettingScreen() {
     // Java: cardViewDeleteAccount has a click listener but its onClick case
     // body is empty (commented out) -- the row is a silent dead tap there
     // too, so no onPress here either.
-    {icon: DeleteAccIcon, iconSize: 30, title: t('deleteAccount')},
     {icon: TermsIcon, iconSize: 30, title: t('termsCondition'), route: 'TermsAndConditions'},
     {icon: PrivacyIcon, iconSize: 30, title: t('privacyPolicy'), route: 'PrivacyPolicy'},
     {icon: RefundIcon, iconSize: 30, title: t('refundPolicy'), route: 'RefundPolicy'},

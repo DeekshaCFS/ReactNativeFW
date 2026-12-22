@@ -18,7 +18,7 @@ import {
 } from 'react-native';
 import Modal from '../../../components/AppModal';
 import Ionicons from 'react-native-vector-icons/Ionicons';
-import DateTimePicker, { DateTimePickerChangeEvent } from '@react-native-community/datetimepicker';
+import AppDateTimePicker from '../../../components/AppDateTimePicker';
 import { COLORS } from '../../../theme/theme';
 import { ms, sp, useAppHeaderHeight } from '../../../utils/responsive';
 import OutlinedInput from '../../../components/OutlinedInput';
@@ -31,6 +31,7 @@ import DecimalInput from '../../../components/DecimalInput';
 
 import {useTranslation} from 'react-i18next';
 import { tr } from '../../../i18n/tr';
+import { withKeys } from '../../../utils/listKeys';
 const FIELD_TYPE = {
   NUMBER: 1,
   TEXT: 2,
@@ -96,12 +97,13 @@ export default function TaskInputScreen({ navigation, route }: any) {
         });
         setValues(prefill);
       } catch (err) {
+        // Non-fatal: the fallback below is used instead.
         showToast(t('rn_could_not_load_task_input_fields'));
       } finally {
         setLoading(false);
       }
     };
-    load();
+    void load();
   }, []);
 
   // ─── Field updates ──────────────────────────────────────────────────────────
@@ -121,10 +123,13 @@ export default function TaskInputScreen({ navigation, route }: any) {
     });
   };
 
-  const handleDateChange = (fieldId: number) => (_event: DateTimePickerChangeEvent, date: Date) => {
-    setActiveDatePicker(null);
-    setFieldValue(fieldId, formatDate(date));
+  // The field's current date (dd-mm-yyyy), or today when empty.
+  const dateFromField = (fieldId: number) => {
+    const [dd, mm, yyyy] = (values[fieldId] ?? '').split('-').map(Number);
+    return dd && mm && yyyy ? new Date(yyyy, mm - 1, dd) : new Date();
   };
+
+  const openDatePicker = (fieldId: number) => setActiveDatePicker(fieldId);
 
   const handleDropdownSelect = (fieldId: number, value: string) => {
     setDropdown(null);
@@ -157,7 +162,7 @@ export default function TaskInputScreen({ navigation, route }: any) {
 
     const missing = fields.filter(f => f.IsRequired && f.FieldId != null && !values[f.FieldId]?.trim());
     if (missing.length > 0) {
-      toast(`Field '${missing[missing.length - 1].Label}' is required!`);
+      toast(`Field '${missing.at(-1)?.Label}' is required!`);
       return;
     }
 
@@ -171,7 +176,7 @@ export default function TaskInputScreen({ navigation, route }: any) {
       // sent. Untouched optional fields are omitted entirely rather than
       // sent with an empty UserValue.
       const payload: CustomFieldDTOResultData[] = fields
-        .filter(f => f.FieldId != null && Object.prototype.hasOwnProperty.call(values, f.FieldId))
+        .filter(f => f.FieldId != null && Object.hasOwn(values, f.FieldId))
         .map(f => ({
           SerialNo: f.SerialNo,
           FieldId: f.FieldId,
@@ -187,12 +192,13 @@ export default function TaskInputScreen({ navigation, route }: any) {
       if (res.Code === '200') {
         toast(res.Message || 'Task input saved successfully.');
         // The offline closure check reads this task's Task Input from the cache: keep it current.
-        refreshCustomFieldsCache(userId, routeTask.Id as number);
+        void refreshCustomFieldsCache(userId, routeTask.Id as number);
         closeSheet();
       } else {
         toast(res.Message || 'Failed to save task input.');
       }
     } catch (err) {
+      // Non-fatal: the fallback below is used instead.
       toast('Could not save task input. Please try again.');
     } finally {
       setSubmitting(false);
@@ -237,7 +243,7 @@ export default function TaskInputScreen({ navigation, route }: any) {
       case FIELD_TYPE.DATE:
         return (
           <>
-            <Pressable style={styles.dateWrap} onPress={() => setActiveDatePicker(id)}>
+            <Pressable style={styles.dateWrap} onPress={() => openDatePicker(id)}>
               <View style={[styles.box, styles.dateBox]}>
                 <Text style={[styles.dateText, !values[id] && { color: COLORS.lightGray }]}>
                   {values[id] || 'Date'}
@@ -246,15 +252,16 @@ export default function TaskInputScreen({ navigation, route }: any) {
               </View>
               {!!values[id] && <Text style={styles.floatLabel}>{t('date')}</Text>}
             </Pressable>
-            {activeDatePicker === id && (
-              <DateTimePicker
-                value={new Date()}
-                mode="date"
-                display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-                onValueChange={handleDateChange(id)}
-                onDismiss={() => setActiveDatePicker(null)}
-              />
-            )}
+            <AppDateTimePicker
+              visible={activeDatePicker === id}
+              mode="date"
+              value={dateFromField(id)}
+              onConfirm={date => {
+                setFieldValue(id, formatDate(date));
+                setActiveDatePicker(null);
+              }}
+              onCancel={() => setActiveDatePicker(null)}
+            />
           </>
         );
       case FIELD_TYPE.BOOLEAN:
@@ -369,9 +376,9 @@ export default function TaskInputScreen({ navigation, route }: any) {
               ]}
             >
               <ScrollView style={{ maxHeight: ms(250) }} showsVerticalScrollIndicator={false}>
-                {['Select', ...(dropdown.field.DropdownValue ?? [])].map((item, idx) => (
+                {withKeys(['Select', ...(dropdown.field.DropdownValue ?? [])]).map(({ item, key: idxKey }) => (
                   <Pressable
-                    key={`${item}-${idx}`}
+                    key={idxKey}
                     style={styles.popupItem}
                     onPress={() => handleDropdownSelect(dropdown.field.FieldId, item)}
                   >
@@ -445,6 +452,15 @@ const styles = StyleSheet.create({
     marginBottom: ms(24), // room Material reserves for the error line
   },
   dateWrap: { marginBottom: 0 },
+  dateBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.3)' },
+  dateSheet: { backgroundColor: '#FFFFFF', paddingBottom: ms(24) },
+  dateSheetHeader: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    paddingHorizontal: ms(16), paddingVertical: ms(12),
+    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#D9D9D9',
+  },
+  dateSheetCancel: { color: '#666666', fontSize: sp(16) },
+  dateSheetOk: { color: COLORS.primary, fontSize: sp(16), fontWeight: '600' },
   dateBox: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   dateText: { fontSize: sp(16), color: COLORS.ink },
   floatLabel: {

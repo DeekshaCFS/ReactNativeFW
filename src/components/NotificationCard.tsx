@@ -11,6 +11,7 @@ import {ms, sp, vs, useAppHeaderHeight} from '../utils/responsive';
 import NotificationIcon, {type NotificationIconName} from './NotificationIcons';
 
 import i18n from 'i18next';
+import { withKeys } from '../utils/listKeys';
 export type NotificationSegment = {text: string; bold?: boolean};
 
 export type NotificationCardAction = {label: string; onPress: () => void};
@@ -64,8 +65,8 @@ export const NotificationCard = ({
 
         {subtitle.length > 0 && (
           <Text style={styles.subtitle}>
-            {subtitle.map((seg, i) => (
-              <Text key={i} style={seg.bold ? styles.bold : undefined}>
+            {withKeys(subtitle).map(({ item: seg, key: iKey }) => (
+              <Text key={iKey} style={seg.bold ? styles.bold : undefined}>
                 {seg.text}
               </Text>
             ))}
@@ -89,7 +90,7 @@ export const NotificationCard = ({
           </View>
         )}
 
-        {actions && actions.length > 0 && (
+        {!!actions?.length && (
           <View style={styles.actionsRow}>
             {actions.map(action => (
               <Pressable key={action.label} style={styles.actionBtn} onPress={action.onPress}>

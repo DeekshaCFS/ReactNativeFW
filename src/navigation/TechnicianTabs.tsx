@@ -1,8 +1,7 @@
 // src/navigation/TechnicianTabs.tsx
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, StyleSheet } from 'react-native';
-import { useEffect, useRef, useState } from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Geolocation from 'react-native-geolocation-service';
@@ -47,6 +46,7 @@ import AboutFieldwebScreen from '../screens/technician/drawer/AboutFieldweb';
 import { unmountOnBlur, pushedScreenOptions } from './tabScreenHelpers';
 import { requestLocationPermission } from '../utils/locationPermision';
 import { putLiveLocation } from '../utils/firebaseLiveLocation';
+import { acceptFix } from '../tracking/locationFilter';
 
 import {useTranslation} from 'react-i18next';
 export type TechnicianTabParamList = {
@@ -112,7 +112,8 @@ const PUSHED_SCREENS: {
 ];
 
 // Java shows these sheets under the plain "FieldWeb" header with no bottom navigation.
-const SHEET_SCREENS = ['TaskRouteMap', 'ItemRequest', 'TaskInput'];
+const SHEET_SCREENS = new Set<string>(['TaskRouteMap', 'ItemRequest', 'TaskInput']);
+const PUSHED_BACK_TARGET: Record<string, string | undefined> = { TaskClosure: 'Task', FOCDetails: 'Requested Items' };
 
 // Tab.Screen's typed name only accepts the four tab names; these are dynamic.
 const PushedTabScreen = Tab.Screen as any;
@@ -129,7 +130,7 @@ export default function TechnicianTabs() {
   const [isAddInvoiceModalOpen, setIsAddInvoiceModalOpen] = useState(false);
 
   useEffect(() => {
-    AsyncStorage.getItem('owner_id').then(v => setOwnerId(Number(v) || 0));
+    void AsyncStorage.getItem('owner_id').then(v => setOwnerId(Number(v) || 0));
   }, []);
 
   // Pushes this technician's location to the same Firebase Realtime
@@ -143,7 +144,7 @@ export default function TechnicianTabs() {
   useEffect(() => {
     let cancelled = false;
 
-    (async () => {
+    void (async () => {
       const uid = await AsyncStorage.getItem('uid');
       if (cancelled || !uid) return;
 
@@ -153,7 +154,8 @@ export default function TechnicianTabs() {
       const userId = Number(uid);
       watchIdRef.current = Geolocation.watchPosition(
         position => {
-          putLiveLocation(userId, position.coords.latitude, position.coords.longitude);
+          if (!acceptFix(position)) return;
+          void putLiveLocation(userId, position.coords.latitude, position.coords.longitude);
         },
         () => {},
         { enableHighAccuracy: true, distanceFilter: 20, interval: 5000 },
@@ -211,27 +213,30 @@ export default function TechnicianTabs() {
           //   currentRoute === 'PrivacyPolicy' ||
           //   currentRoute === 'RefundPolicy';
 
+          let headerTitle = getTitle(currentRoute);
+          if (currentRoute === 'Expenditure') {
+            headerTitle = passbookTabOrder === 'passbookFirst' ? 'Passbook' : 'FieldWeb';
+          } else if (currentRoute === 'FieldWeb AI') {
+            headerTitle = 'FieldWeb AI';
+          } else if (currentRoute === 'Leads' || SHEET_SCREENS.has(currentRoute)) {
+            headerTitle = 'FieldWeb';
+          }
+
           return (
             <>
               {/* Pushed-style screens show their own back-arrow header. */}
               {/* Leave is the Leaves sub-tab of Attendance in Java: same header + tab. */}
               {/* Profile reuses HomeActivityNew's own toolbar in Java (hamburger + "Profile"
                   title + location/headset/bell icons), not a back-arrow push header. */}
-              {(MAIN_TABS.includes(currentRoute) || currentRoute === 'Leave' || currentRoute === 'Expenditure' || currentRoute === 'Leads' || currentRoute === 'Profile' || currentRoute === 'FieldWeb AI' || SHEET_SCREENS.includes(currentRoute)) && (
+              {(MAIN_TABS.includes(currentRoute) || currentRoute === 'Leave' || currentRoute === 'Expenditure' || currentRoute === 'Leads' || currentRoute === 'Profile' || currentRoute === 'FieldWeb AI' || SHEET_SCREENS.has(currentRoute)) && (
                 <AppHeader
-                  title={currentRoute === 'Expenditure'
-                    ? (passbookTabOrder === 'passbookFirst' ? 'Passbook' : 'FieldWeb')
-                    : currentRoute === 'FieldWeb AI'
-                      ? 'FieldWeb AI'
-                      : currentRoute === 'Leads' || SHEET_SCREENS.includes(currentRoute)
-                      ? 'FieldWeb'
-                      : getTitle(currentRoute)}
+                  title={headerTitle}
                   navigation={props.navigation as any}
                 />
               )}
 
               {/* Java hides the bottom navigation on the route map. */}
-              {!SHEET_SCREENS.includes(currentRoute) && currentRoute !== 'FieldWeb AI' && (
+              {!SHEET_SCREENS.has(currentRoute) && currentRoute !== 'FieldWeb AI' && (
               <BottomTabBar
                 {...props}
                 visibleTabs={MAIN_TABS}
@@ -260,10 +265,16 @@ export default function TechnicianTabs() {
             component={component}
             initialParams={initialParams}
             options={({ navigation, route }: any) =>
-              name === 'Leave' || name === 'Expenditure' || name === 'Leads' || name === 'Profile' || name === 'FieldWeb AI' || SHEET_SCREENS.includes(name)
+              name === 'Leave' || name === 'Expenditure' || name === 'Leads' || name === 'Profile' || name === 'FieldWeb AI' || SHEET_SCREENS.has(name)
                 ? { headerShown: false }
                 // Task Details: the header arrow goes back to the task list, not Home.
-                : pushedScreenOptions(title, navigation, route, name === 'TaskClosure' ? 'Task' : undefined, insets.top)}
+                : pushedScreenOptions(
+                    title,
+                    navigation,
+                    route,
+                    PUSHED_BACK_TARGET[name],
+                    insets.top,
+                  )}
           />
         ))}
       </Tab.Navigator>

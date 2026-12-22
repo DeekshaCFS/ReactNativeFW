@@ -39,7 +39,7 @@ export interface InvoiceDetailsDTOResultData {
   BuildingNumber?: string;
   IsSelfInvoiceCreate?: boolean;
   TermCondition?: string;
-  Task_Excess_Amount_Dtls?: InvoiceDetailsDTOTask_Excess_Amount_Dtls[];
+  Task_Excess_Amount_Dtls?: InvoiceDetailsDTOTaskExcessAmountDtls[];
   QuotationCode?: string;
   QuotationId?: number;
   ServiceList?: InvoiceDetailsDTOServiceList[];
@@ -118,7 +118,7 @@ export interface InvoiceDetailsDTOLstOwnerDynamicField {
   DynamicFieldId?: number;
 }
 
-export interface InvoiceDetailsDTOTask_Excess_Amount_Dtls {
+export interface InvoiceDetailsDTOTaskExcessAmountDtls {
   UpdatedDate?: string;
   UpdatedBy?: number;
   CreatedDate?: string;

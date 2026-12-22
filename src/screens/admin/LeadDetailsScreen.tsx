@@ -1,4 +1,7 @@
+import {MAP_PROVIDER} from '../../config/mapProvider';
 import React, {useCallback, useEffect, useState} from 'react';
+import {setHeaderBack} from '../../state/headerBack';
+import BackBar from '../../components/BackBar';
 import {ms, sp} from '../../utils/responsive';
 import {ensureSuccess} from '../../utils/apiResponse';
 import Ionicons from 'react-native-vector-icons/Ionicons';
@@ -9,32 +12,16 @@ import {OutlinedInput, OutlinedSelect} from '../../components/OutlinedInput';
 import {getCurrentCountryCode, getCurrentUserId, getCurrentUserProfile} from '../../state/session';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import AddTaskModal, {type AddTaskInitialValues} from './AddTaskModal';
-import {
-  ActivityIndicator,
-  BackHandler,
-  Image,
-  Linking,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ActivityIndicator, BackHandler, Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Modal from '../../components/AppModal';
-import {
-  type LeadListItem,
-  type LeadDetailsResponse,
-  type LeadStatusItem,
-  type LeadStatusResponse,
-} from './adminLegacyApiTypes';
+import { type LeadListItem, type LeadStatusItem, type LeadStatusResponse } from './adminLegacyApiTypes';
 import { getLeadstatusList, getLeadetailsByLeadId, updateLeadStatus as updateLeadStatusApi } from '../../api/lead/leadService';
 import { showFailureMsg, showSuccessMsg, showToast } from '../../utils/toast';
-
+import {BASE_URL} from '../../api/apiClient';
 import {useTranslation} from 'react-i18next';
-import MapView, {Marker, PROVIDER_GOOGLE} from 'react-native-maps';
+import MapView, {Marker} from 'react-native-maps';
+import { withKeys } from '../../utils/listKeys';
+import { toText } from '../../utils/toText';
 type LeadDetailsScreenProps = {
   /** Technician view: no Update Status / delete (Java LeadDetailsFragment). */
   technician?: boolean;
@@ -98,6 +85,13 @@ const LeadDetailsScreen = ({
   onEdit,
   onDelete,
 }: LeadDetailsScreenProps) => {
+
+  // The shared header's hamburger becomes a back arrow while this detail is open (iPhone has no
+  // hardware back; Android has none here either). Going back closes this detail.
+  useEffect(() => {
+    setHeaderBack(onBack);
+    return () => setHeaderBack(null);
+  }, [onBack]);
   const {t} = useTranslation();
   const [lead, setLead] = useState<LeadListItem | null>(null);
   // Java: the terms icon opens Add Task prefilled from the lead (TaskDialogNew.addTaskFromLeadDetailsTech).
@@ -106,7 +100,7 @@ const LeadDetailsScreen = ({
   const [taskOwnerId, setTaskOwnerId] = useState(userId);
   useEffect(() => {
     if (technician) {
-      AsyncStorage.getItem('owner_id').then(v => setTaskOwnerId(Number(v) || userId));
+      void AsyncStorage.getItem('owner_id').then(v => setTaskOwnerId(Number(v) || userId));
     }
   }, [technician, userId]);
 
@@ -225,13 +219,13 @@ const LeadDetailsScreen = ({
         IsActive: true,
         // The lead's own Description stays as is; the note is FollowUpNotes.
         FollowUpNotes: updateNotes || 'Updated from app',
-        Description: String(pick('Description', 'description') ?? ''),
-        CustomerName: String(pick('CustomerName', 'customerName') ?? ''),
-        MobileNumber: String(pick('MobileNumber', 'mobileNumber') ?? ''),
-        Address: String(pick('Address', 'address') ?? ''),
-        LocName: String(pick('LocName', 'locName') ?? ''),
+        Description: toText(pick('Description', 'description')),
+        CustomerName: toText(pick('CustomerName', 'customerName')),
+        MobileNumber: toText(pick('MobileNumber', 'mobileNumber')),
+        Address: toText(pick('Address', 'address')),
+        LocName: toText(pick('LocName', 'locName')),
         LocationId: Number(pick('LocationId', 'locationId') ?? 0),
-        ServiceName: String(pick('ServiceName', 'serviceName') ?? ''),
+        ServiceName: toText(pick('ServiceName', 'serviceName')),
         ServicesId: Number(pick('ServicesId', 'servicesId') ?? 0),
       }));
 
@@ -242,7 +236,7 @@ const LeadDetailsScreen = ({
         setStatusModalVisible(false);
         setUpdateNotes('');
         setSelectedStatusId(null);
-        loadDetails(); // Refresh details and history
+        void loadDetails(); // Refresh details and history
       } else {
         throw new Error('Failed to update status');
       }
@@ -314,7 +308,7 @@ const LeadDetailsScreen = ({
       });
 
       const list = getLookupResultData<LeadListItem>(response);
-      if (list && list.length > 0) {
+      if (list?.length > 0) {
         setLead(list[0]);
         // Prioritize non-empty history from either root or the lead item
         const h1 = getHistoryData(response);
@@ -339,8 +333,8 @@ const LeadDetailsScreen = ({
   }, [leadId, userId, onBack, getLookupResultData, getHistoryData]);
 
   useEffect(() => {
-    loadDetails();
-    loadStatusOptions();
+    void loadDetails();
+    void loadStatusOptions();
   }, [loadDetails, loadStatusOptions]);
 
   const getLeadTitle = (item: LeadListItem) =>
@@ -354,17 +348,6 @@ const LeadDetailsScreen = ({
       'FullName',
     ]) || 'Lead Details';
 
-  const getLeadDisplayId = (item: LeadListItem) => {
-    const rawId = getStringValue(item, [
-      'newLeadId',
-      'NewLeadId',
-      'leadNo',
-      'LeadNo',
-      'leadId',
-      'LeadId',
-    ]);
-    return rawId ? (rawId.toLowerCase().startsWith('ld') ? rawId : `Ld${rawId}`) : '';
-  };
 
   const getLeadPhone = (item: LeadListItem) =>
     getStringValue(item, [
@@ -429,8 +412,9 @@ const LeadDetailsScreen = ({
     const trimmed = dateStr.trim();
 
     // Try common ISO-like patterns first and preserve the date portion.
-    const isoRegex = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
-    const isoMatch = trimmed.match(isoRegex);
+    // Drop an optional fraction / timezone suffix first; only the date and time parts are used.
+    const isoRegex = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/;
+    const isoMatch = isoRegex.exec(trimmed.replace(/(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?$/, ''));
     if (isoMatch) {
       const [, year, month, day, hour = '0', minute = '0', second = '0'] = isoMatch;
       const y = Number(year);
@@ -449,7 +433,7 @@ const LeadDetailsScreen = ({
     }
 
     // Try YYYY/MM/DD formats.
-    const ymdSlashMatch = trimmed.match(/^(\d{4})\/(\d{2})\/(\d{2})/);
+    const ymdSlashMatch = /^(\d{4})\/(\d{2})\/(\d{2})/.exec(trimmed);
     if (ymdSlashMatch) {
       const [, year, month, day] = ymdSlashMatch;
       const y = Number(year);
@@ -460,7 +444,7 @@ const LeadDetailsScreen = ({
     }
 
     // Try DD-MM-YYYY or DD/MM/YYYY.
-    const dmyMatch = trimmed.match(/^(\d{2})[-/](\d{2})[-/](\d{4})/);
+    const dmyMatch = /^(\d{2})[-/](\d{2})[-/](\d{4})/.exec(trimmed);
     if (dmyMatch) {
       const [, day, month, year] = dmyMatch;
       const y = Number(year);
@@ -485,6 +469,45 @@ const LeadDetailsScreen = ({
     return Number.isFinite(num) && Math.abs(num) > 0 ? num : null;
   };
 
+  const formatDmy = (d: Date) =>
+    `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
+
+  // First usable value among the fallback fields, used when the prioritized one is 0001-01-01.
+  const getFallbackDateLabel = (item: LeadListItem): string => {
+    const fallbackKeys = ['createdDate', 'CreatedDate', 'date', 'Date', 'createdOn', 'CreatedOn'];
+    for (const key of fallbackKeys) {
+      const val = (item as any)[key];
+      if (typeof val !== 'string' || !val.trim() || val.startsWith('0001-01-01')) continue;
+      const fd = parseDateRobust(val);
+      if (!Number.isNaN(fd.getTime())) return formatDmy(fd);
+    }
+    return '';
+  };
+
+  const getLeadDateLabel = (item: LeadListItem, rawDate: string): string => {
+    const trimmedDate = rawDate.trim();
+    const dMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmedDate);
+    if (dMatch && dMatch[1] !== '0001') return `${dMatch[3]}-${dMatch[2]}-${dMatch[1]}`;
+
+    const d = parseDateRobust(trimmedDate);
+    return Number.isNaN(d.getTime()) ? getFallbackDateLabel(item) : formatDmy(d);
+  };
+
+  // The time comes from rawTime, falling back to the T part of rawDate; midnight counts as "no time".
+  const pickTimeText = (rawDate: string, rawTime: string): string => {
+    if (rawTime.trim().length > 0 && !rawTime.startsWith('00:00:00')) return rawTime.trim();
+    const tPart = rawDate.includes('T') ? rawDate.split('T')[1] : '';
+    return tPart && !tPart.startsWith('00:00:00') ? tPart : '';
+  };
+
+  const getLeadTimeLabel = (rawDate: string, rawTime: string): string => {
+    const tMatch = /^(\d{1,2}):(\d{2})/.exec(pickTimeText(rawDate, rawTime));
+    if (!tMatch) return '';
+    const h = Number(tMatch[1]);
+    const m = Number(tMatch[2]);
+    return `${String(h % 12 || 12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
+  };
+
   const formatLeadDateTime = (item: LeadListItem) => {
     const rawDate = getStringValue(item, [
       'leadDate',
@@ -507,75 +530,8 @@ const LeadDetailsScreen = ({
       return 'NA';
     }
 
-    let dateLabel = '';
-    let timeLabel = '';
-
-    // 1. Handle Date (prioritize rawDate)
-    if (rawDate) {
-      const trimmedDate = rawDate.trim();
-      const dMatch = trimmedDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
-      if (dMatch && dMatch[1] !== '0001') {
-        dateLabel = `${dMatch[3]}-${dMatch[2]}-${dMatch[1]}`;
-      } else {
-        const d = parseDateRobust(trimmedDate);
-        if (!Number.isNaN(d.getTime())) {
-          dateLabel = `${String(d.getDate()).padStart(2, '0')}-${String(
-            d.getMonth() + 1,
-          ).padStart(2, '0')}-${d.getFullYear()}`;
-        } else {
-          // If prioritized field is 0001-01-01, try fallback fields
-          const fallbackKeys = [
-            'createdDate',
-            'CreatedDate',
-            'date',
-            'Date',
-            'createdOn',
-            'CreatedOn',
-          ];
-          for (const key of fallbackKeys) {
-            const val = (item as any)[key];
-            if (
-              typeof val === 'string' &&
-              val.trim() &&
-              !val.startsWith('0001-01-01')
-            ) {
-              const fd = parseDateRobust(val);
-              if (!Number.isNaN(fd.getTime())) {
-                dateLabel = `${String(fd.getDate()).padStart(2, '0')}-${String(
-                  fd.getMonth() + 1,
-                ).padStart(2, '0')}-${fd.getFullYear()}`;
-                break;
-              }
-            }
-          }
-        }
-      }
-    }
-
-    // 2. Handle Time (prioritize rawTime, fallback to rawDate T part)
-    let timeToParse = '';
-    if (rawTime && rawTime.trim().length > 0 && !rawTime.startsWith('00:00:00')) {
-      timeToParse = rawTime.trim();
-    } else if (rawDate && rawDate.includes('T')) {
-      const tPart = rawDate.split('T')[1];
-      if (tPart && !tPart.startsWith('00:00:00')) {
-        timeToParse = tPart;
-      }
-    }
-
-    if (timeToParse) {
-      const tMatch = timeToParse.match(/^(\d{1,2}):(\d{2})/);
-      if (tMatch) {
-        let h = Number(tMatch[1]);
-        const m = Number(tMatch[2]);
-        const sfx = h >= 12 ? 'PM' : 'AM';
-        const h12 = h % 12 || 12;
-        timeLabel = `${String(h12).padStart(2, '0')}:${String(m).padStart(
-          2,
-          '0',
-        )} ${sfx}`;
-      }
-    }
+    const dateLabel = rawDate ? getLeadDateLabel(item, rawDate) : '';
+    const timeLabel = getLeadTimeLabel(rawDate ?? '', rawTime ?? '');
 
     if (!dateLabel) {
       return timeLabel || 'NA';
@@ -646,33 +602,36 @@ const LeadDetailsScreen = ({
   // Java: "+<countryCode> XXXXXXXXXX" when the TeleCMI module masks numbers, else the real number.
   const masked = getCurrentUserProfile().teleCmiModuleFlag === 'true';
   const countryCode = getCurrentCountryCode();
-  const numberLabel = masked || (technician && !phone)
-    ? `+${countryCode} XXXXXXXXXX`
-    : phone
-      ? `+${countryCode} ${phone}`
-      : 'NA';
+  let numberLabel = 'NA';
+  if (masked || (technician && !phone)) {
+    numberLabel = `+${countryCode} XXXXXXXXXX`;
+  } else if (phone) {
+    numberLabel = `+${countryCode} ${phone}`;
+  }
   const photoPaths = [
     getStringValue(lead, ['PhotoPath', 'photopath', 'photoPath']),
     getStringValue(lead, ['PhotoPath1', 'photopath1', 'photoPath1']),
     getStringValue(lead, ['PhotoPath2', 'photopath2', 'photoPath2']),
   ];
-  const hasPhotos = photoPaths.some(path => Boolean(path && path.trim() && path.trim().toUpperCase() !== 'NA'));
+  const hasPhotos = photoPaths.some(path => Boolean(path?.trim() && path.trim().toUpperCase() !== 'NA'));
   const photoUrl = (path: string) =>
     path.startsWith('http')
       ? path
-      : `http://192.169.3.8/API/${path.startsWith('/') ? path.slice(1) : path}`;
+      : `${BASE_URL}/${path.startsWith('/') ? path.slice(1) : path}`;
   const notes =
     getStringValue(lead, ['Description', 'description', 'notes', 'Notes', 'requirement', 'Requirement']) || '-NA-';
 
   return (
     <View style={styles.container}>
+      {/* Technician Leads screen has a plain pushed header, so give the detail its own way back. */}
+      {technician ? <BackBar onBack={onBack} /> : null}
       <View style={styles.content}>
         {/* Java: 200dp map inside the card, 30dp rounded top corners */}
         <View style={styles.mapMock}>
           {lat && lng ? (
             <MapView
               style={styles.mapImage}
-              provider={PROVIDER_GOOGLE}
+              provider={MAP_PROVIDER}
               initialRegion={{latitude: lat, longitude: lng, latitudeDelta: 0.1, longitudeDelta: 0.1}}
               toolbarEnabled={false}
             >
@@ -752,9 +711,9 @@ const LeadDetailsScreen = ({
             <>
               <Text style={[styles.sectionTitle, {marginTop: ms(20)}]}>{t('rn_attached_photos')}</Text>
               <View style={styles.photoRow}>
-                {photoPaths.map((path, index) => (
-                  <View key={index} style={{flex: 1}}>
-                    <PhotoSlot url={path && path.trim() && path.trim().toUpperCase() !== 'NA' ? photoUrl(path) : null} />
+                {withKeys(photoPaths).map(({ item: path, key: indexKey }) => (
+                  <View key={indexKey} style={{flex: 1}}>
+                    <PhotoSlot url={path?.trim() && path.trim().toUpperCase() !== 'NA' ? photoUrl(path) : null} />
                   </View>
                 ))}
               </View>
@@ -763,10 +722,10 @@ const LeadDetailsScreen = ({
 
           <Text style={[styles.sectionTitle, {marginTop: ms(10), marginBottom: ms(5)}]}>{t('rn_follow_up_history')}</Text>
           <ScrollView style={{height: ms(100)}} nestedScrollEnabled showsVerticalScrollIndicator={false}>
-          {(history && history.length > 0
+          {withKeys((history && history.length > 0
             ? history
             : [{LeadStatusName: status, LeadDate: undefined, LeadNotes: undefined}]
-          ).map((item: any, index: number) => {
+          )).map(({ item, key: indexKey }, index: number) => {
             const hStatus =
               getStringValue(item, [
                 'LeadStatusName',
@@ -790,7 +749,7 @@ const LeadDetailsScreen = ({
               ]) || '-NA-';
 
             return (
-              <View key={index} style={styles.historyItem}>
+              <View key={indexKey} style={styles.historyItem}>
                 <View style={styles.historyHeader}>
                   <Text style={[styles.historyIndex, {color: getStatusColor(hStatus)}]}>
                     {index + 1}. {hStatus}
@@ -1067,7 +1026,6 @@ const styles = StyleSheet.create({
   },
   historyItem: {
     marginTop: ms(3),
-    marginHorizontal: ms(5),
   },
   historyHeader: {
     flexDirection: 'row',
@@ -1075,11 +1033,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   historyIndex: {
+    flex: 0.4,
     fontSize: sp(12.3),
     fontWeight: '700',
   },
   historyDate: {
+    flex: 0.6,
     fontSize: sp(11.4),
+    textAlign: 'left',
   },
   historyNotes: {
     fontSize: sp(12.3),

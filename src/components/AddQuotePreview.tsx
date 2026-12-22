@@ -1,3 +1,4 @@
+import { numpadAccessoryId } from './NumpadDoneBar';
 // src/components/AddQuotePreview.tsx
 //
 // Java dialog_view_saveadd_quote.xml / dialog_view_saveadd_invoice.xml ("View & Save Quote/Invoice"):
@@ -14,6 +15,7 @@ import {ms, sp} from '../utils/responsive';
 
 import { useTranslation } from 'react-i18next';
 import { tr } from '../i18n/tr';
+import { withKeys } from '../utils/listKeys';
 export type PreviewLine = {name: string; qty: number | string; unit: number; total: number};
 
 export type QuotePreviewData = {
@@ -130,8 +132,8 @@ export default function AddQuotePreview({
                 <Text style={styles.headCell}>{t('rn_unit_price')}</Text>
                 <Text style={styles.headCell}>{t('rn_total')}</Text>
               </View>
-              {data.lines.map((line, index) => (
-                <View key={`${line.name}-${index}`} style={styles.line}>
+              {withKeys(data.lines).map(({ item: line, key: indexKey }) => (
+                <View key={indexKey} style={styles.line}>
                   <Text style={styles.cell}>{line.name}</Text>
                   <Text style={styles.cell}>{line.qty}</Text>
                   <Text style={styles.cell}>{money(line.unit)}</Text>
@@ -158,6 +160,7 @@ export default function AddQuotePreview({
                         placeholder={t('rn_amount_received')}
                         placeholderTextColor={COLORS.lightGray}
                         keyboardType="decimal-pad"
+                        inputAccessoryViewID={numpadAccessoryId("decimal-pad")}
                         maxLength={10}
                       />
                       {!!receivedAmount && (

@@ -9,7 +9,7 @@ export function htmlToText(html?: string | null): string {
     .replace(/<\s*\/(p|div|li|h[1-6])\s*>/gi, '\n')
     .replace(/<\s*li[^>]*>/gi, '• ')
     // strip all remaining tags
-    .replace(/<[^>]+>/g, '')
+    .replace(/<[^<>]+>/g, '')
     // decode common entities
     .replace(/&nbsp;/gi, ' ')
     .replace(/&amp;/gi, '&')
@@ -18,7 +18,7 @@ export function htmlToText(html?: string | null): string {
     .replace(/&quot;/gi, '"')
     .replace(/&#39;/gi, "'")
     // collapse excess blank lines/whitespace left behind by stripped tags
-    .replace(/[ \t]+\n/g, '\n')
+    .split('\n').map(line => line.trimEnd()).join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }

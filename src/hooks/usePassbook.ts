@@ -96,7 +96,7 @@ export function usePassbook(userId: number | null | undefined) {
 
   // Any change of period / month / year (or user) reloads the data.
   useEffect(() => {
-    load(period, refDate);
+    void load(period, refDate);
   }, [load, period, refDate]);
 
   /** Reload whatever period/date is currently selected (focus, tab re-press). */
@@ -145,12 +145,12 @@ export function usePassbook(userId: number | null | undefined) {
     setRefDate(next);
   };
 
-  const title =
-    period === 'today'
-      ? "Today's Earnings"
-      : period === 'monthly'
-        ? `${MONTHS[refDate.getMonth()]} ${refDate.getFullYear()}'s Earnings`
-        : `${refDate.getFullYear()}'s Earnings`;
+  let title = `${refDate.getFullYear()}'s Earnings`;
+  if (period === 'today') {
+    title = "Today's Earnings";
+  } else if (period === 'monthly') {
+    title = `${MONTHS[refDate.getMonth()]} ${refDate.getFullYear()}'s Earnings`;
+  }
 
   return {
     period,

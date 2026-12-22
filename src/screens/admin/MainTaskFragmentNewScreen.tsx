@@ -1,20 +1,7 @@
 // src/screens/admin/MainTaskFragmentNewScreen.tsx
 
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {
-  ActivityIndicator,
-  FlatList,
-  Image,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
-import Modal from '../../components/AppModal';
+import { ActivityIndicator, FlatList, Image, Pressable, RefreshControl, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import {getTaskListSearchNew} from '../../api/taskList/taskListService';
@@ -147,7 +134,7 @@ const getRecentTaskMonthOptions = (): MonthYearOption[] => {
 
 const getDefaultTaskMonthYear = () => {
   const options = getRecentTaskMonthOptions();
-  return options[options.length - 1];
+  return options.at(-1) as (typeof options)[number];
 };
 
 const formatMonthYearLabel = (month: number, year: number) => {
@@ -304,6 +291,38 @@ const normalizeTag = (tag: TagListResultData) => {
   };
 };
 
+const errorMessageOr = (error: unknown, fallback: string): string =>
+  error instanceof Error ? error.message : fallback;
+
+// Java: TasksListAdapter's per-status color switch (R.color.green/red/onhold/orange/light_gray).
+// Matches the technician TaskScreen's ribbon colors for consistency across the app.
+const STATUS_RIBBON_COLORS: Record<string, string> = {
+  completed: COLORS.statusCompleted,
+  onhold: COLORS.statusOnHold,
+  ongoing: COLORS.statusOngoing,
+  inactive: COLORS.statusInactive,
+};
+
+// Rejected, and any other status, stays red.
+const getStatusRibbonColor = (status: string): string =>
+  STATUS_RIBBON_COLORS[status.toLowerCase()] ?? COLORS.statusRejected;
+
+// Java (TasksListAdapter): owners get the PDF download icon on a Completed
+// task once payment is received and the closure is done.
+const canDownloadReport = (status: string, item: TasksListResultData): boolean =>
+  status.toLowerCase() === 'completed' && item.TaskState === 3 && item.TaskClosureStatus === true;
+
+const isVisibleTagName = (tagName?: string | null): boolean =>
+  !!tagName && tagName.toUpperCase() !== 'NA';
+
+const getRowActionIconStyle = (rowAction: string) =>
+  rowAction === 'edit' ? [styles.rowActionIcon, styles.rowEditIcon] : styles.rowActionIcon;
+
+const getRowActionButtonStyle = (showDownload: boolean) => [
+  styles.rowActionButton,
+  showDownload ? styles.rowActionButtonWithDownload : null,
+];
+
 const MainTaskFragmentNewScreen = ({
   userId,
   month: controlledMonth,
@@ -322,7 +341,7 @@ const MainTaskFragmentNewScreen = ({
   const year = isControlled ? (controlledYear as number) : ownMonthYear.year;
 
   const [isMonthPickerOpen, setIsMonthPickerOpen] = useState(false);
-  const [pendingMonth, setPendingMonth] = useState(month);
+  const [, setPendingMonth] = useState(month);
   const [pendingYear, setPendingYear] = useState(year);
   const monthOptions = useMemo(() => getRecentTaskMonthOptions(), []);
   const yearOptions = useMemo(
@@ -331,10 +350,6 @@ const MainTaskFragmentNewScreen = ({
         (first, second) => second - first,
       ),
     [monthOptions],
-  );
-  const pendingMonthOptions = useMemo(
-    () => monthOptions.filter(option => option.year === pendingYear),
-    [monthOptions, pendingYear],
   );
 
   const openMonthPicker = () => {
@@ -443,11 +458,7 @@ const MainTaskFragmentNewScreen = ({
           return;
         }
 
-        const message =
-          error instanceof Error
-            ? error.message
-            : 'Unable to load task list right now.';
-        setErrorMessage(message);
+        setErrorMessage(errorMessageOr(error, 'Unable to load task list right now.'));
         if (replace) {
           setTasks([]);
           setIsLastPage(true);
@@ -490,12 +501,12 @@ const MainTaskFragmentNewScreen = ({
   }, [userId]);
 
   useEffect(() => {
-    loadTags();
+    void loadTags();
   }, [loadTags]);
 
   const loadCleanMonthTasks = useCallback(
     (refreshing = false) => {
-      fetchTaskPage({
+      void fetchTaskPage({
         nextPage: PAGE_START,
         replace: true,
         refreshing,
@@ -535,7 +546,7 @@ const MainTaskFragmentNewScreen = ({
       return;
     }
 
-    fetchTaskPage({nextPage: PAGE_START, replace: true});
+    void fetchTaskPage({nextPage: PAGE_START, replace: true});
   }, [submittedSearch, selectedStatus.id, selectedTag.id, selectedType.id]);
 
   // The legacy Java screen is a Fragment that gets destroyed and recreated
@@ -616,7 +627,7 @@ const MainTaskFragmentNewScreen = ({
     const taskId = getTaskId(task);
     const newTaskId = getNewTaskId(task);
     showFailureMsg([
-        newTaskId ? `Task ID: ${newTaskId}` : taskId ? `Task ID: ${taskId}` : '',
+        newTaskId || taskId ? `Task ID: ${newTaskId || taskId}` : '',
         `Status: ${status}`,
         `Type: ${getTaskType(task)}`,
         getTaskDate(task) ? `Date: ${getTaskDate(task)}` : '',
@@ -642,34 +653,19 @@ const MainTaskFragmentNewScreen = ({
     const rowAction = getTaskRowAction(status);
     // Java: TasksListAdapter's per-status color switch (R.color.green/red/onhold/orange/light_gray).
     // Matches the technician TaskScreen's ribbon colors for consistency across the app.
-    const statusColor =
-      status.toLowerCase() === 'completed'
-        ? COLORS.statusCompleted
-        : status.toLowerCase() === 'onhold'
-          ? COLORS.statusOnHold
-          : status.toLowerCase() === 'ongoing'
-            ? COLORS.statusOngoing
-            : status.toLowerCase() === 'inactive'
-              ? COLORS.statusInactive
-              : COLORS.statusRejected; // Rejected, and any other status, stays red
+    const statusColor = getStatusRibbonColor(status);
     // Java (TasksListAdapter): owners get the PDF download icon on a Completed
     // task once payment is received and the closure is done.
-    const showDownload =
-      status.toLowerCase() === 'completed' &&
-      item.TaskState === 3 &&
-      item.TaskClosureStatus === true;
+    const showDownload = canDownloadReport(status, item);
 
     return (
-      <TouchableOpacity
-        activeOpacity={0.78}
-        style={styles.taskCard}
-        onPress={() => handleTaskPress(item)}>
+      <View style={styles.taskCard}>
         <View style={[styles.statusRibbon, {backgroundColor: statusColor}]}>
           <Text numberOfLines={1} style={styles.ribbonText}>
             {status.toUpperCase()}
           </Text>
         </View>
-        {tagName && tagName.toUpperCase() !== 'NA' ? (
+        {isVisibleTagName(tagName) ? (
           <View style={styles.tagRibbon}>
             <Text numberOfLines={1} style={styles.ribbonText}>
               {tagName.toUpperCase()}
@@ -688,30 +684,6 @@ const MainTaskFragmentNewScreen = ({
               </Text>
             ) : null}
           </View>
-          {showDownload ? (
-            <TouchableOpacity
-              style={styles.rowDownloadButton}
-              hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel="Download report"
-              onPress={() => handleDownloadReport(item)}>
-              <Ionicons name="download-outline" style={styles.rowDownloadIcon} />
-            </TouchableOpacity>
-          ) : null}
-          {rowAction ? (
-            <TouchableOpacity
-              style={[
-                styles.rowActionButton,
-                showDownload ? styles.rowActionButtonWithDownload : null,
-              ]}
-              hitSlop={10}
-              onPress={() => setTaskFormValues(buildTaskFormValues(item, rowAction))}>
-              <Ionicons
-                name={rowAction === 'edit' ? 'create-outline' : 'refresh'}
-                style={styles.rowActionIcon}
-              />
-            </TouchableOpacity>
-          ) : null}
           {taskDateTime ? (
             <Text numberOfLines={1} style={styles.taskDateText}>
               {taskDateTime}
@@ -731,7 +703,38 @@ const MainTaskFragmentNewScreen = ({
             </Text>
           ) : null}
         </View>
-      </TouchableOpacity>
+
+        {/* Card tap target. Sits above the card content but below the action
+            buttons, so the edit / re-assign / download buttons are not nested
+            inside another touchable and always receive their own presses. */}
+        <TouchableOpacity
+          activeOpacity={0.78}
+          style={styles.taskCardPressArea}
+          onPress={() => handleTaskPress(item)}
+        />
+
+        {showDownload ? (
+          <TouchableOpacity
+            style={styles.rowDownloadButton}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Download report"
+            onPress={() => handleDownloadReport(item)}>
+            <Ionicons name="download-outline" style={styles.rowDownloadIcon} />
+          </TouchableOpacity>
+        ) : null}
+        {rowAction ? (
+          <TouchableOpacity
+            style={getRowActionButtonStyle(showDownload)}
+            hitSlop={10}
+            onPress={() => setTaskFormValues(buildTaskFormValues(item, rowAction))}>
+            <Ionicons
+              name={rowAction === 'edit' ? 'create-outline' : 'refresh'}
+              style={getRowActionIconStyle(rowAction)}
+            />
+          </TouchableOpacity>
+        ) : null}
+      </View>
     );
   };
 
@@ -774,6 +777,7 @@ const MainTaskFragmentNewScreen = ({
       variant="holo"
       minYear={Math.min(...yearOptions, year)}
       maxYear={Math.max(...yearOptions, year)}
+      allowedMonths={monthOptions.map(option => ({month: option.month - 1, year: option.year}))}
       activatedMonth={month - 1}
       activatedYear={year}
       onCancel={() => setIsMonthPickerOpen(false)}
@@ -877,7 +881,7 @@ const MainTaskFragmentNewScreen = ({
         onEndReachedThreshold={0.35}
         onEndReached={() => {
           if (!isInitialLoading && !isLoadingMore && !isLastPage) {
-            fetchTaskPage({nextPage: pageIndex + 1, replace: false});
+            void fetchTaskPage({nextPage: pageIndex + 1, replace: false});
           }
         }}
       />
@@ -1269,11 +1273,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: ms(12),
     paddingBottom: ms(10),
   },
+  taskCardPressArea: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 3,
+  },
   rowActionButton: {
     position: 'absolute',
     right: ms(100),
     bottom: ms(8),
     padding: ms(4),
+    zIndex: 4,
   },
   rowActionButtonWithDownload: {
     right: ms(128),
@@ -1283,14 +1292,18 @@ const styles = StyleSheet.create({
     right: ms(100),
     bottom: ms(8),
     padding: ms(4),
+    zIndex: 4,
   },
   rowDownloadIcon: {
-    fontSize: sp(20),
+    fontSize: sp(23),
     color: COLORS.primary,
   },
   rowActionIcon: {
-    fontSize: sp(20),
+    fontSize: sp(23),
     color: THEME_PRIMARY,
+  },
+  rowEditIcon: {
+    fontSize: sp(23),
   },
   taskTitleRow: {
     flexDirection: 'row',

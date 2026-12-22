@@ -1,11 +1,11 @@
 // src/screens/admin/EmployeeManagementScreen.tsx
 
+import {useConfirmDelete} from '../../components/ConfirmDeleteDialog';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import {ms, sp} from '../../utils/responsive';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Image,
   Linking,
@@ -27,24 +27,26 @@ import {
   type LeaveListItem,
   type LeaveListResponse,
 } from './adminLegacyApiTypes';
-import { getAllDesignation } from '../../api/umDesignations/umDesignationsService';
-import { getAllEmpList, getEmpDetailsForEdit } from '../../api/umEmployeeList/umEmployeeListService';
-import { WhatsappIcon, DeleteIcon } from '../../components/FabIcons';
-import { getAllEmployeeLeaveList } from '../../api/leaveManagement/leaveManagementService';
+import {getAllDesignation} from '../../api/umDesignations/umDesignationsService';
+import {getAllEmpList, getEmpDetailsForEdit} from '../../api/umEmployeeList/umEmployeeListService';
+import {WhatsappIcon, DeleteIcon} from '../../components/FabIcons';
+import {getAllEmployeeLeaveList} from '../../api/leaveManagement/leaveManagementService';
 import LeaveApprovalModal from './LeaveApprovalModal';
-import { deleteEmpAccount, downloadTechList } from '../../api/users/usersService';
-import { ensureSuccess } from '../../utils/apiResponse';
+import {deleteEmpAccount, downloadTechList} from '../../api/users/usersService';
+import {ensureSuccess} from '../../utils/apiResponse';
 import EditEmployeeModal from './EditEmployeeModal';
 import EmployeeAttendanceModal from './EmployeeAttendanceModal';
 import TechnicianLiveMapScreen from './TechnicianLiveMapScreen';
 import Ionicons from 'react-native-vector-icons/Ionicons';
-import { COLORS } from '../../theme/theme';
+import {COLORS} from '../../theme/theme';
 import TabStrip from '../../components/TabStrip';
 import SearchPickerModal from '../../components/SearchPickerModal';
-import { showFailureMsg, showToast } from '../../utils/toast';
-
+import {showFailureMsg, showToast} from '../../utils/toast';
+import {usePdfDownload} from '../../hooks/usePdfDownload';
 import {useTranslation} from 'react-i18next';
-import {tr, trf} from '../../i18n/tr';
+import { tr } from '../../i18n/tr';
+import { toText } from '../../utils/toText';
+
 type EmployeeManagementScreenProps = {
   ownerId: number;
   // Non-zero only when mounted under the shared AppHeader (the Employee tab
@@ -178,7 +180,7 @@ const formatDate = (value: string | null | undefined) => {
     return value;
   }
 
-  return date.toLocaleDateString('en-GB').replace(/\//g, '-');
+  return date.toLocaleDateString('en-GB').replaceAll(/\//g, '-');
 };
 
 const formatDateTime = (value: string | null | undefined) => {
@@ -191,7 +193,7 @@ const formatDateTime = (value: string | null | undefined) => {
     return value;
   }
 
-  const dateLabel = date.toLocaleDateString('en-GB').replace(/\//g, '-');
+  const dateLabel = date.toLocaleDateString('en-GB').replaceAll(/\//g, '-');
   let hours = date.getHours();
   const minutes = date.getMinutes();
   const suffix = hours >= 12 ? 'PM' : 'AM';
@@ -204,7 +206,32 @@ const formatDateTime = (value: string | null | undefined) => {
 const getLeaveEmployeeName = (item: LeaveListItem) =>
   `${String(item.FirstName ?? '').trim()} ${String(item.LastName ?? '').trim()}`
     .trim()
-    .replace(/\s+/g, ' ') || `Employee ${item.UserID ?? '-'}`;
+    .replaceAll(/\s+/g, ' ') || `Employee ${item.UserID ?? '-'}`;
+
+const errorMessageOr = (error: unknown, fallback: string): string =>
+  error instanceof Error ? error.message : fallback;
+
+// Empty string for missing / "NA" values so the card can hide them.
+const cleanDisplayValue = (v: unknown): string => {
+  const text = toText(v).trim();
+  return text && text !== 'NA' ? text : '';
+};
+
+const getBatteryColor = (batteryValue: number): string => {
+  if (batteryValue >= 51) return COLORS.success;
+  return batteryValue >= 21 ? COLORS.statusOngoing : COLORS.primary;
+};
+
+const ATTENDANCE_PILL_COLORS: Record<string, string> = {
+  present: COLORS.success,
+  absent: COLORS.statusRejected,
+  idle: COLORS.statusOngoing,
+  'on leave': COLORS.attLeave,
+  onleave: COLORS.attLeave,
+};
+
+const getAttendancePillColor = (attendanceLower: string): string =>
+  ATTENDANCE_PILL_COLORS[attendanceLower] ?? COLORS.darkGray;
 
 const EmployeeManagementScreen = ({
   ownerId,
@@ -213,6 +240,8 @@ const EmployeeManagementScreen = ({
   onActiveTabChange,
 }: EmployeeManagementScreenProps) => {
   const {t} = useTranslation();
+  const {askDelete, deleteDialog} = useConfirmDelete();
+  const pdf = usePdfDownload();
   const [activeTab, setActiveTab] = useState<EmployeeTab>('employee');
 
   // `onActiveTabChange` is intentionally excluded from the deps: AdminTabs
@@ -519,11 +548,7 @@ const EmployeeManagementScreen = ({
           return;
         }
 
-        const message =
-          error instanceof Error
-            ? error.message
-            : 'Unable to load leave requests right now.';
-        setLeaveErrorMessage(message);
+        setLeaveErrorMessage(errorMessageOr(error, 'Unable to load leave requests right now.'));
         if (replace) {
           setLeaves([]);
           setIsLeaveLastPage(true);
@@ -546,21 +571,21 @@ const EmployeeManagementScreen = ({
   );
 
   useEffect(() => {
-    loadLookup();
+    void loadLookup();
   }, [loadLookup]);
 
   // Same refresh logic as the technician tabs: reload whenever the Employee tab gains focus
   // (and when a filter changes while it is focused).
   useFocusEffect(
     useCallback(() => {
-      fetchEmployeePage({nextPage: PAGE_START, replace: true});
+      void fetchEmployeePage({nextPage: PAGE_START, replace: true});
     }, [fetchEmployeePage]),
   );
 
   useFocusEffect(
     useCallback(() => {
       if (activeTab === 'leave') {
-        fetchLeavePage({nextPage: PAGE_START, replace: true});
+        void fetchLeavePage({nextPage: PAGE_START, replace: true});
       }
     }, [activeTab, fetchLeavePage]),
   );
@@ -571,7 +596,7 @@ const EmployeeManagementScreen = ({
     setSelectedType({id: 0, label: 'Select Emp Type'});
     setSelectedZone({id: 0, label: t('select_zone')});
     setSelectedStatus({id: 0, label: t('status')});
-    fetchEmployeePage({
+    void fetchEmployeePage({
       nextPage: PAGE_START,
       replace: true,
       searchParam: '',
@@ -587,7 +612,7 @@ const EmployeeManagementScreen = ({
   const refreshOnTabPressRef = useRef(() => {});
   refreshOnTabPressRef.current = () => {
     if (activeTab === 'leave') {
-      fetchLeavePage({nextPage: PAGE_START, replace: true, refreshing: true});
+      void fetchLeavePage({nextPage: PAGE_START, replace: true, refreshing: true});
     } else {
       refreshList();
     }
@@ -647,8 +672,8 @@ const EmployeeManagementScreen = ({
           | Record<string, unknown>
           | undefined;
         setSelectedEmployeeExtra({
-          contact: String(data?.ContactNo ?? ''),
-          address: String(data?.EmpAddress ?? ''),
+          contact: toText(data?.ContactNo),
+          address: toText(data?.EmpAddress),
         });
       })
       .catch(() => {});
@@ -688,13 +713,13 @@ const EmployeeManagementScreen = ({
   };
 
   // EmployeeListFragment.getDownloadTechList: the server builds the file and
-  // returns its URL in ResultData.TechFilePath.
+  // returns its URL in ResultData.TechFilePath. The file opens through the in-app download flow.
   const handleDownloadEmployees = async () => {
     try {
       const response = await downloadTechList({OwnerId: ownerId});
       const url = String(response?.ResultData?.TechFilePath ?? '');
       if (response?.Code === '200' && url) {
-        await Linking.openURL(url);
+        await pdf.openFile(url, 'Employee_List');
       } else {
         showFailureMsg(response?.Message || 'Unable to download the employee list.');
       }
@@ -705,15 +730,7 @@ const EmployeeManagementScreen = ({
 
   const handleDeleteEmployee = (item: EmployeeListItem) => {
     // delete_tech_account.xml wording.
-    Alert.alert(
-      `${t('delete_tech_acc_desc')} ${getEmployeeName(item)}`,
-      t('delete_tech_acc_desc_one'),
-      [
-        {text: tr('Nope. Not Now'), style: 'cancel'},
-        {
-          text: tr('Yes. Delete'),
-          style: 'destructive',
-          onPress: async () => {
+    askDelete(t('delete_tech_acc_desc_one'), async () => {
             try {
               // Java (EmployeeListFragment.DeleteEmpAccount): a list of
               // { UserId: <logged-in owner>, Id: <employee to delete> }.
@@ -727,10 +744,15 @@ const EmployeeManagementScreen = ({
             } catch (error) {
               showFailureMsg(error instanceof Error ? error.message : tr('Unable to delete employee.'));
             }
-          },
-        },
-      ],
-    );
+    }, {
+      layout: 'stacked',
+      icon: require('../../../assets/images/tech_profile.png'),
+      title: t('delete_tech_acc_desc'),
+      subject: getEmployeeName(item),
+      cancelLabel: t('delete_tech_no'),
+      cancelTone: 'neutral',
+      confirmLabel: t('delete_tech_yes'),
+    });
   };
 
   const renderEmployee = ({item}: {item: EmployeeListItem}) => {
@@ -738,31 +760,13 @@ const EmployeeManagementScreen = ({
     const gpsOn = item.GPSOnOrOff === true;
     const attendance = String(item.AttendenceTypeName ?? 'Absent').trim();
     const attendanceLower = attendance.toLowerCase();
-    const isPresent = attendanceLower === 'present';
     // Java hides each of these when the value is NA or missing.
-    const clean = (v: unknown) => {
-      const t = String(v ?? '').trim();
-      return t && t !== 'NA' ? t : '';
-    };
+    const clean = cleanDisplayValue;
     const role = clean(item.UserGroupName);
     const designation = clean(item.DesignationName);
     const zone = clean(item.ZoneName);
-    const batteryValue = Number(battery ?? 0);
-    const batteryColor =
-      batteryValue >= 51
-        ? COLORS.success
-        : batteryValue >= 21
-        ? COLORS.statusOngoing
-        : COLORS.primary;
-    const pillColor = isPresent
-      ? COLORS.success
-      : attendanceLower === 'absent'
-      ? COLORS.statusRejected
-      : attendanceLower === 'idle'
-      ? COLORS.statusOngoing
-      : attendanceLower === 'on leave' || attendanceLower === 'onleave'
-      ? COLORS.attLeave
-      : COLORS.darkGray;
+    const batteryColor = getBatteryColor(Number(battery ?? 0));
+    const pillColor = getAttendancePillColor(attendanceLower);
 
     return (
       <Pressable
@@ -873,10 +877,15 @@ const EmployeeManagementScreen = ({
     // string's actual API value doesn't reliably say "Declined" (it can come
     // back as "Rejected"), so matching on it silently missed the red case.
     const statusId = Number(item.LeaveStatusId) || 0;
-    const status =
-      statusId === 2 ? 'Approved' : statusId === 3 ? 'Declined' : 'Pending';
-    const statusColor =
-      statusId === 2 ? '#00C900' : statusId === 3 ? COLORS.primary : '#0000FF';
+    let status = 'Pending';
+    let statusColor = '#0000FF';
+    if (statusId === 2) {
+      status = 'Approved';
+      statusColor = '#00C900';
+    } else if (statusId === 3) {
+      status = 'Declined';
+      statusColor = COLORS.primary;
+    }
     const leaveType = String(item.LeaveType ?? 'Full Day').trim();
     const isHalfDay = leaveType.toLowerCase().includes('half');
     const employeeName = getLeaveEmployeeName(item);
@@ -1061,7 +1070,7 @@ const EmployeeManagementScreen = ({
         onEndReachedThreshold={0.35}
         onEndReached={() => {
           if (!isInitialLoading && !isLoadingMore && !isLastPage) {
-            fetchEmployeePage({nextPage: pageIndex + 1, replace: false});
+            void fetchEmployeePage({nextPage: pageIndex + 1, replace: false});
           }
         }}
       />
@@ -1154,7 +1163,7 @@ const EmployeeManagementScreen = ({
         onEndReachedThreshold={0.35}
         onEndReached={() => {
           if (!isLeaveInitialLoading && !isLeaveLoadingMore && !isLeaveLastPage) {
-            fetchLeavePage({nextPage: leavePageIndex + 1, replace: false});
+            void fetchLeavePage({nextPage: leavePageIndex + 1, replace: false});
           }
         }}
       />
@@ -1162,6 +1171,8 @@ const EmployeeManagementScreen = ({
   );
 
   return (
+    <>
+      {deleteDialog}
     <View style={styles.shell}>
       <View style={{ marginTop: contentTopOffset }}>
         <TabStrip
@@ -1182,7 +1193,7 @@ const EmployeeManagementScreen = ({
         onClose={() => setSelectedLeave(null)}
         onActioned={() => {
           setSelectedLeave(null);
-          fetchLeavePage({nextPage: PAGE_START, replace: true});
+          void fetchLeavePage({nextPage: PAGE_START, replace: true});
         }}
       />
 
@@ -1355,10 +1366,10 @@ const EmployeeManagementScreen = ({
                   <Text style={styles.detailsLabel}>{t('zone')}</Text>
                   <Text style={styles.detailsValue}>{getFieldOrNA(selectedEmployee.ZoneName)}</Text>
                 </View>
-                {/* Java gives the e-mail row a 1 : 2 weight split with the value centred. */}
+                {/* Same 1 : 1 split as the other rows so the value lines up (NA included). */}
                 <View style={styles.detailsFieldRow}>
-                  <Text style={[styles.detailsLabel, styles.detailsLabelThird]}>{t('email_id')}</Text>
-                  <Text style={[styles.detailsValue, styles.detailsValueEmail]}>
+                  <Text style={styles.detailsLabel}>{t('email_id')}</Text>
+                  <Text style={styles.detailsValue}>
                     {getFieldOrNA(selectedEmployee.EmailId)}
                   </Text>
                 </View>
@@ -1399,7 +1410,10 @@ const EmployeeManagementScreen = ({
           refreshList();
         }}
       />
+      {/* In-app download overlay and PDF viewer for the employee list. */}
+      {pdf.modals}
     </View>
+    </>
   );
 };
 
@@ -2024,13 +2038,6 @@ const styles = StyleSheet.create({
     color: '#9a9faa',
     fontSize: sp(16),
     textAlign: 'left',
-  },
-  detailsLabelThird: {
-    flex: 1 / 3,
-  },
-  detailsValueEmail: {
-    flex: 2 / 3,
-    textAlign: 'center',
   },
   detailsCancelButton: {
     alignSelf: 'center',

@@ -2,7 +2,7 @@
 // Auto-generated from URLConstant.java (PaymentTransaction endpoints actually used by the Android app)
 // Request/response types sourced from the shared DTO.zip — see paymentTransaction.types.ts
 import apiClient from '../apiClient';
-import type { PaymentTransactionTypeDTO, PaymentTransactionTypeDTOResultData } from './paymentTransaction.types';
+import type { PaymentTransactionTypeDTO } from './paymentTransaction.types';
 
 /**
  * Source: URLConstant.Accounts.TRANSACTION_TPYE

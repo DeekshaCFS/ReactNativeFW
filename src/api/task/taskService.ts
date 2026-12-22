@@ -2,7 +2,7 @@
 // Auto-generated from URLConstant.java (Task endpoints actually used by the Android app)
 // Request/response types sourced from the shared DTO.zip — see task.types.ts
 import apiClient from '../apiClient';
-import type { AddPhotoBeforeTask, AddPhotoBeforeTaskResultData, AddTaskRoutineService, AddTaskRoutineServiceResultData, CRMTaskList, CRMTaskListResultData, DeActiveTasksList, DeActiveTasksListResultData, GetAllTaskListDTO, GetAllTaskListDTOResultData, GetLiveLocation, GetLiveLocationResultData, LocationUpdateToServer, OnHoldTaskDetails, ReassignTask, ReassignTaskDTO, ReassignTaskResultData, TagList, TagListResultData, TaskClosure, TaskClosureResultData, TaskValidateDTO, TaskValidateDTOResultData, TasksList, TasksListResultData, UpdateReIssuedItems, UpdateReIssuedItemsResultData, UpdateTask, UpdateTaskResultData, UpdateTaskStatus, GetBeforeAfterOnHoldTaskImgDTO } from './task.types';
+import type { AddPhotoBeforeTask, AddPhotoBeforeTaskResultData, AddTaskRoutineService, AddTaskRoutineServiceResultData, CRMTaskList, DeActiveTasksList, GetAllTaskListDTO, GetLiveLocation, LocationUpdateToServer, OnHoldTaskDetails, ReassignTask, ReassignTaskDTO, ReassignTaskResultData, TagList, TaskClosure, TaskClosureResultData, TaskValidateDTO, TasksList, UpdateReIssuedItems, UpdateReIssuedItemsResultData, UpdateTask, UpdateTaskResultData, UpdateTaskStatus, GetBeforeAfterOnHoldTaskImgDTO } from './task.types';
 
 /**
  * Source: URLConstant.Task.GET_ALLT_TASK

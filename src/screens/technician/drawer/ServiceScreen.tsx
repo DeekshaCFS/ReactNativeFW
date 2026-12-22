@@ -1,3 +1,4 @@
+import { numpadAccessoryId } from '../../../components/NumpadDoneBar';
 // src/screens/technician/drawer/ServiceScreen.tsx
 //
 // Android's RoutineServiceFragment: a lookup form (Asset ID or Customer No.)
@@ -7,17 +8,14 @@
 // picker). This screen is Fieldworker/Technician-only in Android (hidden
 // from Owner/Manager/Sub-Admin in HomeActivityNew's drawer setup), so
 // there's no admin-side equivalent to build.
-import {
-  View, StyleSheet, Text, TextInput,
-  Pressable, Platform, StatusBar, ActivityIndicator,
-} from 'react-native';
+import { View, StyleSheet, Text, TextInput, Pressable, ActivityIndicator } from 'react-native';
 import Modal from '../../../components/AppModal';
 import { COLORS } from '../../../theme/theme';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ms, sp, scale, hp, vs, wp, wps } from '../../../utils/responsive';
+import { ms, sp, scale, vs, wps } from '../../../utils/responsive';
 import { getRoutineCustomerList } from '../../../api/fsrManagement/fsrManagementService';
 import type { RoutineServiceCustomerListDTOResultData } from '../../../api/fsrManagement/fsrManagement.types';
 import RoutineServiceAcceptModal from './RoutineServiceAcceptModal';
@@ -32,6 +30,56 @@ import { tr } from '../../../i18n/tr';
 type FilterType = 'Asset' | 'Customer No.';
 const FILTER_OPTIONS: FilterType[] = ['Asset', 'Customer No.'];
 
+// Asset IDs are upper-case letters + digits; customer numbers are digits only (Java android:digits).
+const sanitizeLookupInput = (filter: FilterType, text: string) =>
+  filter === 'Asset' ? text.toUpperCase().replace(/[^A-Z0-9]/g, '') : text.replace(/\D/g, '');
+
+const fetchOwnerCustomers = async (): Promise<CustomerListResultData[]> => {
+  const ownerId = Number(await AsyncStorage.getItem('owner_id')) || 0;
+  const res = await getCustomerList({ UserId: ownerId, CustomerTagId: 0 });
+  return (res?.ResultData ?? []).filter(c => !!c.MobileNumber && !!c.CustomerName);
+};
+
+// Looks the asset / customer number up for the signed-in technician. Resolves to null when nothing matches.
+const lookupRoutineCustomer = async (isAsset: boolean, value: string) => {
+  const storedUid = await AsyncStorage.getItem('uid');
+  if (!storedUid) throw new Error('Unable to identify your account. Please log in again.');
+
+  // Java (RoutineServiceFragment.getRoutineAssetList/getRoutineCustomerList) passes
+  // the technician's own SharedPrefManager userId here, not the employer/owner id.
+  const params = isAsset
+    ? { userId: Number(storedUid), assetId: value }
+    : { userId: Number(storedUid), customerNum: value };
+
+  const response = await getRoutineCustomerList(params);
+  const result = response?.ResultData;
+  return result && (result.CustomerName || result.Address) ? result : null;
+};
+
+// "Customer No." dropdown trigger: spinner while the owner's customers load, else the picked label / hint.
+function CustomerPickerTrigger({ loading, hasPicked, label, onPress }: {
+  loading: boolean;
+  hasPicked: boolean;
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable style={[styles.dropdownTrigger, { marginBottom: ms(20) }]} onPress={onPress}>
+      {loading ? (
+        <ActivityIndicator color={COLORS.primary} />
+      ) : (
+        <Text
+          style={[styles.dropdownValue, !hasPicked && { color: '#9ca3af', fontSize: sp(15) }]}
+          numberOfLines={1}
+        >
+          {label}
+        </Text>
+      )}
+      <Ionicons name="chevron-down" size={scale(20)} color="#000" />
+    </Pressable>
+  );
+}
+
 export default function ServiceScreen({ navigation }: any) {
   const { t } = useTranslation();
   const [filter, setFilter] = useState<FilterType>('Asset');
@@ -40,7 +88,6 @@ export default function ServiceScreen({ navigation }: any) {
   const [submitting, setSubmitting] = useState(false);
   const [errorText, setErrorText] = useState('');
   const [lookupResult, setLookupResult] = useState<RoutineServiceCustomerListDTOResultData | null>(null);
-  const insets = useSafeAreaInsets();
 
   // Added on top of Java: the owner's customers as a dropdown for "Customer No." (Java: free
   // text only). Same call Java's Accounts screens make for a field worker:
@@ -53,13 +100,11 @@ export default function ServiceScreen({ navigation }: any) {
 
   useEffect(() => {
     if (filter !== 'Customer No.' || customers.length > 0 || customersLoading) return;
-    (async () => {
+    void (async () => {
       setCustomersLoading(true);
       setCustomersFailed(false);
       try {
-        const ownerId = Number(await AsyncStorage.getItem('owner_id')) || 0;
-        const res = await getCustomerList({ UserId: ownerId, CustomerTagId: 0 });
-        const rows = (res?.ResultData ?? []).filter(c => !!c.MobileNumber && !!c.CustomerName);
+        const rows = await fetchOwnerCustomers();
         setCustomers(rows);
         setCustomersFailed(rows.length === 0);
       } catch {
@@ -75,7 +120,14 @@ export default function ServiceScreen({ navigation }: any) {
     () => customers.map((c, i) => ({ id: i, label: `${c.MobileNumber} - ${c.CustomerName}` })),
     [customers],
   );
-  const useCustomerDropdown = filter === 'Customer No.' && !customersFailed;
+  const isAsset = filter === 'Asset';
+  const useCustomerDropdown = !isAsset && !customersFailed;
+  const hasSelection = !!(useCustomerDropdown ? pickedCustomer : inputValue.trim());
+  const submitDisabled = !hasSelection || submitting;
+  const inputKeyboard = isAsset ? 'default' : 'number-pad';
+  const pickedCustomerLabel = pickedCustomer
+    ? `${pickedCustomer.MobileNumber} - ${pickedCustomer.CustomerName}`
+    : tr('Select Customer Mobile Number');
 
   // Opening a task the technician picked in the accept sheet (same routing as tapping it in
   // the task list).
@@ -90,35 +142,16 @@ export default function ServiceScreen({ navigation }: any) {
     setErrorText('');
     setSubmitting(true);
     try {
-      const storedUid = await AsyncStorage.getItem('uid');
-
-      if (!storedUid) {
-        setErrorText('Unable to identify your account. Please log in again.');
-        return;
-      }
-
-      // Java (RoutineServiceFragment.getRoutineAssetList/getRoutineCustomerList) passes
-      // the technician's own SharedPrefManager userId here, not the employer/owner id.
-      const params =
-        filter === 'Asset'
-          ? {userId: Number(storedUid), assetId: value}
-          : {userId: Number(storedUid), customerNum: value};
-
-      const response = await getRoutineCustomerList(params);
-      const result = response?.ResultData;
-
-      if (!result || (!result.CustomerName && !result.Address)) {
+      const result = await lookupRoutineCustomer(isAsset, value);
+      if (result) {
+        setLookupResult(result);
+      } else if (useCustomerDropdown && pickedCustomer) {
         // A customer picked from the owner's list is known to exist; use its details if the
         // lookup cannot find it by number.
-        if (useCustomerDropdown && pickedCustomer) {
-          setLookupResult(pickedCustomer as any);
-          return;
-        }
+        setLookupResult(pickedCustomer as any);
+      } else {
         setErrorText('Customer does not exist.');
-        return;
       }
-
-      setLookupResult(result);
     } catch (e) {
       setErrorText(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
     } finally {
@@ -147,45 +180,30 @@ export default function ServiceScreen({ navigation }: any) {
         </Pressable>
 
         {useCustomerDropdown ? (
-          <Pressable
-            style={[styles.dropdownTrigger, { marginBottom: ms(20) }]}
+          <CustomerPickerTrigger
+            loading={customersLoading}
+            hasPicked={!!pickedCustomer}
+            label={pickedCustomerLabel}
             onPress={() => setCustomerPickerOpen(true)}
-          >
-            {customersLoading ? (
-              <ActivityIndicator color={COLORS.primary} />
-            ) : (
-              <Text
-                style={[styles.dropdownValue, !pickedCustomer && { color: '#9ca3af', fontSize: sp(15) }]}
-                numberOfLines={1}
-              >
-                {pickedCustomer
-                  ? `${pickedCustomer.MobileNumber} - ${pickedCustomer.CustomerName}`
-                  : tr('Select Customer Mobile Number')}
-              </Text>
-            )}
-            <Ionicons name="chevron-down" size={scale(20)} color="#000" />
-          </Pressable>
+          />
         ) : (
           <>
         {/* Text input -- Java: routineAssetId is textCapCharacters restricted to
             A-Z0-9 (android:digits), routineCutomerNo is numeric. Both maxLength 10. */}
         <TextInput
-          placeholder={filter === 'Asset' ? tr('Enter Asset ID/Model No.') : tr('Enter Customer Mobile Number')}
+          placeholder={isAsset ? tr('Enter Asset ID/Model No.') : tr('Enter Customer Mobile Number')}
           placeholderTextColor="#9ca3af"
           style={styles.input}
           cursorColor={COLORS.primary}
           value={inputValue}
           onChangeText={text => {
-            const next =
-              filter === 'Asset'
-                ? text.toUpperCase().replace(/[^A-Z0-9]/g, '')
-                : text.replace(/[^0-9]/g, '');
-            setInputValue(next);
+            setInputValue(sanitizeLookupInput(filter, text));
             if (errorText) setErrorText('');
           }}
           maxLength={10}
-          autoCapitalize={filter === 'Asset' ? 'characters' : 'none'}
-          keyboardType={filter === 'Customer No.' ? 'number-pad' : 'default'}
+          autoCapitalize={isAsset ? 'characters' : 'none'}
+          keyboardType={inputKeyboard}
+          inputAccessoryViewID={numpadAccessoryId(inputKeyboard)}
           returnKeyType="done"
         />
 
@@ -196,9 +214,9 @@ export default function ServiceScreen({ navigation }: any) {
 
         {/* Submit */}
         <Pressable
-          style={[styles.submitBtn, (!(useCustomerDropdown ? pickedCustomer : inputValue.trim()) || submitting) && styles.submitBtnDisabled]}
+          style={[styles.submitBtn, submitDisabled && styles.submitBtnDisabled]}
           onPress={handleSubmit}
-          disabled={!(useCustomerDropdown ? pickedCustomer : inputValue.trim()) || submitting}>
+          disabled={submitDisabled}>
           {submitting ? (
             <ActivityIndicator color="#fff" />
           ) : (

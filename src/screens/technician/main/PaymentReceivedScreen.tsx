@@ -1,5 +1,6 @@
 // src/screens/technician/main/PaymentReceivedScreen.tsx
 
+import {stampPhoto} from '../../../utils/photoStamp';
 import { launchCameraWithPermission } from '../../../utils/cameraPermission';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -41,6 +42,7 @@ import { DEV_PG_KEYS } from '../../../payments/devPgKeys';
 import { useTranslation } from 'react-i18next';
 import { showImageSourceDialog } from '../../../components/ImageSourceHost';
 
+import { withKeys, withPositionKeys } from '../../../utils/listKeys';
 // Java (TechPaymentReceivedFragmentNew): first spinner is the mode, the type spinner only
 // appears for Offline.
 const PAYMENT_MODES = ['Select Payment Mode', 'Online', 'Offline'] as const;
@@ -61,6 +63,115 @@ interface AdjustmentRow {
   description: string;
   amount: string;
 }
+
+const inferClosureAmount = (closure: any): number | null => {
+  const inferred = closure?.WagesPerHours ?? closure?.TaskAmount ?? null;
+  return inferred != null ? Number(inferred) : null;
+};
+
+// Java (getPG_ActivationStatus): active when ResultData carries both keys.
+const getActiveGatewayName = (pg: any): string | null =>
+  pg?.APIKey && pg?.SecretKey ? pg.PaymentGatewayName || 'Online Payment Gateway' : null;
+
+// Java: Online mode posts "RazorPay"; Offline posts the chosen payment type.
+const getTransactionType = (markPending: boolean, paymentMode: string, paymentType: string): string => {
+  if (markPending) return 'Payment Pending';
+  return paymentMode === MODE_ONLINE ? 'RazorPay' : paymentType;
+};
+
+// Java (UpdatePayment): the first excess row is the task amount itself, then one row per
+// filled service -- for a "Payment Pending" close too.
+const buildExcessRows = (
+  task: Task,
+  userId: number,
+  now: string,
+  taskAmount: number | null,
+  adjustments: AdjustmentRow[],
+): ExcessAmountDetail[] => {
+  const excessRow = (description: string, amount: number): ExcessAmountDetail => ({
+    Excess_Amount_Id: 0,
+    TaskId: task.Id,
+    Excess_Amount_Des: description,
+    Excess_Amount: amount,
+    IsActive: true,
+    UserId: userId,
+    CreatedBy: userId,
+    CreatedDate: now,
+    UpdatedBy: userId,
+    UpdatedDate: now,
+  });
+  return [
+    excessRow(task.Name ?? '', task.WagesPerHours ?? taskAmount ?? 0),
+    ...adjustments
+      .filter(row => row.amount.trim() !== '')
+      .map(row => excessRow(row.description.trim(), Number(row.amount))),
+  ];
+};
+
+// UPI / Online (offline mode) show the QR image and the "+ Add Proof of Payment" box.
+const isProofPaymentType = (paymentMode: string, paymentType: string) =>
+  paymentMode === MODE_OFFLINE && (paymentType === 'UPI' || paymentType === 'Online');
+
+const getTaskCurrency = (symbol?: string | null) => (!symbol || symbol === 'Rs.' ? '\u20B9' : symbol);
+
+const apiErrorMessage = (err: any, fallback: string): string =>
+  err?.response?.data?.Message || err?.message || fallback;
+
+const getOnlinePaymentParams = (task: Task, paymentBody: object, grandTotal: number, employeeName: string) => ({
+  task,
+  paymentBody,
+  amount: Number(grandTotal),
+  employeeName,
+  customerName: task.CustomerName ?? '',
+  customerContact: task.ContactNo ?? '',
+});
+
+// Java: an Offline-mode payment on a Poor link is stored on the device (RateModeTsk /
+// Excess amount tables) and posted after the closure from the Sync screen.
+const savePaymentOffline = (task: Task, userId: number, paymentBody: object) =>
+  savePendingTask(
+    { taskId: task.Id as number, newTaskId: task.NewTaskId ?? String(task.Id), userId },
+    { payment: paymentBody as any },
+  );
+
+type PaymentBodyArgs = {
+  task: Task;
+  userId: number;
+  markPending: boolean;
+  earnedAmount: string;
+  paymentMode: string;
+  paymentType: string;
+  grandTotal: number;
+  discount: string;
+  discountAmount: number;
+  excessDtls: ExcessAmountDetail[];
+  proofPhoto?: { base64?: string } | null;
+};
+
+const buildPaymentBody = ({
+  task, userId, markPending, earnedAmount, paymentMode, paymentType,
+  grandTotal, discount, discountAmount, excessDtls, proofPhoto,
+}: PaymentBodyArgs) => ({
+  Id: 0,
+  EarningAmount: markPending ? 0 : Number(earnedAmount),
+  TaskId: task.Id,
+  UserId: userId,
+  TaskState: PAYMENT_RECEIVED_STATE,
+  TaskStatus: TASK_STATUS_ID.Completed,
+  PaymentTransactionType: getTransactionType(markPending, paymentMode, paymentType),
+  // Java sends mTextViewAmount's value here — items + Task Amount + adjustments
+  // (unchanged from the base task amount when there are no items/adjustments).
+  // With a discount this is the reduced total.
+  NewWagePerHours: grandTotal,
+  // Java only sets it when a discount was typed.
+  ...(discount.trim() !== '' && { TaskDiscountedAmount: discountAmount }),
+  Task_Excess_Amount_Dtls: excessDtls,
+  // Only attach proof when it applies to the chosen payment type.
+  ...(!markPending && proofPhoto && {
+    QRCodeImageFileName: `${proofFileTimestamp()}_ProofOfPaymntImg_.jpg`,
+    QRCodeImageFileBase64Str: proofPhoto.base64,
+  }),
+});
 
 export default function PaymentReceivedScreen({ navigation, route }: any) {
   const { t } = useTranslation();
@@ -84,7 +195,7 @@ export default function PaymentReceivedScreen({ navigation, route }: any) {
   // offered for UPI / Online payments and posted as QRCodeImageFileName / ...Base64Str.
   const [proofPhoto, setProofPhoto] = useState<{ uri: string; base64: string } | null>(null);
   // Java (spinPaymntMode listener): UPI / Online -> QR image + "+ Add Proof of Payment";
-  const showProofPicker = paymentMode === MODE_OFFLINE && (paymentType === 'UPI' || paymentType === 'Online');
+  const showProofPicker = isProofPaymentType(paymentMode, paymentType);
   const [proofBoxOpen, setProofBoxOpen] = useState(false);
   // Discount, as an amount (not a percentage), for every payment method; deducted from the total.
   const [discount, setDiscount] = useState('');
@@ -95,8 +206,9 @@ export default function PaymentReceivedScreen({ navigation, route }: any) {
   const pickProofPhoto = (source: 'camera' | 'gallery') => {
     const options = { mediaType: 'photo' as const, includeBase64: true, quality: 0.8 as const };
     const launch = source === 'camera' ? launchCameraWithPermission : launchImageLibrary;
-    launch(options).then(result => {
-      const asset = result.assets?.[0];
+    launch(options).then(async result => {
+      const picked = result.assets?.[0];
+      const asset = picked && (await stampPhoto(picked, source));
       if (asset?.uri && asset.base64) {
         setProofPhoto({ uri: asset.uri, base64: asset.base64 });
       }
@@ -112,10 +224,11 @@ export default function PaymentReceivedScreen({ navigation, route }: any) {
   const [adjustments, setAdjustments] = useState<AdjustmentRow[]>([]);
   const [pickerOpen, setPickerOpen] = useState<'mode' | 'type' | null>(null);
 
-  const [pgActive, setPgActive] = useState(false);
-  const [pgName, setPgName] = useState('');
+  const [, setPgActive] = useState(false);
+  const [, setPgName] = useState('');
   const currencySymbol = getCurrentCurrencySymbol();
-  const taskCurrency = !currencySymbol || currencySymbol === 'Rs.' ? '\u20B9' : currencySymbol;
+  const taskCurrency = getTaskCurrency(currencySymbol);
+  const actionButtonStyle = [styles.actionButton, submitting && styles.submitButtonDisabled];
   const totalCurrency = currencySymbol || 'Rs.';
 
   // Items used/added during task closure (Java: TaskClosure.MultipleItemAssigned,
@@ -124,7 +237,7 @@ export default function PaymentReceivedScreen({ navigation, route }: any) {
 
   // ── Load context: closure detail (for reference amount) + gateway status ──
   useEffect(() => {
-    (async () => {
+    void (async () => {
       try {
         const uid = await AsyncStorage.getItem('uid');
         const userId = Number(uid) || 0;
@@ -138,37 +251,30 @@ export default function PaymentReceivedScreen({ navigation, route }: any) {
 
         const [closureRes, pgRes] = results;
 
-        if (closureRes.status === 'fulfilled') {
-          const closure = closureRes.value.ResultData as any;
-          // Fall back to closure-derived amount if the task itself didn't carry WagesPerHours
-          if (taskAmount == null && closure) {
-            const inferred =
-              closure.WagesPerHours ?? closure.TaskAmount ?? null;
-            if (inferred != null) setTaskAmount(Number(inferred));
-          }
-          // Java only folds the item total into the running total for non-quotation
-          // tasks (getQuotationId() == 0) -- a quotation-based task's amount is the
-          // quoted price alone.
-          if (closure?.MultipleItemAssigned && !routeTask.QuotationId) {
-            setAddedItems(closure.MultipleItemAssigned);
-          }
+        const closure = closureRes.status === 'fulfilled' ? (closureRes.value.ResultData as any) : null;
+        // Fall back to closure-derived amount if the task itself didn't carry WagesPerHours
+        const inferred = taskAmount == null ? inferClosureAmount(closure) : null;
+        if (inferred != null) setTaskAmount(inferred);
+
+        // Java only folds the item total into the running total for non-quotation
+        // tasks (getQuotationId() == 0) -- a quotation-based task's amount is the
+        // quoted price alone.
+        if (closure?.MultipleItemAssigned && !routeTask.QuotationId) {
+          setAddedItems(closure.MultipleItemAssigned);
         }
 
         // Closure stored offline: the server has no closure for this task yet, so the items
         // come from the one kept on the device.
-        if (closureRes.status === 'rejected' || !(closureRes.value?.ResultData as any)?.MultipleItemAssigned) {
+        if (!closure?.MultipleItemAssigned) {
           const pending = await getPendingTask(routeTask.Id as number);
           const stored = pending?.closure?.MultipleItemAssigned;
           if (stored && !routeTask.QuotationId) setAddedItems(stored as any);
         }
 
-        if (pgRes.status === 'fulfilled') {
-          const pg = pgRes.value.ResultData;
-          // Java (getPG_ActivationStatus): active when ResultData carries both keys.
-          if (pg?.APIKey && pg?.SecretKey) {
-            setPgActive(true);
-            setPgName(pg.PaymentGatewayName || 'Online Payment Gateway');
-          }
+        const gatewayName = pgRes.status === 'fulfilled' ? getActiveGatewayName(pgRes.value.ResultData) : null;
+        if (gatewayName) {
+          setPgActive(true);
+          setPgName(gatewayName);
         }
       } catch {
         // Non-fatal — screen still works with manual entry only
@@ -181,9 +287,9 @@ export default function PaymentReceivedScreen({ navigation, route }: any) {
 
   // Java (getProfileDetails): choosing UPI loads the owner's QR code image.
   useEffect(() => {
-    if (!(paymentMode === MODE_OFFLINE && (paymentType === 'UPI' || paymentType === 'Online'))) return;
+    if (!isProofPaymentType(paymentMode, paymentType)) return;
     let active = true;
-    (async () => {
+    void (async () => {
       try {
         const uid = Number(await AsyncStorage.getItem('uid')) || 0;
         const res = await getProfileDetails({ UserId: uid });
@@ -252,40 +358,41 @@ export default function PaymentReceivedScreen({ navigation, route }: any) {
     setAdjustments(prev => prev.filter((_, i) => i !== index));
   };
 
+  // Java onClick checks on the received amount; shows the failure itself and returns false when one trips.
+  const passesAmountChecks = (): boolean => {
+    // nothing typed -> "Please enter the Amount Received!!".
+    if (!earnedAmount.trim() || Number.isNaN(Number(earnedAmount))) {
+      showFailureMsg(t('rn_please_enter_the_amount_received'));
+      return false;
+    }
+    // Java: the received amount may not exceed the Total Task Amount shown (which already holds
+    // the services and the discount); the field is cleared.
+    if (round3(Number(earnedAmount)) > grandTotal) {
+      showFailureMsg(t('rn_received_amount_can_not_be_greater_than_to'));
+      setEarnedAmount('');
+      return false;
+    }
+    return true;
+  };
+
+  const getPaymentModeError = (): string | null => {
+    if (!paymentMode) return t('rn_select_payment_mode');
+    if (paymentMode === MODE_OFFLINE && !paymentType) return t('rn_select_payment_type');
+    const incomplete = adjustments.some(row => row.amount.trim() && !row.description.trim());
+    return incomplete ? t('rn_please_enter_description') : null;
+  };
+
   // ── Submit ──
   const handleSubmit = async (markPendingParam = false) => {
-    if (!markPendingParam) {
-      // Java onClick: nothing typed -> "Please enter the Amount Received!!".
-      if (!earnedAmount.trim() || Number.isNaN(Number(earnedAmount))) {
-        showFailureMsg(t('rn_please_enter_the_amount_received'));
-        return;
-      }
-      // Java: the received amount may not exceed the Total Task Amount shown (which already holds
-      // the services and the discount); the field is cleared.
-      if (round3(Number(earnedAmount)) > grandTotal) {
-        showFailureMsg(t('rn_received_amount_can_not_be_greater_than_to'));
-        setEarnedAmount('');
-        return;
-      }
-    }
+    if (!markPendingParam && !passesAmountChecks()) return;
 
-    const isZeroAmount = !markPendingParam && Number(earnedAmount) === 0;
-    const markPending = markPendingParam || isZeroAmount;
+    const markPending = markPendingParam || Number(earnedAmount) === 0;
 
     if (!markPending) {
-      if (!paymentMode) {
-        showFailureMsg(t('rn_select_payment_mode'));
+      const modeError = getPaymentModeError();
+      if (modeError) {
+        showFailureMsg(modeError);
         return;
-      }
-      if (paymentMode === MODE_OFFLINE && !paymentType) {
-        showFailureMsg(t('rn_select_payment_type'));
-        return;
-      }
-      for (const row of adjustments) {
-        if (row.amount.trim() && !row.description.trim()) {
-          showFailureMsg(t('rn_please_enter_description'));
-          return;
-        }
       }
     }
 
@@ -299,69 +406,31 @@ export default function PaymentReceivedScreen({ navigation, route }: any) {
       const userId = Number(uid);
       const now = new Date().toISOString();
 
-      // Java (UpdatePayment): the first excess row is the task amount itself, then one row per
-      // filled service -- for a "Payment Pending" close too.
-      const excessRow = (description: string, amount: number): ExcessAmountDetail => ({
-        Excess_Amount_Id: 0,
-        TaskId: routeTask.Id,
-        Excess_Amount_Des: description,
-        Excess_Amount: amount,
-        IsActive: true,
-        UserId: userId,
-        CreatedBy: userId,
-        CreatedDate: now,
-        UpdatedBy: userId,
-        UpdatedDate: now,
-      });
-      const excessDtls: ExcessAmountDetail[] = [
-        excessRow(routeTask.Name ?? '', routeTask.WagesPerHours ?? taskAmount ?? 0),
-        ...adjustments
-          .filter(row => row.amount.trim() !== '')
-          .map(row => excessRow(row.description.trim(), Number(row.amount))),
-      ];
+      const excessDtls = buildExcessRows(routeTask, userId, now, taskAmount, adjustments);
 
-      const paymentBody = {
-        Id: 0,
-        EarningAmount: markPending ? 0 : Number(earnedAmount),
-        TaskId: routeTask.Id,
-        UserId: userId,
-        TaskState: PAYMENT_RECEIVED_STATE,
-        TaskStatus: TASK_STATUS_ID.Completed,
-        // Java: Online mode posts "RazorPay"; Offline posts the chosen payment type.
-        PaymentTransactionType: markPending ? 'Payment Pending' : paymentMode === MODE_ONLINE ? 'RazorPay' : paymentType,
-        // Java sends mTextViewAmount's value here — items + Task Amount + adjustments
-        // (unchanged from the base task amount when there are no items/adjustments).
-        // With a discount this is the reduced total.
-        NewWagePerHours: grandTotal,
-        // Java only sets it when a discount was typed.
-        ...(discount.trim() !== '' && { TaskDiscountedAmount: discountAmount }),
-        Task_Excess_Amount_Dtls: excessDtls,
-        // Only attach proof when it applies to the chosen payment type.
-        ...(!markPending && showProofPicker && proofPhoto && {
-          QRCodeImageFileName: `${proofFileTimestamp()}_ProofOfPaymntImg_.jpg`,
-          QRCodeImageFileBase64Str: proofPhoto.base64,
-        }),
-      };
+      const paymentBody = buildPaymentBody({
+        task: routeTask,
+        userId,
+        markPending,
+        earnedAmount,
+        paymentMode,
+        paymentType,
+        grandTotal,
+        discount,
+        discountAmount,
+        excessDtls,
+        proofPhoto: showProofPicker ? proofPhoto : null,
+      });
 
       if (paymentMode === MODE_ONLINE && !markPending) {
-        navigation.navigate('OnlinePaymentDetails', {
-          task: routeTask,
-          paymentBody,
-          amount: Number(grandTotal),
-          employeeName,
-          customerName: routeTask.CustomerName ?? '',
-          customerContact: routeTask.ContactNo ?? '',
-        });
+        navigation.navigate('OnlinePaymentDetails', getOnlinePaymentParams(routeTask, paymentBody, grandTotal, employeeName));
         return;
       }
 
       // Java: an Offline-mode payment on a Poor link is stored on the device (RateModeTsk /
       // Excess amount tables) and posted after the closure from the Sync screen.
       if (!markPending && paymentMode === MODE_OFFLINE && !isPostable(await getNetworkQuality())) {
-        await savePendingTask(
-          { taskId: routeTask.Id as number, newTaskId: routeTask.NewTaskId ?? String(routeTask.Id), userId },
-          { payment: paymentBody },
-        );
+        await savePaymentOffline(routeTask, userId, paymentBody);
         showSuccessMsg(t('rn_payment_saved_offline_sync_it_from_the_tas'));
         resetToTabsThen(navigation, { name: 'DocumentUpload', params: { task: routeTask } });
         return;
@@ -378,7 +447,7 @@ export default function PaymentReceivedScreen({ navigation, route }: any) {
       // Java: after payment the Tasks tab is shown with the Document Upload sheet on top.
       resetToTabsThen(navigation, { name: 'DocumentUpload', params: { task: routeTask } });
     } catch (err: any) {
-      showFailureMsg(err?.response?.data?.Message || err?.message || 'Something went wrong.');
+      showFailureMsg(apiErrorMessage(err, 'Something went wrong.'));
     } finally {
       setSubmitting(false);
     }
@@ -465,8 +534,8 @@ export default function PaymentReceivedScreen({ navigation, route }: any) {
             <Text style={styles.taskAmount}>{taskCurrency} {formatAmount(taskAmount ?? 0)}</Text>
           </View>
 
-          {addedItems.map((item, idx) => (
-            <View key={idx} style={styles.itemRow}>
+          {withKeys(addedItems).map(({ item, key: idxKey }) => (
+            <View key={idxKey} style={styles.itemRow}>
               <Text style={styles.itemName}>{item.ItemName}</Text>
               <Text style={styles.itemQty}>{item.UsedItemQty ?? 0}</Text>
               <Text style={styles.itemPrice}>
@@ -480,8 +549,8 @@ export default function PaymentReceivedScreen({ navigation, route }: any) {
         <View style={[styles.card, styles.tintedCard]}>
           <Text style={styles.sectionTitle}>{t('title_add_services')}</Text>
 
-          {adjustments.map((row, index) => (
-            <View key={index} style={{ marginTop: vs(6) }}>
+          {withPositionKeys(adjustments).map(({ item: row, key: indexKey }, index) => (
+            <View key={indexKey} style={{ marginTop: vs(6) }}>
               <View style={styles.serviceHeader}>
                 <Text style={styles.serviceNo}>#{index + 1}</Text>
                 <Pressable onPress={() => removeAdjustmentRow(index)} hitSlop={8}>
@@ -620,7 +689,7 @@ export default function PaymentReceivedScreen({ navigation, route }: any) {
         {/* ── Actions (Java: Close Task for Offline, Make Payment for Online) ── */}
         {paymentMode === MODE_OFFLINE && (
           <Pressable
-            style={[styles.actionButton, submitting && styles.submitButtonDisabled]}
+            style={actionButtonStyle}
             onPress={() => handleSubmit(false)}
             disabled={submitting}
           >
@@ -633,7 +702,7 @@ export default function PaymentReceivedScreen({ navigation, route }: any) {
         )}
         {paymentMode === MODE_ONLINE && (
           <Pressable
-            style={[styles.actionButton, submitting && styles.submitButtonDisabled]}
+            style={actionButtonStyle}
             onPress={() => handleSubmit(false)}
             disabled={submitting}
           >
@@ -652,7 +721,7 @@ export default function PaymentReceivedScreen({ navigation, route }: any) {
               style={styles.pickerItem}
               onPress={() => {
                 if (pickerOpen === 'mode') {
-                  selectMode(option);
+                  void selectMode(option);
                 } else {
                   setPaymentType(option === 'Select Payment Type' ? '' : option);
                   setProofBoxOpen(false);

@@ -1,16 +1,14 @@
 // src/screens/admin/AdminProfileScreen.tsx
 
 import { launchCameraWithPermission } from '../../utils/cameraPermission';
+import { numpadAccessoryId } from '../../components/NumpadDoneBar';
 import React, { useEffect, useState } from 'react';
-import {
-  View, Text, TextInput, StyleSheet, Image, ScrollView,
-  Pressable, ActivityIndicator, Platform, StatusBar, TouchableOpacity, Share,
-} from 'react-native';
+import { View, Text, TextInput, StyleSheet, Image, ScrollView, Pressable, ActivityIndicator, Share } from 'react-native';
 import Modal from '../../components/AppModal';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { COLORS } from '../../theme/theme';
 import { launchImageLibrary } from 'react-native-image-picker';
-import DateTimePicker, { DateTimePickerChangeEvent } from '@react-native-community/datetimepicker';
+import AppDateTimePicker from '../../components/AppDateTimePicker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   getProfileDetails,
@@ -22,6 +20,8 @@ import {
 import PlaceSearchModal from '../../components/PlaceSearchModal';
 import SearchPickerModal,{ type PickerOption } from '../../components/SearchPickerModal';
 import type { UserDetailsResultData, UpdateUserResultData } from '../../api/users/users.types';
+import { changeCompanyDetails, getCompanyDetails } from '../../api/companyDetails/companyDetailsService';
+import type { CompanyDetailsResultData } from '../../api/companyDetails/companyDetails.types';
 import { ms, sp, scale, vs, useAppHeaderHeight } from '../../utils/responsive';
 import { useNavigation } from '@react-navigation/native';
 import { PencilEditIcon, EditFieldIcon } from '../../components/DialogIcons';
@@ -49,11 +49,12 @@ interface FieldProps {
   /** Read-only tap target (Google Places address search), like TechProfileScreen's Address. */
   onPress?: () => void;
   maxLength?: number;
+  prefix?: string;
 }
 
 const Field: React.FC<FieldProps> = ({
   label, value, keyboard = 'default', showEditIcon = false, editable = true,
-  onChange, onEditIconPress, onPress, maxLength,
+  onChange, onEditIconPress, onPress, maxLength, prefix,
 }) => (
   <View style={fieldStyles.wrapper}>
     <Text style={fieldStyles.floatingLabel}>{label}</Text>
@@ -65,15 +66,24 @@ const Field: React.FC<FieldProps> = ({
       </Pressable>
     ) : (
       <View style={fieldStyles.inputBox}>
-        <TextInput
-          style={fieldStyles.input}
-          value={value ?? ''}
-          keyboardType={keyboard}
-          onChangeText={onChange}
-          editable={editable}
-          maxLength={maxLength}
-          cursorColor={COLORS.primary}
-        />
+        <View style={fieldStyles.inputRow}>
+          {!!prefix && (
+            <>
+              <Text style={fieldStyles.prefixText}>{prefix}</Text>
+              <Text style={fieldStyles.prefixDivider}>|</Text>
+            </>
+          )}
+          <TextInput
+            style={[fieldStyles.input, { flex: 1 }]}
+            value={value ?? ''}
+            keyboardType={keyboard}
+            inputAccessoryViewID={numpadAccessoryId(keyboard)}
+            onChangeText={onChange}
+            editable={editable}
+            maxLength={maxLength}
+            cursorColor={COLORS.primary}
+          />
+        </View>
       </View>
     )}
     {showEditIcon && (
@@ -89,7 +99,7 @@ const Field: React.FC<FieldProps> = ({
 const isValidPhone = (value: string) => value.trim().length === 10;
 
 const isValidEmailFormat = (value: string) =>
-  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+  /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(value.trim());
 
 const hasNoSpacesAndNotEmpty = (value: string) => {
   const trimmed = value.trim();
@@ -99,17 +109,37 @@ const hasNoSpacesAndNotEmpty = (value: string) => {
 // Ported from isValidGSTOrPAN(): Java flags it invalid when length is
 // >15 or <6, i.e. valid range is 6–15 characters.
 const isValidGstOrPan = (value: string) => value.trim().length >= 6 && value.trim().length <= 15;
+// Company and VAT registration numbers: letters and digits only, upper case, max 12 characters.
+const sanitizeRegistrationNo = (value: string) =>
+  value.replaceAll(/[^0-9A-Za-z]/g, '').toUpperCase().slice(0, 12);
 
 // Ported from isValidWebsite()'s WebUrl regex.
-const WEBSITE_REGEX = /^((ftp|http|https):\/\/)?(www\.)?(?!.*(ftp|http|https|www\.))[a-zA-Z0-9_-]+(\.[a-zA-Z]+)+((\/)[\w#]+)*(\/\w+\?[a-zA-Z0-9_]+=\w+(&[a-zA-Z0-9_]+=\w+)*)?$/;
-const isValidWebsite = (value: string) => WEBSITE_REGEX.test(value.trim());
+const WEBSITE_SCHEME = /^(?:ftp|https?):\/\//;
+const WEBSITE_HOST = /^[a-zA-Z0-9_-]+(?:\.[a-zA-Z]+)+$/;
+const WEBSITE_PATH = /^(?:\/[\w#]+)*$/;
+const WEBSITE_PATH_BEFORE_QUERY = /^(?:\/[\w#]+)*\/\w+$/;
+const WEBSITE_QUERY = /^[a-zA-Z0-9_]+=\w+(?:&[a-zA-Z0-9_]+=\w+)*$/;
+const isValidWebsite = (value: string) => {
+  const rest = value.trim().replace(WEBSITE_SCHEME, '').replace(/^www\./, '');
+  // The scheme / "www." may not appear again anywhere else.
+  if (/ftp|http|www\./.test(rest)) return false;
+  const slash = rest.indexOf('/');
+  const host = slash === -1 ? rest : rest.slice(0, slash);
+  const tail = slash === -1 ? '' : rest.slice(slash);
+  if (!WEBSITE_HOST.test(host)) return false;
+  const question = tail.indexOf('?');
+  if (question === -1) return WEBSITE_PATH.test(tail);
+  return WEBSITE_PATH_BEFORE_QUERY.test(tail.slice(0, question)) && WEBSITE_QUERY.test(tail.slice(question + 1));
+};
 
 // Ported from isNumberGreater(): valid range is 1–100.
 const isValidEmployeeCount = (value: string) => /^[1-9][0-9]?$|^100$/.test(value.trim());
 
 // Image file names from the server can contain spaces (e.g. "FieldWeb Invoice Generation Workflow.png").
 // Java's Picasso encodes them; React Native's Image on Android does not and silently fails.
-const encodeImageUrl = (url?: string) => (url ?? '').replace(/ /g, '%20');
+const encodeImageUrl = (url?: string) => (url ?? '').replaceAll(/ /g, '%20');
+
+const CONTACT_COUNTRY_CODE = '+91';
 
 const fieldStyles = StyleSheet.create({
   wrapper:        { marginBottom: ms(16) },
@@ -128,9 +158,50 @@ const fieldStyles = StyleSheet.create({
   editIconOverlay: {
     position: 'absolute', top: ms(10), right: ms(10),
   },
+  inputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  prefixText: {
+    fontSize: sp(16),
+    color: COLORS.lightGray,
+    marginRight: ms(8),
+  },
+  prefixDivider: {
+    fontSize: sp(16),
+    color: COLORS.lightGray,
+    marginRight: ms(8),
+  },
 });
 
 // ─── Screen ─────────────────────────────────────────────────────────────────
+
+// First-name / last-name rule: required, and no spaces.
+const validateNameField = (value: string | undefined, emptyMessage: string): string | null => {
+  if (!value) return emptyMessage;
+  return hasNoSpacesAndNotEmpty(value) ? null : 'Space is not allowed';
+};
+
+// Optional field: only checked when something was typed.
+const invalidWhenFilled = (value: string, isValid: (v: string) => boolean, message: string): string | null =>
+  value.trim() && !isValid(value) ? message : null;
+
+const DEFAULT_AVATAR = require('../../../assets/images/image.png');
+
+const getAvatarSource = (pickedBase64: string | null | undefined, photo: string | null | undefined, loadFailed: boolean) => {
+  if (pickedBase64) return { uri: `data:image/jpeg;base64,${pickedBase64}` };
+  if (photo && !loadFailed) return { uri: encodeImageUrl(photo) };
+  return DEFAULT_AVATAR;
+};
+
+const hasCompanyLogo = (pickedBase64: string | null | undefined, logo: string | null | undefined, removed: boolean, loadFailed: boolean) =>
+  !!(pickedBase64 || (logo && !removed && !loadFailed));
+
+const getCompanyLogoUri = (pickedBase64: string | null | undefined, logo: string | null | undefined) =>
+  pickedBase64 ? `data:image/jpeg;base64,${pickedBase64}` : encodeImageUrl(logo ?? undefined);
+
+const formatDob = (dob?: string | null) =>
+  dob ? new Date(dob).toLocaleDateString('en-GB').replaceAll(/\//g, '-') : null;
 
 export default function AdminProfileScreen() {
   const {t} = useTranslation();
@@ -147,6 +218,12 @@ export default function AdminProfileScreen() {
   // Which address field the Google Places search is currently filling.
   const [placeSearchFor, setPlaceSearchFor] = useState<'address' | 'companyAddress' | null>(null);
   const [gstOrPan, setGstOrPan] = useState('');
+  // CompanyDetails DTO: RegistrationNo is the company registration number. The full record is
+  // kept so the update sends the stored company details back with the new number.
+  const [companyRegistrationNo, setCompanyRegistrationNo] = useState('');
+  // VAT registration number: GetProfileDetails ResultData.VAT_Registration_Number, sent back with UpdateUser.
+  const [vatRegistrationNo, setVatRegistrationNo] = useState('');
+  const [companyDetailsRecord, setCompanyDetailsRecord] = useState<CompanyDetailsResultData | null>(null);
   const [companyWebsite, setCompanyWebsite] = useState('');
   const [companyContactNo, setCompanyContactNo] = useState('');
   const [noOfEmployees, setNoOfEmployees] = useState('');
@@ -195,11 +272,11 @@ export default function AdminProfileScreen() {
   }>({ visible: false, from: null, stage: 'enter', newValue: '', otpValue: '', sentOtp: null });
 
   useEffect(() => {
-    AsyncStorage.getItem('uid').then(setUserId);
+    void AsyncStorage.getItem('uid').then(setUserId);
   }, []);
 
   useEffect(() => {
-    if (userId) fetchProfile();
+    if (userId) void fetchProfile();
   }, [userId]);
 
   useEffect(() => {
@@ -257,6 +334,20 @@ export default function AdminProfileScreen() {
       setCompanyName(user?.CompanyName ?? '');
       setCompanyAddress(user?.CompanyAddress ?? '');
       setGstOrPan(user?.CompanyGSTorPanNo ?? '');
+      // Registration numbers come from GetProfileDetails first (RegistrationNo / VAT_Registration_Number).
+      setCompanyRegistrationNo(user?.RegistrationNo ?? '');
+      setVatRegistrationNo(user?.VAT_Registration_Number ?? '');
+      // GET CompanyDetails/GetComapnyDetails -> CompanyDetails.ResultData (RegistrationNo)
+      getCompanyDetails({ UserId: Number(userId) })
+        .then(res => {
+          const details = res?.ResultData ?? null;
+          setCompanyDetailsRecord(details);
+          // Keep the profile value; fall back to the CompanyDetails record when the profile has none.
+          setCompanyRegistrationNo(prev => prev || details?.RegistrationNo || '');
+        })
+        .catch(() => {
+          setCompanyDetailsRecord(null);
+        });
       setCompanyWebsite(user?.CompanyWebsite ?? '');
       setCompanyContactNo(user?.CompanyContactNo != null ? String(user.CompanyContactNo) : '');
       setNoOfEmployees(user?.NoOfUsers != null ? String(user.NoOfUsers) : '');
@@ -310,8 +401,8 @@ export default function AdminProfileScreen() {
   };
 
   // ─── DOB picker (mirrors onDateSet in the Java reference) ──────────────────
-  const handleDobChange = (_event: DateTimePickerChangeEvent, date: Date) => {
-    if (Platform.OS === 'android') setShowDobPicker(false);
+  const handleDobChange = (date: Date) => {
+    setShowDobPicker(false);
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, '0');
     const day = String(date.getDate()).padStart(2, '0');
@@ -328,28 +419,25 @@ export default function AdminProfileScreen() {
   };
 
   // Source: Users/IsMobileNoExistForUpdateProfile & Users/IsTechEmailIdExistForUpdateProfile
+  // Why the typed number / email cannot be used for the OTP, or null when it can.
+  const getOtpTargetError = (from: string, newValue: string): string | null => {
+    if (from === 'MOBILE') {
+      if (!isValidPhone(newValue)) return t('rn_please_enter_a_valid_10_digit_number');
+      return newValue === profile?.ContactNo ? t('rn_this_is_a_duplicate_mobile_number') : null;
+    }
+    if (!isValidEmailFormat(newValue)) return t('please_enter_valid_emailid');
+    const isDuplicate = newValue.toLowerCase() === (profile?.Email ?? '').toLowerCase();
+    return isDuplicate ? t('rn_this_is_a_duplicate_email_id') : null;
+  };
+
   const handleSendOtp = async () => {
     const { from, newValue } = otpModal;
     if (!from || !userId) return;
 
-    if (from === 'MOBILE') {
-      if (!isValidPhone(newValue)) {
-        showFailureMsg(t('rn_please_enter_a_valid_10_digit_number'));
-        return;
-      }
-      if (newValue === profile?.ContactNo) {
-        showFailureMsg(t('rn_this_is_a_duplicate_mobile_number'));
-        return;
-      }
-    } else {
-      if (!isValidEmailFormat(newValue)) {
-        showFailureMsg(t('please_enter_valid_emailid'));
-        return;
-      }
-      if (newValue.toLowerCase() === (profile?.Email ?? '').toLowerCase()) {
-        showFailureMsg(t('rn_this_is_a_duplicate_email_id'));
-        return;
-      }
+    const targetError = getOtpTargetError(from, newValue);
+    if (targetError) {
+      showFailureMsg(targetError);
+      return;
     }
 
     try {
@@ -358,7 +446,7 @@ export default function AdminProfileScreen() {
         : await authenticateEmail({ EmailId: newValue, UserId: Number(userId) });
 
       if (body?.Message?.toLowerCase().includes('already registered')) {
-        showFailureMsg(body.Message || 'Notice');
+        showFailureMsg(body.Message);
         return;
       }
       setOtpModal(prev => ({ ...prev, stage: 'otp', sentOtp: body?.ResultData?.OTP ?? null }));
@@ -388,37 +476,22 @@ export default function AdminProfileScreen() {
   // ─── Update ───────────────────────────────────────────────────────────────
   // Mirrors mButtonSave's validation chain (Owner branch) in ProfileFragmentNew.
   const validate = (): string | null => {
-    if (!profile?.FirstName || !hasNoSpacesAndNotEmpty(profile.FirstName)) {
-      return !profile?.FirstName ? 'Please enter first name' : 'Space is not allowed';
-    }
-    if (!profile?.LastName || !hasNoSpacesAndNotEmpty(profile.LastName)) {
-      return !profile?.LastName ? 'Please enter last name' : 'Space is not allowed';
-    }
-    if (!profile?.ContactNo) {
-      return 'Please enter contact number';
-    }
-    if (!isValidPhone(profile.ContactNo)) {
-      return 'Please enter a valid 10-digit contact number';
-    }
-    if (profile?.Email && !isValidEmailFormat(profile.Email)) {
-      return 'Please enter a valid email id';
-    }
-    if (!companyName.trim()) {
-      return 'Company name is required';
-    }
-    if (gstOrPan.trim() && !isValidGstOrPan(gstOrPan)) {
-      return 'Please enter a valid GST / PAN number';
-    }
-    if (companyContactNo.trim() && !isValidPhone(companyContactNo)) {
-      return 'Please enter a valid company contact number';
-    }
-    if (companyWebsite.trim() && !isValidWebsite(companyWebsite)) {
-      return 'Please enter a valid website';
-    }
-    if (noOfEmployees.trim() && !isValidEmployeeCount(noOfEmployees)) {
-      return 'No. of employees should be between 1 and 100';
-    }
-    return null;
+    const nameError =
+      validateNameField(profile?.FirstName, 'Please enter first name') ??
+      validateNameField(profile?.LastName, 'Please enter last name');
+    if (nameError) return nameError;
+
+    if (!profile?.ContactNo) return 'Please enter contact number';
+    if (!isValidPhone(profile.ContactNo)) return 'Please enter a valid 10-digit contact number';
+    if (profile.Email && !isValidEmailFormat(profile.Email)) return 'Please enter a valid email id';
+    if (!companyName.trim()) return 'Company name is required';
+
+    return (
+      invalidWhenFilled(gstOrPan, isValidGstOrPan, 'Please enter a valid GST / PAN number') ??
+      invalidWhenFilled(companyContactNo, isValidPhone, 'Please enter a valid company contact number') ??
+      invalidWhenFilled(companyWebsite, isValidWebsite, 'Please enter a valid website') ??
+      invalidWhenFilled(noOfEmployees, isValidEmployeeCount, 'No. of employees should be between 1 and 100')
+    );
   };
 
   const handleUpdate = async () => {
@@ -449,6 +522,8 @@ export default function AdminProfileScreen() {
         CompanyGSTorPanNo: gstOrPan,
         CompanyWebsite: companyWebsite,
         CompanySortName: companyDisplayName,
+        RegistrationNo: companyRegistrationNo.trim(),
+        VAT_Registration_Number: vatRegistrationNo.trim(),
       };
 
       // Java: updateUser.setCompanyCity(...) and the service-type / trigger values.
@@ -488,6 +563,22 @@ export default function AdminProfileScreen() {
       const isSuccess = code === '200' || code === 'success';
 
       if (isSuccess) {
+        // Company registration number is stored in CompanyDetails (UpdateComapnyDetails).
+        // It is optional: skip the call when it is blank and was already blank, so an empty
+        // value never reaches the server validation.
+        const registrationChanged =
+          companyRegistrationNo.trim() !== String(companyDetailsRecord?.RegistrationNo ?? '').trim();
+        if (registrationChanged) {
+          const companyRes = await changeCompanyDetails({
+            ...(companyDetailsRecord ?? {}),
+            UserId: Number(userId),
+            RegistrationNo: companyRegistrationNo.trim(),
+          });
+          const companyCode = String(companyRes?.Code ?? '').toLowerCase();
+          if (companyCode !== '200' && companyCode !== 'success') {
+            showFailureMsg(companyRes?.Message || 'Company registration number was not saved.');
+          }
+        }
         showSuccessMsg(message || 'Success');
         setIsMobileNoUpdate(false);
         setIsEmailIdUpdate(false);
@@ -514,7 +605,11 @@ export default function AdminProfileScreen() {
   }
 
   const AVATAR = ms(120);
-  const hasLogo = !!(companyLogoBase64 || (profile?.CompanyLogo && !companyLogoRemoved && !logoLoadFailed));
+  const dobText = formatDob(profile?.DOB);
+  const dobDate = profile?.DOB ? new Date(profile.DOB) : new Date();
+  const isMobileOtp = otpModal.from === 'MOBILE';
+  const otpKeyboard = isMobileOtp ? 'phone-pad' : 'email-address';
+  const hasLogo = hasCompanyLogo(companyLogoBase64, profile?.CompanyLogo, companyLogoRemoved, logoLoadFailed);
 
   const addLeadEmail = () => {
     const email = leadEmailInput.trim();
@@ -557,13 +652,7 @@ export default function AdminProfileScreen() {
         {/* Avatar */}
         <View style={styles.avatarWrapper}>
           <Image
-            source={
-              profileImageBase64
-                ? { uri: `data:image/jpeg;base64,${profileImageBase64}` }
-                : profile?.Photo && !photoLoadFailed
-                  ? { uri: encodeImageUrl(profile.Photo) }
-                  : require('../../../assets/images/image.png')
-            }
+            source={getAvatarSource(profileImageBase64, profile?.Photo, photoLoadFailed)}
             onError={() => setPhotoLoadFailed(true)}
             style={{ width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2 }}
           />
@@ -573,15 +662,16 @@ export default function AdminProfileScreen() {
         </View>
 
         <Field label={t('first_name')} value={profile?.FirstName} maxLength={16}
-          onChange={(v) => setProfile(prev => prev ? { ...prev, FirstName: v.replace(/[^A-Za-z]/g, '') } : prev)} />
+          onChange={(v) => setProfile(prev => prev ? { ...prev, FirstName: v.replaceAll(/[^A-Za-z]/g, '') } : prev)} />
         <Field label={t('last_name')} value={profile?.LastName} maxLength={16}
-          onChange={(v) => setProfile(prev => prev ? { ...prev, LastName: v.replace(/[^A-Za-z]/g, '') } : prev)} />
+          onChange={(v) => setProfile(prev => prev ? { ...prev, LastName: v.replaceAll(/[^A-Za-z]/g, '') } : prev)} />
 
         {/* Contact No — read-only once set, edit via OTP (imageView_editMobile) */}
         <Field
           label={t('contact_no_hint')}
           value={profile?.ContactNo}
           keyboard="phone-pad"
+          prefix={profile?.CountryCode ?? CONTACT_COUNTRY_CODE}
           maxLength={12}
           editable={!profile?.ContactNo}
           showEditIcon={!!profile?.ContactNo}
@@ -606,22 +696,20 @@ export default function AdminProfileScreen() {
         <View style={fieldStyles.wrapper}>
           <Text style={fieldStyles.floatingLabel}>{t('date_of_birth')}</Text>
           <Pressable style={fieldStyles.inputBox} onPress={() => setShowDobPicker(true)}>
-            <Text style={{ fontSize: sp(16), color: profile?.DOB ? COLORS.textBlack : COLORS.lightGray }}>
-              {profile?.DOB ? new Date(profile.DOB).toLocaleDateString('en-GB').replace(/\//g, '-') : tr('Select...')}
+            <Text style={{ fontSize: sp(16), color: dobText ? COLORS.textBlack : COLORS.lightGray }}>
+              {dobText ?? tr('Select...')}
             </Text>
           </Pressable>
         </View>
 
-        {showDobPicker && (
-          <DateTimePicker
-            value={profile?.DOB ? new Date(profile.DOB) : new Date()}
-            mode="date"
-            display={Platform.OS === 'android' ? 'calendar' : 'inline'}
-            maximumDate={new Date()}
-            onValueChange={handleDobChange}
-            onDismiss={() => setShowDobPicker(false)}
-          />
-        )}
+        <AppDateTimePicker
+          visible={showDobPicker}
+          mode="date"
+          value={dobDate}
+          maximumDate={new Date()}
+          onConfirm={handleDobChange}
+          onCancel={() => setShowDobPicker(false)}
+        />
 
         {/* Owner-only block of ProfileFragmentNew (company name … number of employees). The
             Reporting Manager row, Aadhar card and KYC section are technician-only in Java. */}
@@ -649,11 +737,7 @@ export default function AdminProfileScreen() {
           {hasLogo ? (
             <>
               <Image
-                source={{
-                  uri: companyLogoBase64
-                    ? `data:image/jpeg;base64,${companyLogoBase64}`
-                    : encodeImageUrl(profile!.CompanyLogo),
-                }}
+                source={{ uri: getCompanyLogoUri(companyLogoBase64, profile?.CompanyLogo) }}
                 style={styles.logoImage}
                 onError={() => setLogoLoadFailed(true)}
                 resizeMode="contain"
@@ -674,8 +758,12 @@ export default function AdminProfileScreen() {
           onPress={() => setPlaceSearchFor('companyAddress')} />
         <Field label={t('city')} value={companyCity} maxLength={200} onChange={setCompanyCity} />
         <Field label={t('rn_gst_pan_no')} value={gstOrPan} maxLength={15}
-          onChange={(v) => setGstOrPan(v.replace(/[^0-9A-Za-z]/g, '').toUpperCase())} />
-        <Field label={t('company_cont_no_hint')} keyboard="number-pad" maxLength={12}
+          onChange={(v) => setGstOrPan(v.replaceAll(/[^0-9A-Za-z]/g, '').toUpperCase())} />
+        <Field label="Company Registration Number" value={companyRegistrationNo} maxLength={12}
+          onChange={(v) => setCompanyRegistrationNo(sanitizeRegistrationNo(v))} />
+        <Field label="VAT Registration No." value={vatRegistrationNo} maxLength={12}
+          onChange={(v) => setVatRegistrationNo(sanitizeRegistrationNo(v))} />
+        <Field label={t('company_cont_no_hint')} keyboard="number-pad" maxLength={12} prefix={profile?.CountryCode ?? CONTACT_COUNTRY_CODE}
           value={companyContactNo} onChange={setCompanyContactNo} />
         <Field label={t('company_website_hint')} keyboard="url" maxLength={50}
           value={companyWebsite} onChange={setCompanyWebsite} />
@@ -773,7 +861,7 @@ export default function AdminProfileScreen() {
             <View style={styles.otpSheet}>
               <View style={styles.otpHeaderRow}>
                 <Text style={styles.otpTitle}>
-                  {otpModal.from === 'MOBILE' ? tr('Update Mobile Number') : tr('Update Email ID')}
+                  {isMobileOtp ? tr('Update Mobile Number') : tr('Update Email ID')}
                 </Text>
                 <Pressable onPress={closeOtpFlow}>
                   <Ionicons name="close" size={scale(20)} color="#444" />
@@ -784,8 +872,9 @@ export default function AdminProfileScreen() {
                 <>
                   <TextInput
                     style={styles.otpInput}
-                    placeholder={otpModal.from === 'MOBILE' ? tr('Enter new mobile number') : tr('Enter new email id')}
-                    keyboardType={otpModal.from === 'MOBILE' ? 'phone-pad' : 'email-address'}
+                    placeholder={isMobileOtp ? tr('Enter new mobile number') : tr('Enter new email id')}
+                    keyboardType={otpKeyboard}
+                    inputAccessoryViewID={numpadAccessoryId(otpKeyboard)}
                     value={otpModal.newValue}
                     onChangeText={(v) => setOtpModal(prev => ({ ...prev, newValue: v }))}
                   />
@@ -802,6 +891,7 @@ export default function AdminProfileScreen() {
                     style={styles.otpInput}
                     placeholder={t('rn_enter_otp')}
                     keyboardType="number-pad"
+                    inputAccessoryViewID={numpadAccessoryId("number-pad")}
                     maxLength={6}
                     value={otpModal.otpValue}
                     onChangeText={(v) => setOtpModal(prev => ({ ...prev, otpValue: v }))}

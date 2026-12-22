@@ -1,21 +1,6 @@
 //src/screens/technician/main/TaskExecutionScreen.tsx
 import React, { useState, useEffect, useRef } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  TextInput,
-  Image,
-  ActivityIndicator,
-  TouchableOpacity,
-  ScrollView,
-  KeyboardAvoidingView,
-  Platform,
-  PermissionsAndroid,
-  Linking,
-  } from 'react-native';
-import Modal from '../../../components/AppModal';
+import { View, Text, StyleSheet, Pressable, TextInput, Image, ActivityIndicator, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { COLORS } from '../../../theme/theme';
 import { scale, vs, sp, wps, ms } from '../../../utils/responsive';
@@ -40,7 +25,7 @@ import type {
   GetBeforeAfterOnHoldTaskImgDTOFileLists,
 } from '../../../api/task/task.types';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
+import { usePhotoSource } from '../../../hooks/usePhotoSource';
 import Video, { VideoRef } from 'react-native-video';
 import { TASK_STATUS_ID } from '../../../constants/taskStatus';
 import { buildImagesPayload } from '../../../utils/imagePayload';
@@ -51,6 +36,7 @@ import { showFailureMsg, showSuccessMsg, showToast } from '../../../utils/toast'
 import {useTranslation} from 'react-i18next';
 import ImageSourceDialog from '../../../components/ImageSourceDialog';
 import { tr } from '../../../i18n/tr';
+import { withKeys } from '../../../utils/listKeys';
 type Task = TasksListResultData;
 type AssignedItem = TasksListMultipleItemAssigned;
 
@@ -64,6 +50,84 @@ const PHOTO_BOX_SIZE =
     scale(130),
   );
 
+type ImageList = GetBeforeAfterOnHoldTaskImgDTOFileLists[];
+
+const fetchTaskImageList = async (
+  uid: string,
+  taskId: Task['Id'],
+  kind: 'beforeImages' | 'afterImages' | 'onHoldImages',
+): Promise<ImageList> => {
+  const res = await getBeforeAfterOnHoldTaskImages({
+    userId: Number(uid),
+    taskId,
+    beforeImages: kind === 'beforeImages',
+    afterImages: kind === 'afterImages',
+    onHoldImages: kind === 'onHoldImages',
+  });
+  return res?.ResultData?.FileLists || [];
+};
+
+// Before / after / on-hold photos of a task, fetched in sequence.
+const fetchAllTaskImages = async (uid: string, taskId: Task['Id']) => {
+  const before = await fetchTaskImageList(uid, taskId, 'beforeImages');
+  const after = await fetchTaskImageList(uid, taskId, 'afterImages');
+  const hold = await fetchTaskImageList(uid, taskId, 'onHoldImages');
+  return { before, after, hold };
+};
+
+// Before photos + note stored on the device (task started offline); null when there are none.
+const readOfflineBeforeInfo = async (taskId: number) => {
+  const before = (await getPendingTask(taskId))?.beforePhotos;
+  if (!before) return null;
+  const toUri = (b64?: string) => (b64 ? { uri: `data:image/jpeg;base64,${b64}`, base64: b64 } : null);
+  const photos = [before.DeviceInfoImagePath, before.DeviceInfoImagePath1, before.DeviceInfoImagePath2]
+    .map(toUri)
+    .filter((x): x is { uri: string; base64: string } => !!x);
+  return { photos, note: before.DeviceInfoNotes };
+};
+
+const secondsSince = (startedAt: number): number =>
+  startedAt > 0 ? Math.max(0, Math.floor((Date.now() - startedAt) / 1000)) : 0;
+
+// Java: the task was already started (or is on hold after having been started), so offer CONTINUE.
+const canContinueTask = (task: Task): boolean =>
+  !!task.StartDate && (task.TaskState === 1 || (task.TaskState === 0 && task.TaskStatus === 'OnHold'));
+
+const getMainButtonLabel = (isRunning: boolean, showContinue: boolean): string => {
+  if (isRunning) return tr('END TASK');
+  return showContinue ? 'CONTINUE' : 'START';
+};
+
+const hasInstructionText = (description?: string | null): boolean =>
+  !!description && description !== 'undefined' && description.trim() !== '';
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+// Stopwatch text: mm:ss, or hh:mm:ss once an hour has passed.
+const formatStopwatch = (totalSeconds: number): string => {
+  const hrs = Math.floor(totalSeconds / 3600);
+  const mins = Math.floor((totalSeconds % 3600) / 60);
+  const secs = totalSeconds % 60;
+  const minSec = `${pad2(mins)}:${pad2(secs)}`;
+  return hrs > 0 ? `${pad2(hrs)}:${minSec}` : minSec;
+};
+
+// Java: mPhotoName = "yyyyMMdd_HHmmss_<which>.jpg"
+const buildBeforePhotoName = (now: Date): string =>
+  `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}_` +
+  `${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}_1.jpg`;
+
+const base64At = (photos: { base64?: string }[], index: number): string => photos[index]?.base64 || '';
+
+const hasBeforePhotos = (alwaysShow: boolean, photos: { uri?: string }[]): boolean =>
+  alwaysShow || photos.some(p => p?.uri);
+
+// Notes typed at start: server tracking detail first, then the route task, then what is stored locally.
+const pickDisplayNote = (tracking: TasksListResultData | null, task: Task | undefined, localNote: string) =>
+  tracking?.PreDeviceInfoDto?.DeviceInfoNotes || task?.PreDeviceInfoDto?.DeviceInfoNotes || localNote;
+
+const busyLabel = (busy: boolean, busyText: string, text: string): string => (busy ? busyText : text);
+
 export default function TaskExecutionScreen({ navigation, route }: any) {
   const {t} = useTranslation();
   const { task: routeTask } = route.params as { task: Task };
@@ -71,10 +135,16 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
   const [uid, setUid] = useState<string | null>(null);
   const [seconds, setSeconds] = useState(0);
   const [isRunning, setIsRunning] = useState(false);
+  // Like Java's Chronometer, the timer is "now - base", so it keeps counting in the background.
+  const startedAtRef = useRef(0);
+  const resumingRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const [showUploadSheet, setShowUploadSheet] = useState(false);
+  // Before-task row on the main screen (shows photos already on the task).
   const [photos, setPhotos] = useState<{ uri: string; base64?: string }[]>([]);
+  // Start-task upload sheet. Always opens empty, as Java's dialog_before_task_photo does.
+  const [uploadPhotos, setUploadPhotos] = useState<{ uri: string; base64?: string }[]>([]);
   const [note, setNote] = useState('');
   const [uploading, setUploading] = useState(false);
 
@@ -93,10 +163,10 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
   const [taskDetail, setTaskDetail] = useState<Task | null>(routeTask ?? null);
   const [trackingDetail, setTrackingDetail] = useState<TasksListResultData | null>(null);
 
-  const [beforeImages, setBeforeImages] = useState<GetBeforeAfterOnHoldTaskImgDTOFileLists[]>([]);
-  const [afterImages, setAfterImages] = useState<GetBeforeAfterOnHoldTaskImgDTOFileLists[]>([]);
-  const [holdImages, setHoldImages] = useState<GetBeforeAfterOnHoldTaskImgDTOFileLists[]>([]);
-  const [trackingLoading, setTrackingLoading] = useState(false);
+  const [, setBeforeImages] = useState<GetBeforeAfterOnHoldTaskImgDTOFileLists[]>([]);
+  const [, setAfterImages] = useState<GetBeforeAfterOnHoldTaskImgDTOFileLists[]>([]);
+  const [, setHoldImages] = useState<GetBeforeAfterOnHoldTaskImgDTOFileLists[]>([]);
+  const [, setTrackingLoading] = useState(false);
 
   const [showContinue, setShowContinue] = useState(false);
 
@@ -109,24 +179,33 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
     }
   }, [route.params?.reopenOnHold, navigation]);
 
-  const [showPhotoSourceModal, setShowPhotoSourceModal] = useState(false);
 
   const [audioSource, setAudioSource] = useState<string | null>(null);
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
   const [audioLoading, setAudioLoading] = useState(false);
   const videoRef = useRef<VideoRef>(null);
 
-  const pendingPhotoRef = useRef<{
-    list: { uri: string; base64?: string }[];
-    setList: React.Dispatch<React.SetStateAction<{ uri: string; base64?: string }[]>>;
+  // Camera / gallery for the photo slots. The picker is launched only after the source dialog has
+  // closed (usePhotoSource), which is what stops iOS from freezing on capture.
+  type PhotoSlot = { uri: string; base64?: string };
+  const photoSource = usePhotoSource<{
+    setList: React.Dispatch<React.SetStateAction<PhotoSlot[]>>;
     index: number;
-  } | null>(null);
+  }>((asset, { setList, index }) => {
+    setList(prev => {
+      const updated = [...prev];
+      updated[index] = { uri: asset.uri!, base64: asset.base64 };
+      return updated;
+    });
+  });
 
   useEffect(() => {
     if (isRunning) {
-      timerRef.current = setInterval(() => setSeconds(prev => prev + 1), 1000);
-    } else {
-      if (timerRef.current) clearInterval(timerRef.current);
+      const tick = () => setSeconds(secondsSince(startedAtRef.current));
+      tick();
+      timerRef.current = setInterval(tick, 1000);
+    } else if (timerRef.current) {
+      clearInterval(timerRef.current);
     }
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
@@ -134,7 +213,7 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
   }, [isRunning]);
 
   useEffect(() => {
-    AsyncStorage.getItem('uid').then(id => {
+    void AsyncStorage.getItem('uid').then(id => {
       if (id) setUid(id);
     });
   }, []);
@@ -147,12 +226,9 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
       // (now - StartDate).
       setSeconds(0);
       setIsRunning(false);
+      startedAtRef.current = 0;
 
-      if (
-        routeTask.StartDate &&
-        (routeTask.TaskState === 1 ||
-          (routeTask.TaskState === 0 && routeTask.TaskStatus === 'OnHold'))
-      ) {
+      if (canContinueTask(routeTask)) {
         setShowContinue(true);
       }
     }
@@ -177,37 +253,13 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
     const fetchTaskImages = async () => {
       if (!uid) return;
       try {
-        const beforeRes = await getBeforeAfterOnHoldTaskImages({
-          userId: Number(uid),
-          taskId: routeTask.Id,
-          beforeImages: true,
-          afterImages: false,
-          onHoldImages: false,
-        });
-
-        const files = beforeRes?.ResultData?.FileLists || [];
-        setBeforeImages(files);
-        if (files.length > 0) {
-          setPhotos(files.map(f => ({ uri: f.FilePath || '' })));
+        const images = await fetchAllTaskImages(uid, routeTask.Id);
+        setBeforeImages(images.before);
+        if (images.before.length > 0) {
+          setPhotos(images.before.map(f => ({ uri: f.FilePath || '' })));
         }
-
-        const afterRes = await getBeforeAfterOnHoldTaskImages({
-          userId: Number(uid),
-          taskId: routeTask.Id,
-          beforeImages: false,
-          afterImages: true,
-          onHoldImages: false,
-        });
-        setAfterImages(afterRes?.ResultData?.FileLists || []);
-
-        const holdRes = await getBeforeAfterOnHoldTaskImages({
-          userId: Number(uid),
-          taskId: routeTask.Id,
-          beforeImages: false,
-          afterImages: false,
-          onHoldImages: true,
-        });
-        setHoldImages(holdRes?.ResultData?.FileLists || []);
+        setAfterImages(images.after);
+        setHoldImages(images.hold);
       } catch (err: any) {
         // silent
       }
@@ -215,27 +267,22 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
 
     // Before photos + note stored on the device (started offline) are shown from there.
     const loadOfflineBeforePhotos = async () => {
-      const pending = await getPendingTask(routeTask.Id as number);
-      const before = pending?.beforePhotos;
-      if (!before) return;
-      const toUri = (b64?: string) => (b64 ? { uri: `data:image/jpeg;base64,${b64}`, base64: b64 } : null);
-      const stored = [before.DeviceInfoImagePath, before.DeviceInfoImagePath1, before.DeviceInfoImagePath2]
-        .map(toUri)
-        .filter((x): x is { uri: string; base64: string } => !!x);
-      if (stored.length > 0) setPhotos(stored);
-      if (before.DeviceInfoNotes) setNote(before.DeviceInfoNotes);
+      const offline = await readOfflineBeforeInfo(routeTask.Id as number);
+      if (!offline) return;
+      if (offline.photos.length > 0) setPhotos(offline.photos);
+      if (offline.note) setNote(offline.note);
     };
 
     // Warm what the Closure screen needs while the network is still there (FSR checkpoints).
     const warmFsr = () => {
       if (!uid || !routeTask?.Id) return;
-      refreshCustomFieldsCache(Number(uid), routeTask.Id as number);
+      void refreshCustomFieldsCache(Number(uid), routeTask.Id as number);
       cachedFetch(fsrCacheKey(uid, routeTask.Id as number), () => getAllchkpointCategory({ UserId: Number(uid), TaskId: routeTask.Id })).catch(() => {});
     };
 
-    fetchTrackingDetails();
-    fetchTaskImages();
-    loadOfflineBeforePhotos();
+    void fetchTrackingDetails();
+    void fetchTaskImages();
+    void loadOfflineBeforePhotos();
     warmFsr();
 
     return () => {
@@ -243,86 +290,56 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
     };
   }, [routeTask?.Id, uid]);
 
-  const formatTime = () => {
-    const hrs  = Math.floor(seconds / 3600);
-    const mins = Math.floor((seconds % 3600) / 60);
-    const secs = seconds % 60;
-    if (hrs > 0)
-      return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-  };
+  const showBeforePhotos = hasBeforePhotos(isRunning || showContinue, photos);
+  const displayNote = pickDisplayNote(trackingDetail, routeTask, note);
+
+  const formatTime = () => formatStopwatch(seconds);
 
   const openPhotoPicker = (
-    list: { uri: string; base64?: string }[],
+    _list: { uri: string; base64?: string }[],
     setList: React.Dispatch<React.SetStateAction<{ uri: string; base64?: string }[]>>,
     index: number,
   ) => {
-    pendingPhotoRef.current = { list, setList, index };
-    setShowPhotoSourceModal(true);
-  };
-
-  const handlePhotoSource = async (source: 'camera' | 'gallery') => {
-    setShowPhotoSourceModal(false);
-    if (!pendingPhotoRef.current) return;
-    const { list, setList, index } = pendingPhotoRef.current;
-    pendingPhotoRef.current = null;
-
-    // The camera intent silently fails on Android if launched while the source Modal is
-    // still dismissing; give it time to close first.
-    if (source === 'camera') await new Promise<void>(r => setTimeout(r, 400));
-
-    // CAMERA is declared in the manifest, so image-picker expects the app to obtain the
-    // runtime permission itself.
-    if (source === 'camera' && Platform.OS === 'android') {
-      const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA);
-      if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
-        showToast(t('rn_camera_permission_is_required_to_take_a_ph'));
-        return;
-      }
-    }
-
-    let result;
-    try {
-      result = source === 'camera'
-        ? await launchCamera({ mediaType: 'photo', includeBase64: true, quality: 0.7, saveToPhotos: false })
-        : await launchImageLibrary({ mediaType: 'photo', includeBase64: true, quality: 0.7 });
-    } catch (e: any) {
-      showToast(e?.message || 'Unable to open the camera');
-      return;
-    }
-
-    if (result.errorCode) {
-      showToast(result.errorCode === 'permission'
-          ? tr('Camera permission is required to take a photo.')
-          : result.errorMessage || 'Unable to open the camera');
-      return;
-    }
-
-    if (result.assets?.[0]) {
-      const asset = result.assets[0];
-      const updated = [...list];
-      updated[index] = { uri: asset.uri!, base64: asset.base64 };
-      setList(updated);
-    }
+    photoSource.open({ setList, index });
   };
 
   const handleStart = () => {
     if (showContinue) {
       // Java: already-running task (STARTED_NOT_ENDED) just resumes the timer from
-      // (now - StartDate) with no API call. An on-hold task restarts from 0.
+      // (now - StartDate). An on-hold task restarts from 0.
       if (routeTask.TaskState === 1 && routeTask.StartDate) {
-        setSeconds(Math.max(0, Math.floor((Date.now() - Number(routeTask.StartDate)) / 1000)));
-        setShowContinue(false);
-        setIsRunning(true);
+        void resumeTimer();
         return;
       }
       setShowContinue(false);
-      startTask();
+      void startTask();
       return;
     }
 
-    // Java: START always opens the before-task photo dialog (captureBeforeTaskPhotoDialog).
+    // Java: START always opens the before-task photo dialog (captureBeforeTaskPhotoDialog),
+    // which starts with empty slots.
+    setUploadPhotos([]);
     setShowUploadSheet(true);
+  };
+
+  // Unlike Java, which trusts the row it was opened from: the Task tab's list
+  // (TaskList/AllTasksListByUserId) returns StartDate shifted by the time-zone offset (5 h 30 min
+  // early in India), while Home's list does not. Read it from the single-task record instead.
+  const resumeTimer = async () => {
+    if (resumingRef.current) return;
+    resumingRef.current = true;
+    try {
+      const userId = Number(uid || (await AsyncStorage.getItem('uid')));
+      const record: any = await getTaskById({ UserId: userId, TaskID: routeTask.Id })
+        .then(response => response?.ResultData?.[0])
+        .catch(() => null); // offline: the row's value is all there is
+      startedAtRef.current = Number(record?.StartDate || routeTask.StartDate);
+      setSeconds(secondsSince(startedAtRef.current));
+      setShowContinue(false);
+      setIsRunning(true);
+    } finally {
+      resumingRef.current = false;
+    }
   };
 
   const startTask = async () => {
@@ -337,6 +354,8 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
       console.log('START RESPONSE', response);
 
       if (response?.Code === '200') {
+        startedAtRef.current = Date.now();
+        setSeconds(0);
         setShowContinue(false);
         setIsRunning(true);
 
@@ -358,7 +377,7 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
   };
 
   const handleUploadAndStart = async () => {
-    const presentPhotos = photos.filter(p => p?.base64);
+    const presentPhotos = uploadPhotos.filter(p => p?.base64);
     if (presentPhotos.length === 0) {
       showFailureMsg(t('rn_please_add_capture_image'));
       return;
@@ -367,18 +386,14 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
       setUploading(true);
 
       const now = new Date();
-      const p2 = (n: number) => String(n).padStart(2, '0');
-      // Java: mPhotoName = "yyyyMMdd_HHmmss_<which>.jpg"
-      const photoName =
-        `${now.getFullYear()}${p2(now.getMonth() + 1)}${p2(now.getDate())}_` +
-        `${p2(now.getHours())}${p2(now.getMinutes())}${p2(now.getSeconds())}_1.jpg`;
+      const photoName = buildBeforePhotoName(now);
 
       const photoBody = {
         DeviceInfoImageName: photoName,
         Images: buildImagesPayload(presentPhotos.map(p => p.base64)),
-        DeviceInfoImagePath: presentPhotos[0]?.base64 || '',
-        DeviceInfoImagePath1: presentPhotos[1]?.base64 || '',
-        DeviceInfoImagePath2: presentPhotos[2]?.base64 || '',
+        DeviceInfoImagePath: base64At(presentPhotos, 0),
+        DeviceInfoImagePath1: base64At(presentPhotos, 1),
+        DeviceInfoImagePath2: base64At(presentPhotos, 2),
         DeviceInfoNotes: note,
         CreatedBy: Number(uid),
         TaskId: routeTask.Id,
@@ -402,7 +417,11 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
             }],
           },
         );
+        // Show the photos taken in the start sheet in the before-task row.
+        setPhotos(presentPhotos);
         setShowUploadSheet(false);
+        startedAtRef.current = Date.now();
+        setSeconds(0);
         setShowContinue(false);
         setIsRunning(true);
         setTaskDetail(prev => (prev ? { ...prev, TaskState: 1 } : prev));
@@ -416,6 +435,8 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
         return;
       }
 
+      // Show the photos taken in the start sheet in the before-task row.
+      setPhotos(presentPhotos);
       setShowUploadSheet(false);
       await startTask();
     } catch (err: any) {
@@ -588,7 +609,7 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
     // this screen (where START would post TaskState 1 and regress the task).
     resetToTabsThen(navigation, {
       name: 'TaskClosure',
-      params: { task: endedTask, elapsedSeconds: seconds },
+      params: { task: endedTask, elapsedSeconds: secondsSince(startedAtRef.current) },
     });
   };
 
@@ -614,7 +635,7 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
 
   const handleCallCustomer = () => {
     // Java imageView_call (only shown with the TeleCMI module on): bridge the call via TeleCMI.
-    placeTeleCmiCall(taskDetail?.ContactNo ?? routeTask?.ContactNo);
+    void placeTeleCmiCall(taskDetail?.ContactNo ?? routeTask?.ContactNo);
   };
 
   const handleTaskInput = () => {
@@ -669,9 +690,7 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
         <View style={styles.infoSection}>
           <Text style={styles.sectionTitle}>{t('instructions')}</Text>
           <Text style={styles.description}>
-            {taskDetail?.Description && taskDetail.Description !== 'undefined' && taskDetail.Description.trim() !== ''
-              ? taskDetail.Description
-              : tr('NA')}
+            {hasInstructionText(taskDetail?.Description) ? taskDetail?.Description : tr('NA')}
           </Text>
 
           {/* Java shows the call button only when the TeleCMI module is on. */}
@@ -691,10 +710,10 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
           <Text style={styles.sectionTitle}>{t('item_assigned')}</Text>
           {taskDetail?.MultipleItemAssigned && taskDetail.MultipleItemAssigned.length > 0 ? (
             <View style={styles.itemsCard}>
-              {taskDetail.MultipleItemAssigned
-                .filter((a: AssignedItem) => a.ItemName)
-                .map((a: AssignedItem, idx: number) => (
-                  <View style={styles.itemRow} key={idx}>
+              {withKeys(taskDetail.MultipleItemAssigned
+                .filter((a: AssignedItem) => a.ItemName))
+                .map(({ item: a, key: idxKey }, idx: number) => (
+                  <View style={styles.itemRow} key={idxKey}>
                     <Text style={styles.itemText}>{idx + 1}. {a.ItemName}</Text>
                   </View>
                 ))}
@@ -703,7 +722,7 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
             <Text style={styles.sectionValue}>{t('na')}</Text>
           )}
 
-          {(isRunning || showContinue || photos.some(p => p?.uri)) && (
+          {showBeforePhotos && (
             <>
               <Text style={[styles.sectionTitle, { marginTop: ms(10) }]}>
                 {t('before_task')}
@@ -712,15 +731,11 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
             </>
           )}
 
-          {(trackingDetail?.PreDeviceInfoDto?.DeviceInfoNotes ||
-            routeTask?.PreDeviceInfoDto?.DeviceInfoNotes ||
-            note) ? (
+          {displayNote ? (
             <>
               <Text style={[styles.sectionTitle, { marginTop: ms(15) }]}>{t('note')}</Text>
               <Text style={styles.sectionValue}>
-                {trackingDetail?.PreDeviceInfoDto?.DeviceInfoNotes ||
-                  routeTask?.PreDeviceInfoDto?.DeviceInfoNotes ||
-                  note}
+                {displayNote}
               </Text>
             </>
           ) : null}
@@ -757,7 +772,7 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
             onPress={isRunning ? handleEndTask : handleStart}
           >
             <Text style={styles.btnText}>
-              {isRunning ? tr('END TASK') : showContinue ? 'CONTINUE' : 'START'}
+              {getMainButtonLabel(isRunning, showContinue)}
             </Text>
           </Pressable>
         </View>
@@ -773,12 +788,7 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
       </View>
 
       {/* PHOTO SOURCE PICKER MODAL */}
-      <ImageSourceDialog
-        visible={showPhotoSourceModal}
-        onCamera={() => handlePhotoSource('camera')}
-        onGallery={() => handlePhotoSource('gallery')}
-        onClose={() => setShowPhotoSourceModal(false)}
-      />
+      <ImageSourceDialog {...photoSource.dialogProps} />
 
       {/* dialog_before_task_photo.xml */}
       {/* Java: setCancelable(false) -- only a successful upload dismisses it. */}
@@ -790,7 +800,7 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
             <Text style={styles.dlgSub}>{t('please_take_the_picture_before_starting_the_task')}</Text>
           </View>
         </View>
-        {renderPhotoSlots(photos, setPhotos)}
+        {renderPhotoSlots(uploadPhotos, setUploadPhotos)}
         <View style={styles.noteField}>
           <TextInput
             value={note}
@@ -801,7 +811,7 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
           />
         </View>
         <Pressable style={styles.dlgBtn} onPress={handleUploadAndStart} disabled={uploading}>
-          <Text style={styles.dlgBtnText}>{uploading ? tr('UPLOADING...') : tr('UPLOAD')}</Text>
+          <Text style={styles.dlgBtnText}>{busyLabel(uploading, tr('UPLOADING...'), tr('UPLOAD'))}</Text>
         </Pressable>
       </BottomSheetDialog>
 
@@ -848,7 +858,7 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
           </View>
         </View>
         <Pressable style={styles.dlgBtn} onPress={handleReject} disabled={rejecting}>
-          <Text style={styles.dlgBtnText}>{rejecting ? tr('REJECTING...') : tr('REJECT')}</Text>
+          <Text style={styles.dlgBtnText}>{busyLabel(rejecting, tr('REJECTING...'), tr('REJECT'))}</Text>
         </Pressable>
         <Pressable
           style={styles.dlgCancel}
@@ -882,7 +892,7 @@ export default function TaskExecutionScreen({ navigation, route }: any) {
         {renderPhotoSlots(onHoldPhotos, setOnHoldPhotos)}
         <View style={styles.holdBtnRow}>
           <Pressable style={[styles.holdBtn, { backgroundColor: COLORS.statusOnHold }]} onPress={handleOnHold} disabled={onHolding}>
-            <Text style={styles.dlgBtnText}>{onHolding ? tr('SAVING...') : tr('PUT ON HOLD')}</Text>
+            <Text style={styles.dlgBtnText}>{busyLabel(onHolding, tr('SAVING...'), tr('PUT ON HOLD'))}</Text>
           </Pressable>
           <Pressable
             style={[styles.holdBtn, { backgroundColor: COLORS.primary }]}

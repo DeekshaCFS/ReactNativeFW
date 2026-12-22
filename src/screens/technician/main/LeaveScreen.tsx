@@ -1,14 +1,12 @@
 // src/screens/technician/main/LeaveScreen.tsx
-import {
-  View, Text, StyleSheet, FlatList, Pressable, Image, ScrollView,
-  Platform, StatusBar, TextInput, ActivityIndicator, RefreshControl, Alert,
-} from 'react-native';
+import {useConfirmDelete} from '../../../components/ConfirmDeleteDialog';
+import { View, Text, StyleSheet, FlatList, Pressable, Image, ScrollView, TextInput, ActivityIndicator, RefreshControl } from 'react-native';
 import Modal from '../../../components/AppModal';
 import MonthYearPickerDialog from '../../../components/MonthYearPickerDialog';
 import SearchPickerModal from '../../../components/SearchPickerModal';
 import { useState, useCallback, useMemo } from 'react';
 import Ionicons from 'react-native-vector-icons/Ionicons';
-import DateTimePicker, { DateTimePickerChangeEvent } from '@react-native-community/datetimepicker';
+import AppDateTimePicker from '../../../components/AppDateTimePicker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { COLORS } from '../../../theme/theme';
 import { scale, vs, sp, ms, useAppHeaderHeight } from '../../../utils/responsive';
@@ -25,13 +23,14 @@ import { showFailureMsg } from '../../../utils/toast';
 
 import {useTranslation} from 'react-i18next';
 import { tr } from '../../../i18n/tr';
+import { withKeys } from '../../../utils/listKeys';
 // ── Screen-local UI helpers (not Java DTOs — kept inline) ──────────────────
 const LeaveStatusId = { PENDING: 1, APPROVED: 2, DECLINED: 3 } as const;
 const LEAVE_STATUS_OPTIONS = ['Status', 'Approved', 'Declined', 'Pending'] as const;
 type LeaveStatusOption = (typeof LEAVE_STATUS_OPTIONS)[number];
 // Java (AddUpdateServiceDialog): Full Day/Casual/Sick show From-To date;
 // everything else (including no type picked yet) shows a single Date field.
-const RANGE_DATE_LEAVE_TYPES: number[] = [2, 4, 5]; // Full Day, Casual, Sick
+const RANGE_DATE_LEAVE_TYPES = new Set<number>([2, 4, 5]); // Full Day, Casual, Sick
 
 interface LeaveFormState {
   leaveTypeId: number | null;
@@ -101,8 +100,22 @@ const formatRequestedAt = (iso?: string) => {
   return `${day}-${m}-${y}  ${pad2(h12)}:${minStr} ${suffix}`;
 };
 
-export default function LeaveScreen() {
+// Value shown in a form box, or its greyed-out placeholder while empty.
+const FieldText = ({ value, placeholder }: { value?: string | null; placeholder: string }) => (
+  <Text style={{ fontSize: sp(15), color: value ? COLORS.ink : COLORS.lightGray }}>{value || placeholder}</Text>
+);
+
+const STATUS_FILTER_IDS: Partial<Record<LeaveStatusOption, number>> = {
+  Approved: LeaveStatusId.APPROVED,
+  Declined: LeaveStatusId.DECLINED,
+  Pending: LeaveStatusId.PENDING,
+};
+
+// onSwitchTab: set when hosted inside the admin shell (sub-admin Attendance), where the
+// Attendance pill switches the host's tab instead of navigating the technician tab navigator.
+export default function LeaveScreen({ onSwitchTab }: { onSwitchTab?: () => void } = {}) {
   const {t} = useTranslation();
+  const {askDelete, deleteDialog} = useConfirmDelete();
   const navigation = useNavigation<NavigationProp>();
   const headerHeight = useAppHeaderHeight();
 
@@ -128,12 +141,7 @@ export default function LeaveScreen() {
   const [monthPicked, setMonthPicked] = useState(false);
 
   const monthYearParam = monthPicked ? `${filterYear}-${pad2(filterMonth + 1)}` : '';
-  const statusIdParam = useMemo(() => {
-    if (statusFilter === 'Approved') return LeaveStatusId.APPROVED;
-    if (statusFilter === 'Declined') return LeaveStatusId.DECLINED;
-    if (statusFilter === 'Pending') return LeaveStatusId.PENDING;
-    return 0;
-  }, [statusFilter]);
+  const statusIdParam = STATUS_FILTER_IDS[statusFilter] ?? 0;
 
   // ── Reference data ──
   const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([]);
@@ -149,12 +157,12 @@ export default function LeaveScreen() {
   const [errorLabel, setErrorLabel] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const isSingleDateType = form.leaveTypeId == null || !RANGE_DATE_LEAVE_TYPES.includes(form.leaveTypeId);
+  const isSingleDateType = form.leaveTypeId == null || !RANGE_DATE_LEAVE_TYPES.has(form.leaveTypeId);
 
   // ── Bootstrap ──
   useFocusEffect(
     useCallback(() => {
-      (async () => {
+      void (async () => {
         const uid = await AsyncStorage.getItem('uid');
         if (uid) setUserId(Number(uid));
       })();
@@ -164,8 +172,8 @@ export default function LeaveScreen() {
   useFocusEffect(
     useCallback(() => {
       if (!userId) return;
-      loadLeaveTypes();
-      loadBalanceSummary();
+      void loadLeaveTypes();
+      void loadBalanceSummary();
       resetAndLoad();
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [userId, monthYearParam, statusIdParam])
@@ -195,7 +203,7 @@ export default function LeaveScreen() {
     setLeaves([]);
     setIsLastPage(false);
     setPage(1);
-    fetchLeaves(1, true);
+    void fetchLeaves(1, true);
   };
 
   const fetchLeaves = async (pageNumber: number, isFirstLoad: boolean) => {
@@ -230,12 +238,12 @@ export default function LeaveScreen() {
   const onRefresh = () => {
     setRefreshing(true);
     setIsLastPage(false);
-    fetchLeaves(1, true);
+    void fetchLeaves(1, true);
   };
 
   const onEndReached = () => {
     if (loading || loadingMore || isLastPage) return;
-    fetchLeaves(page + 1, false);
+    void fetchLeaves(page + 1, false);
   };
 
   // ── Sheet helpers ──
@@ -258,9 +266,9 @@ export default function LeaveScreen() {
     setForm({
       leaveTypeId,
       leaveTypeName: leave.LeaveType ?? '',
-      leaveDate: leaveTypeId === null || !RANGE_DATE_LEAVE_TYPES.includes(leaveTypeId) ? splitDate(leave.LeaveStartDate) : '',
-      fromDate: leaveTypeId !== null && RANGE_DATE_LEAVE_TYPES.includes(leaveTypeId) ? splitDate(leave.LeaveStartDate) : '',
-      toDate: leaveTypeId !== null && RANGE_DATE_LEAVE_TYPES.includes(leaveTypeId) ? splitDate(leave.LeaveEndDate) : '',
+      leaveDate: leaveTypeId === null || !RANGE_DATE_LEAVE_TYPES.has(leaveTypeId) ? splitDate(leave.LeaveStartDate) : '',
+      fromDate: leaveTypeId !== null && RANGE_DATE_LEAVE_TYPES.has(leaveTypeId) ? splitDate(leave.LeaveStartDate) : '',
+      toDate: leaveTypeId !== null && RANGE_DATE_LEAVE_TYPES.has(leaveTypeId) ? splitDate(leave.LeaveEndDate) : '',
       reason: leave.ReasonOfLeave ?? '',
     });
     setErrorLabel('');
@@ -282,7 +290,7 @@ export default function LeaveScreen() {
     setErrorLabel('');
   };
 
-  const onDateChange = (_event: DateTimePickerChangeEvent, date: Date) => {
+  const onDateChange = (date: Date) => {
     const field = activeDateField;
     setActiveDateField(null);
     if (!field) return;
@@ -344,7 +352,7 @@ export default function LeaveScreen() {
       if (res.Code === '200') {
         closeSheet();
         resetAndLoad();
-        loadBalanceSummary();
+        void loadBalanceSummary();
       } else {
         setErrorLabel(res.Message || 'Something went wrong. Please try again.');
       }
@@ -357,19 +365,14 @@ export default function LeaveScreen() {
 
   const handleDelete = () => {
     if (!userId || !activeLeave) return;
-    Alert.alert(tr('Delete Leave'), tr('Are you sure you want to delete this leave request?'), [
-      { text: tr('Cancel'), style: 'cancel' },
-      {
-        text: tr('Delete'),
-        style: 'destructive',
-        onPress: async () => {
+    askDelete(tr('Are you sure you want to delete this leave request?'), async () => {
           setSubmitting(true);
           try {
             const res = await deleteLeave({ UserId: userId, LeaveId: activeLeave.LeaveID });
             if (res.Code === '200') {
               closeSheet();
               resetAndLoad();
-              loadBalanceSummary();
+              void loadBalanceSummary();
             } else {
               showFailureMsg(res.Message || 'Could not delete leave.');
             }
@@ -378,9 +381,7 @@ export default function LeaveScreen() {
           } finally {
             setSubmitting(false);
           }
-        },
-      },
-    ]);
+    });
   };
 
   // ── Render ──
@@ -417,7 +418,7 @@ export default function LeaveScreen() {
     <>
       {/* Tabs */}
       <View style={[styles.tabRow, { paddingTop: headerHeight + vs(4) }]}>
-        <Pressable style={styles.inactiveTab} onPress={() => navigation.navigate('Attendance')}>
+        <Pressable style={styles.inactiveTab} onPress={() => (onSwitchTab ? onSwitchTab() : navigation.navigate('Attendance'))}>
           <Text style={styles.inactiveTabText}>{t('attendance').toUpperCase()}</Text>
         </Pressable>
         <Pressable style={styles.activeTab}>
@@ -459,8 +460,10 @@ export default function LeaveScreen() {
   );
 
   return (
+    <>
+      {deleteDialog}
     <View style={styles.root}>
-      <FlatList
+      <FlatList keyboardShouldPersistTaps="handled"
         data={leaves}
         keyExtractor={(item, idx) => `${item.LeaveID}-${idx}`}
         renderItem={renderItem}
@@ -526,14 +529,19 @@ export default function LeaveScreen() {
               </Pressable>
             </View>
 
-            <View style={styles.sheetBody}>
+            <ScrollView
+              style={[styles.sheetBody, { flexShrink: 1 }]}
+              contentContainerStyle={{ paddingBottom: vs(20) }}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator
+            >
             {sheetMode === 'request' && (
               <View style={styles.balanceCard}>
-                {([
+                {withKeys(([
                   [['Half Day', 1], ['Full Day', 2]],
                   [['Casual Leave', 4], ['Sick Leave', 5]],
-                ] as [string, number][][]).map((pair, rowIndex) => (
-                  <View key={rowIndex} style={styles.balanceGridRow}>
+                ] as [string, number][][])).map(({ item: pair, key: rowIndexKey }) => (
+                  <View key={rowIndexKey} style={styles.balanceGridRow}>
                     {pair.map(([label, id]) => {
                       const bal = balanceFor(id);
                       return (
@@ -557,9 +565,7 @@ export default function LeaveScreen() {
 
             {/* Leave Type */}
             <Pressable style={[styles.inputBox, styles.fieldSpacingTop]} onPress={() => setShowLeaveTypeDropdown(prev => !prev)}>
-              <Text style={{ fontSize: sp(15), color: form.leaveTypeName ? COLORS.ink : COLORS.lightGray }}>
-                {form.leaveTypeName || 'Leave Type'}
-              </Text>
+              <FieldText value={form.leaveTypeName} placeholder="Leave Type" />
               <Ionicons name="chevron-down" size={scale(18)} color={COLORS.ink} />
             </Pressable>
 
@@ -569,9 +575,7 @@ export default function LeaveScreen() {
                 style={[styles.inputBox, styles.fieldSpacingTop]}
                 onPress={() => setActiveDateField('leaveDate')}
               >
-                <Text style={{ fontSize: sp(15), color: form.leaveDate ? COLORS.ink : COLORS.lightGray }}>
-                  {form.leaveDate || 'Date'}
-                </Text>
+                <FieldText value={form.leaveDate} placeholder="Date" />
               </Pressable>
             ) : (
               <View style={[styles.rangeRow, styles.fieldSpacingTop]}>
@@ -579,36 +583,30 @@ export default function LeaveScreen() {
                   style={[styles.inputBox, { flex: 1 }]}
                   onPress={() => setActiveDateField('fromDate')}
                 >
-                  <Text style={{ fontSize: sp(15), color: form.fromDate ? COLORS.ink : COLORS.lightGray }}>
-                    {form.fromDate || 'From'}
-                  </Text>
+                  <FieldText value={form.fromDate} placeholder="From" />
                 </Pressable>
                 <View style={{ width: scale(12) }} />
                 <Pressable
                   style={[styles.inputBox, { flex: 1 }]}
                   onPress={() => { if (form.fromDate) setActiveDateField('toDate'); }}
                 >
-                  <Text style={{ fontSize: sp(15), color: form.toDate ? COLORS.ink : COLORS.lightGray }}>
-                    {form.toDate || 'To'}
-                  </Text>
+                  <FieldText value={form.toDate} placeholder="To" />
                 </Pressable>
               </View>
             )}
 
-            {activeDateField && (
-              <DateTimePicker
-                value={
-                  form[activeDateField]
-                    ? new Date(form[activeDateField] as string)
-                    : new Date()
-                }
-                mode="date"
-                display={Platform.OS === 'android' ? 'calendar' : 'inline'}
-                minimumDate={new Date(Date.now() - 7 * 86400000)}
-                onValueChange={onDateChange}
-                onDismiss={() => setActiveDateField(null)}
-              />
-            )}
+            <AppDateTimePicker
+              visible={activeDateField !== null}
+              mode="date"
+              value={
+                activeDateField && form[activeDateField]
+                  ? new Date(form[activeDateField] as string)
+                  : new Date()
+              }
+              minimumDate={new Date(Date.now() - 7 * 86400000)}
+              onConfirm={onDateChange}
+              onCancel={() => setActiveDateField(null)}
+            />
 
             {!!errorLabel && <Text style={styles.errorLabel}>{errorLabel}</Text>}
 
@@ -645,7 +643,7 @@ export default function LeaveScreen() {
             <Pressable style={styles.cancelLink} onPress={closeSheet}>
               <Text style={styles.cancelLinkText}>{t('cancel')}</Text>
             </Pressable>
-            </View>
+            </ScrollView>
           </View>
         </Modal>
 
@@ -661,6 +659,7 @@ export default function LeaveScreen() {
         onClose={() => setShowLeaveTypeDropdown(false)}
       />
     </View>
+    </>
   );
 }
 

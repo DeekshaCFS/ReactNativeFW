@@ -2,7 +2,7 @@
 // Auto-generated from URLConstant.java (Login endpoints actually used by the Android app)
 // Request/response types sourced from the shared DTO.zip — see login.types.ts
 import apiClient from '../apiClient';
-import type { ForgotPassword, LanguageList, RegisterOwner, RegisterOwnerResultData, RegisterUser, RegisterUserResultData, UserDetails, UserDetailsResultData,TouchlessLoginRequest, TouchlessLoginResponse } from './login.types';
+import type { ForgotPassword, LanguageList, RegisterOwner, RegisterOwnerResultData, RegisterUser, RegisterUserResultData, TouchlessLoginRequest, TouchlessLoginResponse } from './login.types';
 
 /**
  * Source: URLConstant.Login.URL_REGISTER_TECH
@@ -47,5 +47,11 @@ export const userPreferLanguage = async (params?: Record<string, any>): Promise<
  */
 export const urlLogin = async (data: TouchlessLoginRequest): Promise<TouchlessLoginResponse> => {
   const response = await apiClient.post('Login/UserLoginMobile', data);
+  return response.data;
+};
+
+/** Login after a fingerprint / face check (Java: doTouchlessBioMetricLogin). */
+export const biometricLogin = async (data: TouchlessLoginRequest): Promise<TouchlessLoginResponse> => {
+  const response = await apiClient.post('Login/BiometricUserLoginMobile', data);
   return response.data;
 };

@@ -5,23 +5,7 @@
 import {ms, sp} from '../../utils/responsive';
 import {COLORS} from '../../theme/theme';
 import {
-  ActivityIndicator,
-  Alert,
-  FlatList,
-  Image,
-  KeyboardAvoidingView,
-  Linking,
-  Modal,
-  Platform,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  Share,
   StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
 } from 'react-native';
 import type {EnquiryListResultData} from '../../api/customerInquiry/customerInquiry.types';
 import type {CustomerListResultData, StateDTOResultData, CityDTOResultData} from '../../api/customerList/customerList.types';
@@ -45,6 +29,8 @@ export type ServiceNode = {
   key: string;
   label: string;
   children: ServiceNode[];
+  /** Service price from the service list (leaf services only). */
+  price?: number;
 };
 
 export type TaskTagOption = {
@@ -216,11 +202,11 @@ export const formatDisplayDate = (raw: string) => {
   if (!raw || raw.startsWith('0001-01-01')) {
     return '';
   }
-  const isoMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw);
   if (isoMatch) {
     return `${isoMatch[3]}-${isoMatch[2]}-${isoMatch[1]}`;
   }
-  const dmyMatch = raw.match(/^(\d{2})[-/](\d{2})[-/](\d{4})/);
+  const dmyMatch = /^(\d{2})[-/](\d{2})[-/](\d{4})/.exec(raw);
   if (dmyMatch) {
     return `${dmyMatch[1]}-${dmyMatch[2]}-${dmyMatch[3]}`;
   }
@@ -814,6 +800,19 @@ export const getServiceChildArray = (
   return [];
 };
 
+const getOwnIdKeys = (record: Record<string, unknown>): string[] => {
+  if (record.ServiceName != null) {
+    return ['Id'];
+  }
+  if (record.ServiceTypeSubCategoryName != null) {
+    return ['ServiceTypeSubCategoryId'];
+  }
+  if (record.ServiceTypeCategoryName != null) {
+    return ['ServiceTypeCategoryId'];
+  }
+  return [];
+};
+
 export const buildServiceTree = (
   items: AdvanceServiceItem[],
   depth = 0,
@@ -823,15 +822,19 @@ export const buildServiceTree = (
     .map((item, index) => {
       const record = item as Record<string, unknown>;
       const label = getStringField(record, SERVICE_LABEL_KEYS);
+      const ownIdKeys = getOwnIdKeys(record);
       const id =
-        getNumberField(record, SERVICE_ID_KEYS) || (depth + 1) * 10000 + index;
+        (ownIdKeys.length ? getNumberField(record, ownIdKeys) : 0) ||
+        getNumberField(record, SERVICE_ID_KEYS) ||
+        (depth + 1) * 10000 + index;
       const key = `${parentKey}${depth}-${index}-${id}`;
       const children = buildServiceTree(
         getServiceChildArray(record) as AdvanceServiceItem[],
         depth + 1,
         `${key}-`,
       );
-      return {id, key, label, children};
+      const price = record.ServiceName != null ? Number(record.Price) : NaN;
+      return {id, key, label, children, price: Number.isFinite(price) ? price : undefined};
     })
     .filter(node => node.label);
 

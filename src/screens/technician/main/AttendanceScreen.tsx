@@ -1,22 +1,19 @@
 // src/screens/technician/main/AttendanceScreen.tsx
-import {
-  View, Text, StyleSheet, ScrollView, Pressable,
-  Platform, StatusBar,
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { useState, useCallback, useEffect } from 'react';
 import { COLORS } from '../../../theme/theme';
 import { scale, vs, sp, ms, useAppHeaderHeight } from '../../../utils/responsive';
-import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import { useNavigation, useFocusEffect, CompositeNavigationProp } from '@react-navigation/native';
 import { TechnicianTabParamList } from '../../../navigation/TechnicianTabs';
 import { TechnicianStackParamList } from '../../../navigation/TechStack';
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { CompositeNavigationProp } from '@react-navigation/native';
 import { getAttendanceTechMonthly } from '../../../api/attendance/attendanceService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { useTranslation } from 'react-i18next';
 import { tr } from '../../../i18n/tr';
+import { withKeys } from '../../../utils/listKeys';
 type NavigationProp = CompositeNavigationProp<
   BottomTabNavigationProp<TechnicianTabParamList, 'Attendance'>,
   NativeStackNavigationProp<TechnicianStackParamList>
@@ -24,7 +21,9 @@ type NavigationProp = CompositeNavigationProp<
 
 const DAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
-export default function AttendanceScreen() {
+// onSwitchTab: set when hosted inside the admin shell (sub-admin Attendance), where the
+// Leave pill switches the host's tab instead of navigating the technician tab navigator.
+export default function AttendanceScreen({ onSwitchTab }: { onSwitchTab?: () => void } = {}) {
   const { t } = useTranslation();
   const headerHeight = useAppHeaderHeight();
   const navigation = useNavigation<NavigationProp>();
@@ -34,17 +33,17 @@ export default function AttendanceScreen() {
   const [userId, setUserId] = useState<string | null>(null);
 
   useEffect(() => {
-    AsyncStorage.getItem('uid').then(v => setUserId(v));
+    void AsyncStorage.getItem('uid').then(v => setUserId(v));
   }, []);
 
   useFocusEffect(
-    useCallback(() => { loadAttendance(); }, [userId])
+    useCallback(() => { void loadAttendance(); }, [userId])
   );
 
   // Re-tapping the Attendance tab while already on it refreshes the screen.
   useEffect(() => {
     const unsubscribe = navigation.addListener('tabPress', () => {
-      if (navigation.isFocused()) loadAttendance();
+      if (navigation.isFocused()) void loadAttendance();
     });
     return unsubscribe;
   }, [navigation, userId]);
@@ -119,7 +118,16 @@ export default function AttendanceScreen() {
         </View>
       );
     }
-    return cells;
+    // Build explicit rows of exactly 7 days, so a row can never wrap early.
+    const rows = [];
+    for (let r = 0; r < cells.length; r += 7) {
+      rows.push(
+        <View key={`row${r}`} style={styles.weekLine}>
+          {cells.slice(r, r + 7)}
+        </View>
+      );
+    }
+    return rows;
   };
 
   const fmt = (k: string) => `${year}-${String(month + 1).padStart(2, '0')}-${String(k).padStart(2, '0')}`;
@@ -136,21 +144,24 @@ export default function AttendanceScreen() {
   };
 
   // Java curve_card_* status tag colours (On Leave tag uses white text).
-  const statusColor = (attendance: any) =>
-    attendance.Attendance === 'Present' ? COLORS.attPresentTag
-      : attendance.Attendance === 'Idle'    ? COLORS.attIdleTag
-      : attendance.Attendance === 'OnLeave' ? COLORS.attLeaveTag
-      : COLORS.attAbsent;
+  const statusColor = (attendance: any) => {
+    const colors: Record<string, string> = {
+      Present: COLORS.attPresentTag,
+      Idle: COLORS.attIdleTag,
+      OnLeave: COLORS.attLeaveTag,
+    };
+    return colors[attendance.Attendance] ?? COLORS.attAbsent;
+  };
 
   return (
     <View style={styles.root}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: vs(40) }}>
+      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: vs(40) }}>
         {/* Tab Row */}
         <View style={[styles.tabRow, { paddingTop: headerHeight + vs(4) }]}>
           <Pressable style={styles.activeTab}>
             <Text style={styles.activeTabText}>{t('attendance').toUpperCase()}</Text>
           </Pressable>
-          <Pressable style={styles.inactiveTab} onPress={() => navigation.navigate('Leave')}>
+          <Pressable style={styles.inactiveTab} onPress={() => (onSwitchTab ? onSwitchTab() : navigation.navigate('Leave'))}>
             <Text style={styles.inactiveTabText}>{t('rn_leaves')}</Text>
           </Pressable>
         </View>
@@ -162,7 +173,7 @@ export default function AttendanceScreen() {
 
         {/* Day labels */}
         <View style={styles.weekRow}>
-          {DAYS.map((d, i) => <Text key={i} style={styles.weekText}>{d}</Text>)}
+          {withKeys(DAYS).map(({ item: d, key: iKey }) => <Text key={iKey} style={styles.weekText}>{d}</Text>)}
         </View>
 
         {/* Calendar grid */}
@@ -207,7 +218,7 @@ export default function AttendanceScreen() {
             <Text style={styles.lineText} numberOfLines={1}>
               {selectedFullDate.toLocaleDateString('ja-JP', {
                 year: 'numeric', month: '2-digit', day: '2-digit',
-              }).replace(/\//g, '-')}
+              }).replaceAll(/\//g, '-')}
             </Text>
             <Text style={styles.lineLabel}>{t('title_check_out') + ' :'}</Text>
             <Text style={styles.lineTime}>{formatTime(selectedAttendance?.CheckOut)}</Text>
@@ -255,9 +266,9 @@ const styles = StyleSheet.create({
     marginVertical: vs(12),
   },
 
-  weekRow: { flexDirection: 'row', justifyContent: 'space-evenly', paddingBottom: vs(14) },
+  weekRow: { flexDirection: 'row', paddingBottom: vs(14) },
   weekText: {
-    width: '14%',
+    flex: 1,
     textAlign: 'center',
     color: COLORS.midGray,
     fontWeight: '500',
@@ -265,13 +276,14 @@ const styles = StyleSheet.create({
   },
 
   calendarGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: COLORS.border,
   },
+  weekLine: {
+    flexDirection: 'row',
+  },
   dayCell: {
-    width: `${100 / 7}%`,
+    flex: 1,
     height: vs(58),
     alignItems: 'center',
     justifyContent: 'flex-start',

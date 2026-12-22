@@ -1,5 +1,5 @@
+import { numpadAccessoryId } from '../../../components/NumpadDoneBar';
 // src/screens/technician/main/TaskClosureScreen.tsx
-import { launchCameraWithPermission } from '../../../utils/cameraPermission';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
@@ -12,9 +12,7 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
-  PanResponder,
   Keyboard,
-  GestureResponderEvent,
 } from 'react-native';
 import Modal from '../../../components/AppModal';
 import Svg, { Path, Rect } from 'react-native-svg';
@@ -33,18 +31,22 @@ import {
   TaskClosureDeviceInfoList,
   TaskClosureUsedItemDetailsDto,
 } from '../../../api/task/task.types';
-import { launchImageLibrary } from 'react-native-image-picker';
+import { usePhotoSource } from '../../../hooks/usePhotoSource';
 import { getAllchkpointCategory, postChkpointData } from '../../../api/fsrManagement/fsrManagementService';
 import { requestLocationPermission, getCurrentPosition, getAddressFromCoordinates, Coordinates } from '../../../utils/locationPermision';
 import { buildImagesPayload } from '../../../utils/imagePayload';
 import { getCustomFieldData } from '../../../api/users/usersService';
-import { pick, isErrorWithCode, errorCodes } from '@react-native-documents/picker';
+import { pick, isErrorWithCode, errorCodes, types as pickerTypes } from '@react-native-documents/picker';
 import RNFS from 'react-native-fs';
 import { showFailureMsg } from '../../../utils/toast';
 import { isNetworkAvailable } from '../../../offline/networkQuality';
 import { savePendingTask } from '../../../offline/offlineStore';
 import { cachedFetch, fsrCacheKey, customFieldsCacheKey } from '../../../offline/offlineCache';
 import DecimalInput from '../../../components/DecimalInput';
+import TaskChecklistModal from './TaskChecklistScreen';
+import {SignaturePad, buildPathD, type SignaturePath} from '../../../components/SignaturePad';
+import {getAssignedChecklists} from '../../../api/checklist/checklistService';
+import { withKeys, withPositionKeys } from '../../../utils/listKeys';
 
 import {useTranslation} from 'react-i18next';
 import { tr } from '../../../i18n/tr';
@@ -56,16 +58,16 @@ interface PhotoAsset {
 }
 
 // Java: callFileAttachmentIntent() accepted only these types, up to 5 MB.
+// Picker type constants (same approach as the Tech Profile attachment), so iOS shows the files.
 const ATTACHMENT_MIME_TYPES = [
-  'image/jpeg',
-  'image/png',
-  'application/pdf',
-  'application/vnd.ms-excel',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'application/zip',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'text/plain',
+  pickerTypes.images,
+  pickerTypes.pdf,
+  pickerTypes.xls,
+  pickerTypes.xlsx,
+  pickerTypes.zip,
+  pickerTypes.doc,
+  pickerTypes.docx,
+  pickerTypes.plainText,
 ];
 const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
 
@@ -80,14 +82,25 @@ interface AttachmentAsset {
   base64: string;
 }
 
+type DevicePhotoUriKey = 'DevicePhoto1Uri' | 'DevicePhoto2Uri' | 'DevicePhoto3Uri';
+
 type PendingPhoto =
   | { type: 'field'; index: number }
   | { type: 'customerPhoto' }
   | { type: 'techPhoto' }
   | { type: 'devicePhoto'; deviceIndex: number; photoKey: 'DevicePhoto1' | 'DevicePhoto2' | 'DevicePhoto3' };
 
-interface SignaturePath {
-  points: { x: number; y: number }[];
+
+// Values the signature sheet can change; restored if the sheet is cancelled.
+interface SignatureSheetSnapshot {
+  customerName: string;
+  customerNumber: string;
+  customerPhoto: PhotoAsset | null;
+  customerSignPaths: SignaturePath[];
+  rating: number;
+  ratingRemark: string;
+  techPhoto: PhotoAsset | null;
+  techSignPaths: SignaturePath[];
 }
 
 interface DeviceEntry extends Partial<DeviceInfo> {
@@ -185,99 +198,6 @@ interface SelectedCheckpoint {
 
 // ─── Shared helper ────────────────────────────────────────────────────────────
 
-const buildPathD = (points: { x: number; y: number }[]) => {
-  if (points.length < 2) return '';
-  let d = `M ${points[0].x} ${points[0].y}`;
-  for (let i = 1; i < points.length; i++) {
-    d += ` L ${points[i].x} ${points[i].y}`;
-  }
-  return d;
-};
-
-// ─── Signature Pad ────────────────────────────────────────────────────────────
-
-interface SignaturePadProps {
-  paths: SignaturePath[];
-  onPathsChange: (paths: SignaturePath[]) => void;
-  height?: number;
-  onSizeChange?: (size: { width: number; height: number }) => void;
-}
-
-function SignaturePad({ paths, onPathsChange, height = 160, onSizeChange }: SignaturePadProps) {
-  const currentPathRef = useRef<{ x: number; y: number }[]>([]);
-  const pathsRef = useRef(paths);
-  const [, forceUpdate] = useState(0);
-
-  useEffect(() => {
-    pathsRef.current = paths;
-  }, [paths]);
-
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: (evt: GestureResponderEvent) => {
-        const { locationX, locationY } = evt.nativeEvent;
-        currentPathRef.current = [{ x: locationX, y: locationY }];
-        forceUpdate(n => n + 1);
-      },
-      onPanResponderMove: (evt: GestureResponderEvent) => {
-        const { locationX, locationY } = evt.nativeEvent;
-        currentPathRef.current = [...currentPathRef.current, { x: locationX, y: locationY }];
-        forceUpdate(n => n + 1);
-      },
-      onPanResponderRelease: () => {
-        if (currentPathRef.current.length > 1) {
-          onPathsChange([...pathsRef.current, { points: currentPathRef.current }]);
-        }
-        currentPathRef.current = [];
-        forceUpdate(n => n + 1);
-      },
-    })
-  ).current;
-
-  return (
-    <View
-      style={[sigStyles.padContainer, { height }]}
-      onLayout={e => onSizeChange?.(e.nativeEvent.layout)}
-      {...panResponder.panHandlers}
-    >
-      <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
-        {paths.map((path, idx) => (
-          <Path
-            key={idx}
-            d={buildPathD(path.points)}
-            stroke="#1C1C1E"
-            strokeWidth={2.2}
-            fill="none"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        ))}
-        {currentPathRef.current.length > 1 && (
-          <Path
-            d={buildPathD(currentPathRef.current)}
-            stroke="#1C1C1E"
-            strokeWidth={2.2}
-            fill="none"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        )}
-      </Svg>
-    </View>
-  );
-}
-
-const sigStyles = StyleSheet.create({
-  padContainer: {
-    backgroundColor: COLORS.white,
-    overflow: 'hidden',
-    marginTop: vs(6),
-    position: 'relative',
-  },
-});
-
 // ─── Star Rating ──────────────────────────────────────────────────────────────
 
 function StarRating({ value, onChange }: { value: number; onChange: (v: number) => void }) {
@@ -328,9 +248,9 @@ const SignatureSnapshot = React.forwardRef<any, { paths: SignaturePath[]; size: 
   ({ paths, size }, ref) => (
     <Svg ref={ref} width={size.width} height={size.height}>
       <Rect x={0} y={0} width={size.width} height={size.height} fill="#FFFFFF" />
-      {paths.map((path, idx) => (
+      {withKeys(paths).map(({ item: path, key: idxKey }) => (
         <Path
-          key={idx}
+          key={idxKey}
           d={buildPathD(path.points)}
           stroke="#1C1C1E"
           strokeWidth={2.2}
@@ -353,6 +273,190 @@ const snapshotToPngBase64 = (ref: React.RefObject<any>): Promise<string | undefi
       resolve(b64 || undefined);
     });
   });
+
+// Java (getCustomFieldData -> isCustomLabelRequired): every required Task Input field must have a
+// value before the closure can continue. Offline, the answer saved the last time the fields were
+// read online is used, so a task with an empty mandatory Task Input cannot be closed without a
+// connection. Resolves to the message to show, or null when the closure may carry on.
+const findTaskInputProblem = async (
+  uid: number,
+  taskId: number,
+  messages: { offlineMissing: string; missing: string; unverifiable: string },
+): Promise<string | null> => {
+  try {
+    const { data: customFields, fromCache } = await cachedFetch(
+      customFieldsCacheKey(uid, taskId),
+      () => getCustomFieldData({ UserId: uid, TaskId: taskId }),
+    );
+    const missingRequired = (customFields.ResultData ?? []).some(
+      f => f.IsRequired && (f.UserValue == null || String(f.UserValue).trim() === ''),
+    );
+    if (!missingRequired) return null;
+    return fromCache && !(await isNetworkAvailable()) ? messages.offlineMissing : messages.missing;
+  } catch {
+    // Nothing saved for this task (e.g. created offline) and no connection: there is
+    // nothing to verify against, so the closure carries on and is stored for sync.
+    return (await isNetworkAvailable()) ? messages.unverifiable : null;
+  }
+};
+
+const snapshotIfSigned = (paths: SignaturePath[], ref: React.RefObject<any>) =>
+  paths.length > 0 ? snapshotToPngBase64(ref) : Promise.resolve(undefined);
+
+const isRateModeTask = (task: Task): boolean =>
+  task.TaskState === TASK_STATE.ENDED_NO_PAYMENT &&
+  (task.PaymentMode ?? '').toLowerCase() === 'rate' &&
+  task.PaymentModeId === PAYMENT_MODE_RATE_ID;
+
+const toUsedItemDto = (
+  item: { ItemId: number; ItemIssuedId: number; AssignedQty: number; UsedQty: number },
+  taskId: Task['Id'],
+  uid: number,
+  now: string,
+): TaskClosureUsedItemDetailsDto => ({
+  Id:           0,
+  ItemId:       item.ItemId,
+  ItemIssuedId: item.ItemIssuedId,
+  TaskId:       taskId,
+  AvlQty:       0,
+  AssignedQty:  item.AssignedQty,
+  UsedQty:      item.UsedQty,
+  UserId:       uid,
+  CreatedBy:    uid,
+  CreatedDate:  now,
+  UpdateBy:     uid,
+  UpdatedDate:  now,
+  Notes:        '',
+});
+
+const buildUsedItemDetails = (
+  assignedSlots: AssignedSlot[],
+  filledAdHoc: AdHocSlot[],
+  taskId: Task['Id'],
+  uid: number,
+  now: string,
+): TaskClosureUsedItemDetailsDto[] => [
+  ...assignedSlots
+    .filter(s => s.usedQty.trim() !== '')
+    .map(s => toUsedItemDto(
+      { ItemId: s.ItemId, ItemIssuedId: s.ItemIssuedId, AssignedQty: s.AssignedQty, UsedQty: Number(s.usedQty) },
+      taskId, uid, now,
+    )),
+  // Java rebuildUsedItemDetailsForPost: add-more items go out with AvlQty 0 and the used
+  // quantity as the assigned quantity.
+  ...filledAdHoc.map(s => toUsedItemDto(
+    { ItemId: s.itemId, ItemIssuedId: s.itemIssuedId, AssignedQty: Number(s.usedQty), UsedQty: Number(s.usedQty) },
+    taskId, uid, now,
+  )),
+];
+
+// The server rejects a closure whose technical note has other characters (entity validation).
+// Spaces and line breaks are allowed along with this list.
+const NOTE_DISALLOWED_CHARS = /[^A-Za-z0-9 \n_\-.,#*@%:;]/g;
+
+const buildTechnicalNoteDtos = (
+  notes: { text: string }[],
+  uid: string,
+  now: string,
+): TaskClosureTechnicalNotedto[] =>
+  notes.map(note => ({
+    Id: 0,
+    TechnicalNote1: note.text,
+    TaskClosureDetailsId: 0,
+    UserId: uid,
+    CreatedBy: uid,
+    CreatedDate: now,
+    UpdatedBy: uid,
+    UpdatedDate: now,
+    isSyncDone: '0',
+  }));
+
+const buildDeviceInfoDtos = (
+  devices: DeviceEntry[],
+  uid: string,
+  now: string,
+): TaskClosureDeviceInfoList[] =>
+  devices.map(device => ({
+    Id: 0,
+    DeviceName:    device.DeviceName    ?? '',
+    ModelNumber:   device.ModelNumber   ?? '',
+    DevicePhoto1:  device.DevicePhoto1  ?? '',
+    DevicePhoto2:  device.DevicePhoto2  ?? '',
+    DevicePhoto3:  device.DevicePhoto3  ?? '',
+    DeviceReading: device.DeviceReading ?? 0,
+    TaskClosureDetailsId: 0,
+    UserId:      uid,
+    CreatedBy:   uid,
+    CreatedDate: now,
+    UpdatedBy:   uid,
+    UpdatedDate: now,
+    isSyncDone: '0',
+  }));
+
+// Fields only sent when the technician supplied them: photos, signature, rating remark, attachment.
+const buildOptionalClosureFields = (args: {
+  customerPhoto: PhotoAsset | null;
+  techPhoto: PhotoAsset | null;
+  techSignatureImage?: string;
+  ratingRemark: string;
+  attachment: AttachmentAsset | null;
+}) => {
+  const { customerPhoto, techPhoto, techSignatureImage, ratingRemark, attachment } = args;
+  return {
+    ...(customerPhoto?.base64 && { CustomerImage: customerPhoto.base64 }),
+    ...(techPhoto?.base64 && { TechImage: techPhoto.base64 }),
+    ...(techSignatureImage && { TechSignatureImage: techSignatureImage }),
+    ...(ratingRemark.trim() && { RatingRemark: ratingRemark.trim() }),
+    // Java: name without extension + "." + extension of the picked file.
+    ...(attachment && {
+      Tsk_Doc_Base64: attachment.base64,
+      Tsk_Doc_Name: attachment.name.replace(/\.[^.]+$/, ''),
+      Tsk_Doc_Extension: attachment.name.includes('.') ? `.${attachment.name.split('.').pop()}` : '',
+    }),
+  };
+};
+
+// Java summary: assigned items with assigned/used qty and price, followed by
+// items added during the task (used qty shown in both columns).
+const buildPreviewItems = (assignedSlots: AssignedSlot[], filledAdHoc: AdHocSlot[], task: Task) => [
+  ...assignedSlots.map(s => {
+    const used = Number(s.usedQty) || 0;
+    const sales =
+      task.MultipleItemAssigned?.find(
+        a => a.ItemId === s.ItemId && a.ItemIssuedId === s.ItemIssuedId,
+      )?.SalesPrice ?? 0;
+    return { name: s.ItemName, assignedQty: s.AssignedQty, usedQty: used, price: used * sales };
+  }),
+  ...filledAdHoc.map(s => {
+    const used = Number(s.usedQty) || 0;
+    return { name: s.itemName, assignedQty: used, usedQty: used, price: used * s.salesPrice };
+  }),
+];
+
+const KEYBOARD_AVOIDING_BEHAVIOR = Platform.OS === 'ios' ? 'padding' : undefined;
+
+// Dims a button while its request is running.
+const dimWhen = (busy: boolean) => (busy ? { opacity: 0.6 } : undefined);
+
+// Highlights the open signature accordion header.
+const dropdownActiveWhen = (expanded: boolean) => (expanded ? sigModalStyles.dropdownActive : undefined);
+
+const isHappyCodeSet = (code: Task['HappyCode']) => !!code && code !== 0;
+
+const fsrNameOf = (task: Task) => task.FSRName ?? '';
+
+// Floating label of the technical-note field: only once it has focus or text.
+const isNoteLabelVisible = (focused: boolean, value: string) => focused || value.length > 0;
+
+const NoteFieldLabel = ({ visible, text }: { visible: boolean; text: string }) =>
+  visible ? <Text style={styles.sheetFieldLabel}>{text}</Text> : null;
+
+const blurredPlaceholder = (focused: boolean, placeholder: string) => (focused ? undefined : placeholder);
+
+const fsrSummaryText = (completedCount: number): string => {
+  if (completedCount === 0) return tr('Click here for filling checkpoints');
+  return `${completedCount} checkpoint${completedCount === 1 ? '' : 's'} filled — tap to review`;
+};
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
@@ -378,11 +482,11 @@ export default function TaskClosure({ navigation, route }: any) {
   // before/after task photos; that caption-stamping step still needs to be
   // wired up here once the photo-caption UI exists — for now this captures
   // the permission + coordinates + address so that follow-up isn't blocked.
-  const [closureLocation, setClosureLocation] = useState<Coordinates | null>(null);
-  const [closureAddress, setClosureAddress] = useState<string | null>(null);
+  const [, setClosureLocation] = useState<Coordinates | null>(null);
+  const [, setClosureAddress] = useState<string | null>(null);
 
   useEffect(() => {
-    (async () => {
+    void (async () => {
       const granted = await requestLocationPermission();
       if (!granted) return;
       try {
@@ -400,13 +504,14 @@ export default function TaskClosure({ navigation, route }: any) {
   const [selectedWorkMode, setSelectedWorkMode] = useState<WorkModeOption | null>(null);
 
   // ── Field photos (3 slots) ──
-  const [fieldPhotos, setFieldPhotos] = useState<(PhotoAsset | null)[]>(Array(12).fill(null));
+  const [fieldPhotos, setFieldPhotos] = useState<(PhotoAsset | null)[]>(new Array(12).fill(null));
 
   // ── Technical notes ──
   const [technicalNotes, setTechnicalNotes] = useState<{ text: string }[]>([]);
   const [noteSheetVisible, setNoteSheetVisible] = useState(false);
   const [activeNoteIndex, setActiveNoteIndex] = useState<number | null>(null);
   const [noteInputValue, setNoteInputValue] = useState('');
+  const [noteCharBlocked, setNoteCharBlocked] = useState(false);
   const [noteFocused, setNoteFocused] = useState(false);
   const [notAllowedVisible, setNotAllowedVisible] = useState(false);
 
@@ -447,11 +552,11 @@ export default function TaskClosure({ navigation, route }: any) {
   };
 
   // ── Photo source modal ──
-  const [showPhotoSourceModal, setShowPhotoSourceModal] = useState(false);
-  const pendingPhotoRef = useRef<PendingPhoto | null>(null);
 
   // ── Signature sheet ──
   const [showSignatureSheet, setShowSignatureSheet] = useState(false);
+  // True while a finger is drawing on a signature pad: the sheet's ScrollView must not scroll then.
+  const [signing, setSigning] = useState(false);
   const [openAccordion, setOpenAccordion] = useState<'customer' | 'tech' | null>(null);
   const customerExpanded = openAccordion === 'customer';
   const techExpanded = openAccordion === 'tech';
@@ -472,17 +577,27 @@ export default function TaskClosure({ navigation, route }: any) {
 
   // ── Satisfaction / "Happy Code" (only shown when routeTask.HappyCode is set —
   //    cross-verified against TaskClosureFragmentNew.validate()) ──
-  const hasHappyCode = !!routeTask.HappyCode && routeTask.HappyCode !== 0;
+  const hasHappyCode = isHappyCodeSet(routeTask.HappyCode);
   const [satisfactionCode, setSatisfactionCode] = useState('');
+  const pinInputRef = useRef<TextInput>(null);
 
   // ─── Used Items Sheet state ───────────────────────────────────────────────
 
   const [showUsedItemSheet, setShowUsedItemSheet] = useState(false);
+  const [showChecklists, setShowChecklists] = useState(false);
+  // Java shows the box for tasks with a checklist; ask the server when the list row does not say.
+  const [hasChecklist, setHasChecklist] = useState(!!(routeTask as any).HasChecklist);
+  useEffect(() => {
+    if ((routeTask as any).HasChecklist) return;
+    getAssignedChecklists(Number(routeTask.Id))
+      .then(list => setHasChecklist(list.length > 0))
+      .catch(() => {});
+  }, [routeTask]);
 
   const hasFSR = !!routeTask.FSRName;
   const [showFSRSheet, setShowFSRSheet] = useState(false);
   const [fsrLoading, setFsrLoading] = useState(false);
-  const [fsrName, setFsrName] = useState(routeTask.FSRName ?? '');
+  const [fsrName] = useState(fsrNameOf(routeTask));
   const [fsrCategories, setFsrCategories] = useState<FSRCategory[]>([]);
   const [fsrStatusOptions, setFsrStatusOptions] = useState<FSRStatusOption[]>([]);
   // checkpointId -> chosen CheckpointStatusId
@@ -561,6 +676,7 @@ export default function TaskClosure({ navigation, route }: any) {
         setFsrCompletedCount(Object.keys(preSelected).length);
       }
     } catch (err) {
+      // Non-fatal: the fallback below is used instead.
       showFailureMsg(t('rn_could_not_load_fsr_checkpoints_please_try_'));
     } finally {
       setFsrLoading(false);
@@ -633,6 +749,7 @@ export default function TaskClosure({ navigation, route }: any) {
       await postChkpointData(payload);
       setShowFSRSheet(false);
     } catch (err) {
+      // Non-fatal: the fallback below is used instead.
       showFailureMsg(t('rn_could_not_save_checkpoints_please_try_agai'));
     } finally {
       setFsrSubmitting(false);
@@ -663,6 +780,7 @@ export default function TaskClosure({ navigation, route }: any) {
           })),
       );
     } catch {
+      // Non-fatal: the fallback below is used instead.
       showFailureMsg(t('rn_unable_to_load_items_please_try_again'));
     } finally {
       setIssueListLoading(false);
@@ -676,7 +794,7 @@ export default function TaskClosure({ navigation, route }: any) {
       return;
     }
     setShowUsedItemSheet(true);
-    loadIssueList();
+    void loadIssueList();
   };
 
   // ─── Add More slot handler ───
@@ -713,18 +831,22 @@ export default function TaskClosure({ navigation, route }: any) {
   };
 
   // ─── Duplicate checks ──
+  const itemKey = (itemId: number, name: string) =>
+    itemId ? `id:${itemId}` : `name:${name.trim().toLowerCase()}`;
 
   const hasDuplicatesInAdHoc = (slots: AdHocSlot[]): boolean => {
-    const seen = new Set<number>();
+    const seen = new Set<string>();
     for (const slot of slots) {
-      if (!seen.add(slot.itemId)) return true;
+      const key = itemKey(slot.itemId, slot.itemName);
+      if (seen.has(key)) return true;
+      seen.add(key);
     }
     return false;
   };
 
   const hasDuplicatesBetween = (assigned: AssignedSlot[], adHoc: AdHocSlot[]): boolean => {
-    const assignedIds = new Set(assigned.map(a => a.ItemId).filter(Boolean));
-    return adHoc.some(s => s.itemId !== 0 && assignedIds.has(s.itemId));
+    const assignedKeys = new Set(assigned.map(a => itemKey(a.ItemId, a.ItemName)));
+    return adHoc.some(s => assignedKeys.has(itemKey(s.itemId, s.itemName)));
   };
 
   // ─── UPDATE button handler ─────────────────────
@@ -735,7 +857,7 @@ export default function TaskClosure({ navigation, route }: any) {
       .filter((s): s is AdHocSlot => !!s && !!s.itemName && !!s.usedQty);
 
     if (assignedSlots.length > 0 && filledAdHoc.length > 0) {
-      if (hasDuplicatesBetween(assignedSlots, filledAdHoc)) {
+      if (hasDuplicatesBetween(assignedSlots, filledAdHoc) || hasDuplicatesInAdHoc(filledAdHoc)) {
         showFailureMsg(t('rn_duplicate_items_are_not_allowed'));
         return;
       }
@@ -757,27 +879,10 @@ export default function TaskClosure({ navigation, route }: any) {
 
   // ─── Photo helpers ────────────────────────────────────────────────────────
 
-  const openPhotoPicker = (pending: PendingPhoto) => {
-    pendingPhotoRef.current = pending;
-    Keyboard.dismiss();
-    setShowPhotoSourceModal(true);
-  };
-
-  const handlePhotoSource = async (source: 'camera' | 'gallery') => {
-    setShowPhotoSourceModal(false);
-    const pending = pendingPhotoRef.current;
-    if (!pending) return;
-    pendingPhotoRef.current = null;
-
-    const result =
-      source === 'camera'
-        ? await launchCameraWithPermission({ mediaType: 'photo', includeBase64: true, quality: 0.7 })
-        : await launchImageLibrary({ mediaType: 'photo', includeBase64: true, quality: 0.7 });
-
-    const asset = result.assets?.[0];
-    if (!asset?.uri) return;
-
-    const photo: PhotoAsset = { uri: asset.uri, base64: asset.base64 ?? undefined };
+  // The camera / gallery is launched only after the source dialog has fully closed
+  // (usePhotoSource); launching it straight from the tap froze the app on iOS.
+  const photoSource = usePhotoSource<PendingPhoto>((asset, pending) => {
+    const photo: PhotoAsset = { uri: asset.uri!, base64: asset.base64 ?? undefined };
 
     if (pending.type === 'field') {
       setFieldPhotos(prev => {
@@ -791,7 +896,7 @@ export default function TaskClosure({ navigation, route }: any) {
       setTechPhoto(photo);
     } else if (pending.type === 'devicePhoto') {
       const { deviceIndex, photoKey } = pending;
-      const uriKey = `${photoKey}Uri` as 'DevicePhoto1Uri' | 'DevicePhoto2Uri' | 'DevicePhoto3Uri';
+      const uriKey = `${photoKey}Uri` as DevicePhotoUriKey;
       setDevices(prev =>
         prev.map((d, i) =>
           i === deviceIndex
@@ -800,7 +905,9 @@ export default function TaskClosure({ navigation, route }: any) {
         )
       );
     }
-  };
+  });
+
+  const openPhotoPicker = (pending: PendingPhoto) => photoSource.open(pending);
 
   // ─── Payload builder ──────────────────────────────────────────────────────
 
@@ -814,26 +921,15 @@ export default function TaskClosure({ navigation, route }: any) {
 
   // ─── Validation ───────────────────────────────────────────────────────────
 
-  const validateClosure = (): string | null => {
-    if (customerSignPaths.length === 0) {
-      return 'Please add the customer signature.';
-    }
+  // Checks follow the order the sections appear on screen (top to bottom), so the message shown
+  // always points at the highest missing field. The mandatory Task Input check sits between the
+  // device list and the signature, so it runs between the two halves below.
+  const validateBeforeTaskInput = (): string | null => {
     if (!fieldPhotos.some(p => !!p?.base64)) {
       return 'Please add at least one field photo.';
     }
-    if (rating === 0) {
-      return 'Please rate the service.';
-    }
     if (!selectedWorkMode) {
       return 'Please select a Work Mode before continuing.';
-    }
-    if (hasHappyCode) {
-      if (!satisfactionCode.trim()) {
-        return 'Please Enter Satisfaction Code!!';
-      }
-      if (Number(satisfactionCode) !== routeTask.HappyCode) {
-        return 'Please Enter Valid Satisfaction Code!!';
-      }
     }
     // Matches Java's addDeviceListToTaskClosure(): every device row the
     // technician added must have a name, a model number, and at least one
@@ -849,12 +945,25 @@ export default function TaskClosure({ navigation, route }: any) {
     return null;
   };
 
+  const validateAfterTaskInput = (): string | null => {
+    // Customer signature and service rating are optional (Java requires both).
+    if (hasHappyCode) {
+      if (!satisfactionCode.trim()) {
+        return 'Please Enter Satisfaction Code!!';
+      }
+      if (Number(satisfactionCode) !== routeTask.HappyCode) {
+        return 'Please Enter Valid Satisfaction Code!!';
+      }
+    }
+    return null;
+  };
+
   // ─── Submit ───────────────────────────────────────────────────────────────
 
   const handleContinue = async () => {
-    const validationError = validateClosure();
+    const validationError = validateBeforeTaskInput();
     if (validationError) {
-      showFailureMsg(validationError || 'Required');
+      showFailureMsg(validationError);
       return;
     }
     try {
@@ -869,114 +978,37 @@ export default function TaskClosure({ navigation, route }: any) {
       // Offline, the answer saved the last time the fields were read online is used, so a task
       // with an empty mandatory Task Input cannot be closed without a connection (Task Input
       // itself needs one).
-      try {
-        const { data: customFields, fromCache } = await cachedFetch(
-          customFieldsCacheKey(Number(freshUid), routeTask.Id as number),
-          () => getCustomFieldData({ UserId: Number(freshUid), TaskId: routeTask.Id }),
-        );
-        const missingRequired = (customFields.ResultData ?? []).some(
-          f => f.IsRequired && (f.UserValue == null || String(f.UserValue).trim() === ''),
-        );
-        if (missingRequired) {
-          showFailureMsg(
-            fromCache && !(await isNetworkAvailable())
-              ? tr('Connect to the internet to add the mandatory Task Input to proceed !!')
-              : tr('Please Add all the mandatory Task Input to proceed !!'),
-          );
-          return;
-        }
-      } catch {
-        // Nothing saved for this task (e.g. created offline) and no connection: there is
-        // nothing to verify against, so the closure carries on and is stored for sync.
-        if (await isNetworkAvailable()) {
-          showFailureMsg(t('rn_could_not_verify_the_required_task_inputs_'));
-          return;
-        }
+      const taskInputProblem = await findTaskInputProblem(Number(freshUid), routeTask.Id as number, {
+        offlineMissing: tr('Connect to the internet to add the mandatory Task Input to proceed !!'),
+        missing: tr('Please Add all the mandatory Task Input to proceed !!'),
+        unverifiable: t('rn_could_not_verify_the_required_task_inputs_'),
+      });
+      if (taskInputProblem) {
+        showFailureMsg(taskInputProblem);
+        return;
+      }
+
+      const afterTaskInputError = validateAfterTaskInput();
+      if (afterTaskInputError) {
+        showFailureMsg(afterTaskInputError);
+        return;
       }
 
       const now = new Date().toISOString();
 
-      const customerSignatureImage = customerSignPaths.length > 0
-        ? await snapshotToPngBase64(customerSnapshotRef)
-        : undefined;
-      const techSignatureImage = techSignPaths.length > 0
-        ? await snapshotToPngBase64(techSnapshotRef)
-        : undefined;
+      const customerSignatureImage = await snapshotIfSigned(customerSignPaths, customerSnapshotRef);
+      const techSignatureImage = await snapshotIfSigned(techSignPaths, techSnapshotRef);
 
-      const isRateMode =
-        routeTask.TaskState === TASK_STATE.ENDED_NO_PAYMENT &&
-        (routeTask.PaymentMode ?? '').toLowerCase() === 'rate' &&
-        routeTask.PaymentModeId === PAYMENT_MODE_RATE_ID;
+      const isRateMode = isRateModeTask(routeTask);
 
       const filledAdHoc = adHocSlots
         .slice(0, visibleSlotCount)
         .filter((s): s is AdHocSlot => !!s && !!s.usedQty);
 
-      const usedItemDetailsDto: TaskClosureUsedItemDetailsDto[] = [
-        ...assignedSlots
-          .filter(s => s.usedQty.trim() !== '')
-          .map(s => ({
-            Id:           0,
-            ItemId:       s.ItemId,
-            ItemIssuedId: s.ItemIssuedId,
-            TaskId:       routeTask.Id,
-            AvlQty:       0,
-            AssignedQty:  s.AssignedQty,
-            UsedQty:      Number(s.usedQty),
-            UserId:       Number(freshUid),
-            CreatedBy:    Number(freshUid),
-            CreatedDate:  now,
-            UpdateBy:     Number(freshUid),
-            UpdatedDate:  now,
-            Notes:        '',
-          })),
-        ...filledAdHoc.map(s => ({
-          Id:           0,
-          ItemId:       s.itemId,
-          ItemIssuedId: s.itemIssuedId,
-          TaskId:       routeTask.Id,
-          // Java rebuildUsedItemDetailsForPost: add-more items go out with AvlQty 0 and the used
-          // quantity as the assigned quantity.
-          AvlQty:       0,
-          AssignedQty:  Number(s.usedQty),
-          UsedQty:      Number(s.usedQty),
-          UserId:       Number(freshUid),
-          CreatedBy:    Number(freshUid),
-          CreatedDate:  now,
-          UpdateBy:     Number(freshUid),
-          UpdatedDate:  now,
-          Notes:        '',
-        })),
-      ];
-
-      const technicalNotedto: TaskClosureTechnicalNotedto[] = technicalNotes.map(note => ({
-        Id: 0,
-        TechnicalNote1: note.text,
-        TaskClosureDetailsId: 0,
-        UserId: String(freshUid),
-        CreatedBy: String(freshUid),
-        CreatedDate: now,
-        UpdatedBy: String(freshUid),
-        UpdatedDate: now,
-        isSyncDone: '0',
-      }));
-
-      const deviceInfoList: TaskClosureDeviceInfoList[] = devices.map(device => ({
-        Id: 0,
-        DeviceName:    device.DeviceName    ?? '',
-        ModelNumber:   device.ModelNumber   ?? '',
-        DevicePhoto1:  device.DevicePhoto1  ?? '',
-        DevicePhoto2:  device.DevicePhoto2  ?? '',
-        DevicePhoto3:  device.DevicePhoto3  ?? '',
-        DeviceReading: device.DeviceReading ?? 0,
-        TaskClosureDetailsId: 0,
-        UserId:      String(freshUid),
-        CreatedBy:   String(freshUid),
-        CreatedDate: now,
-        UpdatedBy:   String(freshUid),
-        UpdatedDate: now,
-        isSyncDone: '0',
-      }));
+      const uid = Number(freshUid);
+      const usedItemDetailsDto = buildUsedItemDetails(assignedSlots, filledAdHoc, routeTask.Id, uid, now);
+      const technicalNotedto = buildTechnicalNoteDtos(technicalNotes, String(freshUid), now);
+      const deviceInfoList = buildDeviceInfoDtos(devices, String(freshUid), now);
 
       const payload: TaskClosureResultData = {
         Id: 0,
@@ -1003,25 +1035,18 @@ export default function TaskClosure({ navigation, route }: any) {
 
         SignedBy: customerName || undefined,
         MobileNo: customerNumber ? Number(customerNumber) : 0,
-        ...(customerPhoto?.base64 && { CustomerImage: customerPhoto.base64 }),
         // Java always sends a customer signature; when none was captured it posts a
         // 1x1 transparent PNG so the server field is never empty.
         CustomerSignatureImage: customerSignatureImage ?? EMPTY_SIGNATURE_PNG_BASE64,
 
-        ...(techPhoto?.base64 && { TechImage: techPhoto.base64 }),
-        ...(techSignatureImage && { TechSignatureImage: techSignatureImage }),
-
         RatingBar: rating,
         RatingBarId: 0,
-        ...(ratingRemark.trim() && { RatingRemark: ratingRemark.trim() }),
-
-        // Java: name without extension + "." + extension of the picked file.
-        ...(attachment && {
-          Tsk_Doc_Base64: attachment.base64,
-          Tsk_Doc_Name: attachment.name.replace(/\.[^.]+$/, ''),
-          Tsk_Doc_Extension: attachment.name.includes('.')
-            ? `.${attachment.name.split('.').pop()}`
-            : '',
+        ...buildOptionalClosureFields({
+          customerPhoto,
+          techPhoto,
+          techSignatureImage,
+          ratingRemark,
+          attachment,
         }),
 
         SelectedCheckpointList: [],
@@ -1054,20 +1079,7 @@ export default function TaskClosure({ navigation, route }: any) {
           ratingRemark,
           // Java summary: assigned items with assigned/used qty and price, followed by
           // items added during the task (used qty shown in both columns).
-          items: [
-            ...assignedSlots.map(s => {
-              const used = Number(s.usedQty) || 0;
-              const sales =
-                routeTask.MultipleItemAssigned?.find(
-                  a => a.ItemId === s.ItemId && a.ItemIssuedId === s.ItemIssuedId,
-                )?.SalesPrice ?? 0;
-              return { name: s.ItemName, assignedQty: s.AssignedQty, usedQty: used, price: used * sales };
-            }),
-            ...filledAdHoc.map(s => {
-              const used = Number(s.usedQty) || 0;
-              return { name: s.itemName, assignedQty: used, usedQty: used, price: used * s.salesPrice };
-            }),
-          ],
+          items: buildPreviewItems(assignedSlots, filledAdHoc, routeTask),
           fieldPhotoUris: fieldPhotos.filter((p): p is PhotoAsset => !!p?.uri).map(p => p.uri),
           customerPhotoUri: customerPhoto?.uri,
           techPhotoUri: techPhoto?.uri,
@@ -1082,12 +1094,55 @@ export default function TaskClosure({ navigation, route }: any) {
     }
   };
 
+  // Removes one of a device's three photos (and its preview URI).
+  const clearDevicePhoto = (
+    deviceIndex: number,
+    photoKey: 'DevicePhoto1' | 'DevicePhoto2' | 'DevicePhoto3',
+  ) => {
+    const uriKey = `${photoKey}Uri` as DevicePhotoUriKey;
+    setDevices(prev =>
+      prev.map((d, i) => (i === deviceIndex ? { ...d, [photoKey]: '', [uriKey]: undefined } : d)),
+    );
+  };
+
+  // ── Signature sheet: Cancel discards changes made since the sheet opened ──
+  const sigBackupRef = useRef<SignatureSheetSnapshot | null>(null);
+
+  const openSignatureSheet = () => {
+    sigBackupRef.current = {
+      customerName, customerNumber, customerPhoto, customerSignPaths, rating, ratingRemark,
+      techPhoto, techSignPaths,
+    };
+    setShowSignatureSheet(true);
+  };
+
+  const cancelSignatureSheet = () => {
+    const b = sigBackupRef.current;
+    if (b) {
+      setCustomerName(b.customerName);
+      setCustomerNumber(b.customerNumber);
+      setCustomerPhoto(b.customerPhoto);
+      setCustomerSignPaths(b.customerSignPaths);
+      setRating(b.rating);
+      setRatingRemark(b.ratingRemark);
+      setTechPhoto(b.techPhoto);
+      setTechSignPaths(b.techSignPaths);
+    }
+    sigBackupRef.current = null;
+    setShowSignatureSheet(false);
+  };
+
+  const saveSignatureSheet = () => {
+    sigBackupRef.current = null;
+    setShowSignatureSheet(false);
+  };
+
   // ─── Render ───────────────────────────────────────────────────────────────
 
   return (
     <KeyboardAvoidingView
       style={styles.root}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={KEYBOARD_AVOIDING_BEHAVIOR}
     >
       <View style={styles.redBg} />
 
@@ -1165,6 +1220,32 @@ export default function TaskClosure({ navigation, route }: any) {
           </View>
         </View>
 
+        {/* ── SATISFACTION CODE (4-digit PIN, only when task has a HappyCode) ── */}
+        {hasHappyCode && (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>{t('enter_satisfaction_code')}</Text>
+            <Pressable style={styles.pinRow} onPress={() => pinInputRef.current?.focus()}>
+              {[0, 1, 2, 3].map(i => (
+                <View
+                  key={`pin-${i}`}
+                  style={styles.pinBox}
+                >
+                  <Text style={styles.pinDigit}>{satisfactionCode[i] ?? ''}</Text>
+                </View>
+              ))}
+            </Pressable>
+            <TextInput
+              ref={pinInputRef}
+              value={satisfactionCode}
+              onChangeText={val => setSatisfactionCode(val.replace(/\D/g, '').slice(0, 4))}
+              keyboardType="number-pad"
+              maxLength={4}
+              inputAccessoryViewID={numpadAccessoryId("numeric")}
+              style={styles.pinHiddenInput}
+            />
+          </View>
+        )}
+
         {/* ── TECHNICAL NOTES ─────────────────────────────────────────── */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>{t('technical_note')}</Text>
@@ -1188,12 +1269,13 @@ export default function TaskClosure({ navigation, route }: any) {
               {t('rn_please_fill_the_existing_note_before_addin')}
             </Text>
           )}
-          {technicalNotes.map((note, idx) => (
+          {withKeys(technicalNotes).map(({ item: note, key: idxKey }, idx) => (
             <Pressable
-              key={`note-${idx}`}
+              key={idxKey}
               style={styles.noteChip}
               onPress={() => {
                 setActiveNoteIndex(idx);
+                setNoteCharBlocked(false);
                 setNoteInputValue(note.text);
                 setNoteSheetVisible(true);
               }}
@@ -1224,36 +1306,43 @@ export default function TaskClosure({ navigation, route }: any) {
         >
           <View style={styles.sheetOverlay}>
             <KeyboardAvoidingView
-              behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+              behavior={KEYBOARD_AVOIDING_BEHAVIOR}
               style={styles.sheetContainer}
             >
               <View style={styles.sheetContent}>
                 <Text style={styles.sheetTitle}>{t('technical_note')}</Text>
                 <View style={styles.sheetField}>
-                  {(noteFocused || noteInputValue.length > 0) && (
-                    <Text style={styles.sheetFieldLabel}>{t('click_here_to_add_note')}</Text>
-                  )}
+                  <NoteFieldLabel visible={isNoteLabelVisible(noteFocused, noteInputValue)} text={t('click_here_to_add_note')} />
                   <TextInput
                     value={noteInputValue}
-                    onChangeText={setNoteInputValue}
+                    onChangeText={val => {
+                      const clean = val.replace(NOTE_DISALLOWED_CHARS, '');
+                      setNoteCharBlocked(clean !== val);
+                      setNoteInputValue(clean);
+                    }}
                     onFocus={() => setNoteFocused(true)}
                     onBlur={() => setNoteFocused(false)}
-                    placeholder={noteFocused ? undefined : tr('Click here to add note')}
+                    placeholder={blurredPlaceholder(noteFocused, tr('Click here to add note'))}
                     placeholderTextColor={COLORS.lightGray}
                     style={styles.sheetTextArea}
                     multiline
                     autoFocus
-                    maxLength={400}
+                    maxLength={1000}
                     textAlignVertical="top"
                   />
                 </View>
+                {noteCharBlocked && (
+                  <Text style={styles.notAllowedText}>
+                    {tr('Only letters, numbers, spaces and _ - . , # * @ % : ; are allowed')}
+                  </Text>
+                )}
                 <Pressable
                   style={styles.sheetSaveBtn}
                   onPress={() => {
                     if (activeNoteIndex !== null) {
                       setTechnicalNotes(prev =>
                         prev.map((n, i) =>
-                          i === activeNoteIndex ? { text: noteInputValue.trim() } : n
+                          i === activeNoteIndex ? { text: noteInputValue.replace(NOTE_DISALLOWED_CHARS, '').trim() } : n
                         )
                       );
                     }
@@ -1299,10 +1388,10 @@ export default function TaskClosure({ navigation, route }: any) {
               {t('rn_please_fill_the_existing_device_before_add')}
             </Text>
           )}
-          {devices.map((device, idx) => {
+          {withPositionKeys(devices).map(({ item: device, key: idxKey }, idx) => {
             const isExpanded = expandedDeviceIndex === idx;
             return (
-              <View key={`device-${idx}`} style={styles.deviceChipWrapper}>
+              <View key={idxKey} style={styles.deviceChipWrapper}>
                 <Pressable
                   style={styles.deviceHeader}
                   onPress={() => setExpandedDeviceIndex(isExpanded ? null : idx)}
@@ -1377,17 +1466,7 @@ export default function TaskClosure({ navigation, route }: any) {
                           <View key={photoKey} style={styles.devicePhotoSlot}>
                             <Pressable
                               style={styles.devicePhotoRemove}
-                              onPress={() => {
-                                const uriKey = `${photoKey}Uri` as
-                                  | 'DevicePhoto1Uri'
-                                  | 'DevicePhoto2Uri'
-                                  | 'DevicePhoto3Uri';
-                                setDevices(prev =>
-                                  prev.map((d, i) =>
-                                    i === idx ? { ...d, [photoKey]: '', [uriKey]: undefined } : d
-                                  )
-                                );
-                              }}
+                              onPress={() => clearDevicePhoto(idx, photoKey)}
                               hitSlop={6}
                             >
                               <Ionicons name="close" size={ms(11)} color="#EF4444" />
@@ -1399,27 +1478,24 @@ export default function TaskClosure({ navigation, route }: any) {
                               }
                             >
                               {device[
-                                `${photoKey}Uri` as
-                                  | 'DevicePhoto1Uri'
-                                  | 'DevicePhoto2Uri'
-                                  | 'DevicePhoto3Uri'
+                                `${photoKey}Uri` as DevicePhotoUriKey
                               ] ? (
                                 <Image
                                   source={{
                                     uri: device[
-                                      `${photoKey}Uri` as
-                                        | 'DevicePhoto1Uri'
-                                        | 'DevicePhoto2Uri'
-                                        | 'DevicePhoto3Uri'
+                                      `${photoKey}Uri` as DevicePhotoUriKey
                                     ],
                                   }}
                                   style={styles.photoPreview}
                                   resizeMode="cover"
                                 />
-                              ) : pIdx === 0 ? (
-                                <Ionicons name="camera-outline" size={ms(64)} color={COLORS.lightGray} style={{ opacity: 0.7 }} />
                               ) : (
-                                <Ionicons name="add-circle-outline" size={ms(34)} color={COLORS.lightGray} style={{ opacity: 0.7 }} />
+                                <Ionicons
+                                  name={pIdx === 0 ? 'camera-outline' : 'add-circle-outline'}
+                                  size={ms(pIdx === 0 ? 64 : 34)}
+                                  color={COLORS.lightGray}
+                                  style={{ opacity: 0.7 }}
+                                />
                               )}
                             </Pressable>
                           </View>
@@ -1463,13 +1539,17 @@ export default function TaskClosure({ navigation, route }: any) {
         </View>
 
         {/* ──────────────── CHECKPOINTS (FSR) ──────────────────── */}
+        {/* ──────────────── TASK CHECKLISTS ─────────────────────── */}
+        <Pressable style={[styles.naCard, !hasChecklist && styles.hidden]} onPress={() => setShowChecklists(true)}>
+          <Text style={styles.naTitle}>{tr('Task checklists')}</Text>
+          <Text style={styles.naSub}>{tr('Click here to open checklists')}</Text>
+        </Pressable>
+
         {hasFSR && (
           <Pressable style={styles.naCard} onPress={openFSRSheet}>
             <Text style={styles.naTitle}>{routeTask.FSRName}</Text>
             <Text style={styles.naSub}>
-              {fsrCompletedCount > 0
-                ? `${fsrCompletedCount} checkpoint${fsrCompletedCount === 1 ? '' : 's'} filled — tap to review`
-                : tr('Click here for filling checkpoints')}
+              {fsrSummaryText(fsrCompletedCount)}
             </Text>
           </Pressable>
         )}
@@ -1479,13 +1559,13 @@ export default function TaskClosure({ navigation, route }: any) {
           <Text style={styles.cardTitle}>{t('signature_and_rating')}</Text>
           <Pressable
             style={styles.signatureArea}
-            onPress={() => setShowSignatureSheet(true)}
+            onPress={openSignatureSheet}
           >
             {customerSignPaths.length > 0 ? (
               <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
-                {customerSignPaths.map((path, idx) => (
+                {withKeys(customerSignPaths).map(({ item: path, key: idxKey }) => (
                   <Path
-                    key={idx}
+                    key={idxKey}
                     d={buildPathD(path.points)}
                     stroke="#1C1C1E"
                     strokeWidth={2.2}
@@ -1500,21 +1580,6 @@ export default function TaskClosure({ navigation, route }: any) {
             )}
           </Pressable>
         </View>
-
-        {/* ── SATISFACTION CODE (only when task has a HappyCode) ─────── */}
-        {hasHappyCode && (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>{t('enter_satisfaction_code')}</Text>
-            <TextInput
-              value={satisfactionCode}
-              onChangeText={setSatisfactionCode}
-              placeholder={t('rn_enter_satisfaction_code')}
-              placeholderTextColor="#ABABAB"
-              keyboardType="numeric"
-              style={styles.deviceInput}
-            />
-          </View>
-        )}
 
         {/* ── UPLOAD ATTACHMENT ───────────────────────────────────────── */}
         <View style={[styles.card, styles.boxCard, styles.boxGrey]}>
@@ -1547,7 +1612,7 @@ export default function TaskClosure({ navigation, route }: any) {
 
         {/* ── CONTINUE BTN ────────────────────────────────────────────── */}
         <Pressable
-          style={[styles.continueBtn, submitting && { opacity: 0.6 }]}
+          style={[styles.continueBtn, dimWhen(submitting)]}
           onPress={handleContinue}
           disabled={submitting}
         >
@@ -1567,13 +1632,14 @@ export default function TaskClosure({ navigation, route }: any) {
         visible={showSignatureSheet}
         transparent
         animationType="slide"
-        onRequestClose={() => setShowSignatureSheet(false)}
+        onRequestClose={cancelSignatureSheet}
       >
         <View style={styles.bottomSheetOverlay}>
           <View style={styles.signatureSheet}>
             <Text style={styles.signatureSheetTitle}>{t('signature_and_rating')}</Text>
 
             <ScrollView
+              scrollEnabled={!signing}
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={{ paddingBottom: vs(16) }}
@@ -1582,7 +1648,7 @@ export default function TaskClosure({ navigation, route }: any) {
               <Pressable
                 style={[
                   styles.signatureDropdown,
-                  customerExpanded && sigModalStyles.dropdownActive,
+                  dropdownActiveWhen(customerExpanded),
                 ]}
                 onPress={() => toggleAccordion('customer')}
               >
@@ -1607,6 +1673,7 @@ export default function TaskClosure({ navigation, route }: any) {
                         placeholder={t('customer_number')}
                         placeholderTextColor="#a6a6a6"
                         keyboardType="phone-pad"
+                        inputAccessoryViewID={numpadAccessoryId("phone-pad")}
                         style={[sigModalStyles.roundedInput, { marginTop: vs(20) }]}
                       />
                     </View>
@@ -1633,7 +1700,14 @@ export default function TaskClosure({ navigation, route }: any) {
 
                   <View style={sigModalStyles.signatureRow}>
                     <Text style={sigModalStyles.signatureLabel}>{t('customer_signature')}</Text>
-                    <Pressable onPress={() => setCustomerSignPaths([])}>
+                    <Pressable
+                      onPress={() => {
+                        Keyboard.dismiss();
+                        setCustomerSignPaths([]);
+                      }}
+                      hitSlop={{ top: 12, bottom: 12, left: 16, right: 16 }}
+                      style={sigModalStyles.clearBtn}
+                    >
                       <Text style={sigModalStyles.clearText}>{t('clear').toUpperCase()}</Text>
                     </Pressable>
                   </View>
@@ -1641,6 +1715,7 @@ export default function TaskClosure({ navigation, route }: any) {
                     paths={customerSignPaths}
                     onPathsChange={setCustomerSignPaths}
                     onSizeChange={setCustomerPadSize}
+                    onDrawingChange={setSigning}
                     height={100}
                   />
 
@@ -1674,7 +1749,7 @@ export default function TaskClosure({ navigation, route }: any) {
                 style={[
                   styles.signatureDropdown,
                   { marginTop: ms(15), marginBottom: ms(10) },
-                  techExpanded && sigModalStyles.dropdownActive,
+                  dropdownActiveWhen(techExpanded),
                 ]}
                 onPress={() => toggleAccordion('tech')}
               >
@@ -1707,7 +1782,14 @@ export default function TaskClosure({ navigation, route }: any) {
 
                   <View style={sigModalStyles.signatureRow}>
                     <Text style={sigModalStyles.signatureLabel}>{t('customer_signature')}</Text>
-                    <Pressable onPress={() => setTechSignPaths([])}>
+                    <Pressable
+                      onPress={() => {
+                        Keyboard.dismiss();
+                        setTechSignPaths([]);
+                      }}
+                      hitSlop={{ top: 12, bottom: 12, left: 16, right: 16 }}
+                      style={sigModalStyles.clearBtn}
+                    >
                       <Text style={sigModalStyles.clearText}>{t('clear').toUpperCase()}</Text>
                     </Pressable>
                   </View>
@@ -1715,6 +1797,7 @@ export default function TaskClosure({ navigation, route }: any) {
                     paths={techSignPaths}
                     onPathsChange={setTechSignPaths}
                     onSizeChange={setTechPadSize}
+                    onDrawingChange={setSigning}
                     height={100}
                   />
                 </View>
@@ -1723,11 +1806,11 @@ export default function TaskClosure({ navigation, route }: any) {
 
             <Pressable
               style={styles.signatureSaveBtn}
-              onPress={() => setShowSignatureSheet(false)}
+              onPress={saveSignatureSheet}
             >
               <Text style={styles.signatureSaveText}>{t('save').toUpperCase()}</Text>
             </Pressable>
-            <Pressable onPress={() => setShowSignatureSheet(false)}>
+            <Pressable onPress={cancelSignatureSheet}>
               <Text style={styles.signatureCancelText}>{t('cancel')}</Text>
             </Pressable>
           </View>
@@ -1737,12 +1820,7 @@ export default function TaskClosure({ navigation, route }: any) {
       {/* ══════════════════════════════════════════════════════════════════
           PHOTO SOURCE MODAL
       ══════════════════════════════════════════════════════════════════ */}
-      <ImageSourceDialog
-        visible={showPhotoSourceModal}
-        onCamera={() => handlePhotoSource('camera')}
-        onGallery={() => handlePhotoSource('gallery')}
-        onClose={() => setShowPhotoSourceModal(false)}
-      />
+      <ImageSourceDialog {...photoSource.dialogProps} />
 
       {/* ══════════════════════════════════════════════════════════════════
           UPDATE USED ITEM SHEET
@@ -1755,7 +1833,7 @@ export default function TaskClosure({ navigation, route }: any) {
       >
         <View style={styles.sheetOverlay}>
           <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            behavior={KEYBOARD_AVOIDING_BEHAVIOR}
             style={usedItemStyles.sheet}
           >
             {/* Dark header */}
@@ -1776,8 +1854,8 @@ export default function TaskClosure({ navigation, route }: any) {
               ) : (
                 <>
                   {/* ── Assigned items (Task.MultipleItemAssigned) ── */}
-                  {assignedSlots.map((slot, idx) => (
-                    <View key={`assigned-${idx}`} style={usedItemStyles.itemRow}>
+                  {withPositionKeys(assignedSlots).map(({ item: slot, key: idxKey }, idx) => (
+                    <View key={idxKey} style={usedItemStyles.itemRow}>
                       <Text style={usedItemStyles.itemName} numberOfLines={2}>
                         {idx + 1}. {slot.ItemName}
                       </Text>
@@ -1788,7 +1866,7 @@ export default function TaskClosure({ navigation, route }: any) {
                         value={slot.usedQty}
                         onChangeText={val => {
                           const num = Number(val);
-                          if (val !== '' && (isNaN(num) || num > slot.AssignedQty)) return;
+                          if (val !== '' && (Number.isNaN(num) || num > slot.AssignedQty)) return;
                           setAssignedSlots(prev =>
                             prev.map((s, i) => (i === idx ? { ...s, usedQty: val } : s))
                           );
@@ -1807,10 +1885,10 @@ export default function TaskClosure({ navigation, route }: any) {
                   )}
 
                   {/* ── Ad-hoc "Add More" slots (max 10) ── */}
-                  {Array.from({ length: visibleSlotCount }).map((_, idx) => {
+                  {withKeys(Array.from({ length: visibleSlotCount })).map(({ item: _, key: idxKey }, idx) => {
                     const slot = adHocSlots[idx];
                     return (
-                      <View key={`adhoc-${idx}`} style={usedItemStyles.adHocBlock}>
+                      <View key={idxKey} style={usedItemStyles.adHocBlock}>
                         {/* Header row: # Item1 + red X */}
                         <View style={usedItemStyles.slotHeaderRow}>
                           <Text style={usedItemStyles.slotLabel}>{t('item')}{idx + 1}</Text>
@@ -1832,7 +1910,7 @@ export default function TaskClosure({ navigation, route }: any) {
                             style={usedItemStyles.itemPickerBtn}
                             onPress={() => {
                               pendingSlotIndexRef.current = idx;
-                              loadIssueList(); // retries if the first load failed or came back empty
+                              void loadIssueList(); // retries if the first load failed or came back empty
                               setShowItemPicker(true);
                             }}
                           >
@@ -1860,7 +1938,7 @@ export default function TaskClosure({ navigation, route }: any) {
                             value={slot?.usedQty ?? ''}
                             onChangeText={val => {
                               const num = Number(val);
-                              if (val !== '' && isNaN(num)) return;
+                              if (val !== '' && Number.isNaN(num)) return;
                               setAdHocSlots(prev => {
                                 const updated = [...prev];
                                 const existing = updated[idx];
@@ -1915,7 +1993,7 @@ export default function TaskClosure({ navigation, route }: any) {
       >
         <View style={styles.sheetOverlay}>
           <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            behavior={KEYBOARD_AVOIDING_BEHAVIOR}
             style={fsrStyles.sheet}
           >
             <Pressable onPress={() => setShowFSRSheet(false)} hitSlop={10}>
@@ -1929,11 +2007,13 @@ export default function TaskClosure({ navigation, route }: any) {
               contentContainerStyle={fsrStyles.listContent}
               showsVerticalScrollIndicator={false}
             >
-              {fsrLoading ? (
+              {fsrLoading && (
                 <ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: vs(30) }} />
-              ) : fsrCategories.length === 0 ? (
+              )}
+              {!fsrLoading && fsrCategories.length === 0 && (
                 <Text style={fsrStyles.emptyText}>{t('rn_no_checkpoints_found_for_this_fsr')}</Text>
-              ) : (
+              )}
+              {!fsrLoading && fsrCategories.length > 0 && (
                 fsrCategories.map(category => (
                   <View key={category.CategoryId} style={fsrStyles.categoryBlock}>
                     <Text style={fsrStyles.categoryName}>{category.CategoryName}</Text>
@@ -1973,7 +2053,7 @@ export default function TaskClosure({ navigation, route }: any) {
             </ScrollView>
 
             <Pressable
-              style={[fsrStyles.submitBtn, fsrSubmitting && { opacity: 0.6 }]}
+              style={[fsrStyles.submitBtn, dimWhen(fsrSubmitting)]}
               onPress={handleSubmitFSRCheckpoints}
               disabled={fsrSubmitting}
             >
@@ -1986,6 +2066,13 @@ export default function TaskClosure({ navigation, route }: any) {
           </KeyboardAvoidingView>
         </View>
       </Modal>
+
+      {/* Task checklists */}
+      <TaskChecklistModal
+        visible={showChecklists}
+        onClose={() => setShowChecklists(false)}
+        taskId={Number(routeTask.Id)}
+      />
 
       {/* Checkpoint status picker */}
       <Modal
@@ -2031,6 +2118,16 @@ export default function TaskClosure({ navigation, route }: any) {
           const item = issueList.find(i => i.Id === option.id);
           const idx = pendingSlotIndexRef.current;
           if (item && idx >= 0) {
+            const key = itemKey(item.ItemId, item.Name);
+            const alreadyAssigned = assignedSlots.some(a => itemKey(a.ItemId, a.ItemName) === key);
+            const alreadyPicked = adHocSlots.some(
+              (sl, i) => i !== idx && !!sl && itemKey(sl.itemId, sl.itemName) === key,
+            );
+            if (alreadyAssigned || alreadyPicked) {
+              showFailureMsg(t('rn_duplicate_items_are_not_allowed'));
+              setShowItemPicker(false);
+              return;
+            }
             setAdHocSlots(prev => {
               const updated = [...prev];
               updated[idx] = {
@@ -2407,6 +2504,10 @@ const sigModalStyles = StyleSheet.create({
     fontSize: sp(16),
     color: COLORS.ink,
   },
+  clearBtn: {
+    paddingVertical: ms(6),
+    paddingHorizontal: ms(10),
+  },
   clearText: {
     fontSize: sp(14),
     color: COLORS.primary,
@@ -2684,6 +2785,31 @@ const styles = StyleSheet.create({
     height: '100%',
     borderRadius: scale(12),
   },
+  pinRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: ms(12),
+    marginTop: ms(5),
+  },
+  pinBox: {
+    width: ms(40),
+    height: ms(40),
+    borderBottomWidth: 1.5,
+    borderColor: '#7a7a7a',
+    backgroundColor: COLORS.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pinDigit: {
+    fontSize: sp(24),
+    color: COLORS.primary,
+  },
+  pinHiddenInput: {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    opacity: 0,
+  },
   tilesRow: {
     flexDirection: 'row',
     marginHorizontal: ms(4),
@@ -2714,6 +2840,7 @@ const styles = StyleSheet.create({
     color: '#757575',
     textAlign: 'center',
   },
+  hidden: {display: 'none'},
   naCard: {
     height: ms(100),
     marginTop: ms(10),

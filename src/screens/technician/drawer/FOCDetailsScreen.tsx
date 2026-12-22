@@ -6,9 +6,11 @@
 // locally, then posts everything in one "Update All" call -- no per-toggle
 // network request. Matches update_foc_request_details_fragment.xml /
 // adapter_tech_request_foc_details.xml.
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, Linking, TextInput, } from 'react-native';
+  View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, TextInput, BackHandler,
+} from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import Svg, { Path } from 'react-native-svg';
 import { COLORS } from '../../../theme/theme';
 import { ms, sp } from '../../../utils/responsive';
@@ -18,19 +20,21 @@ import {
 } from '../../../api/focItemRequest/focItemRequestService';
 import type {
   GetFOCListResultData,
-  GetFOCListFOC_ItemList,
-  FOC_UpdateItemRequestDTOFOC_Item_Request_Details,
+  GetFOCListFOCItemList,
+  FOCUpdateItemRequestDTOFOCItemRequestDetails,
 } from '../../../api/focItemRequest/focItemRequest.types';
 import { getCurrentUserId } from '../../../state/session';
 import DeleteFocDialog from '../../../components/DeleteFocDialog';
 import { showFailureMsg, showSuccessMsg, showToast } from '../../../utils/toast';
-
+import {usePdfDownload} from '../../../hooks/usePdfDownload';
 import {useTranslation} from 'react-i18next';
 import { tr } from '../../../i18n/tr';
+
+import { withKeys } from '../../../utils/listKeys';
 const formatDate = (iso?: string): string => {
   if (!iso) return 'NA';
   const d = new Date(iso);
-  if (isNaN(d.getTime())) return 'NA';
+  if (Number.isNaN(d.getTime())) return 'NA';
   const dd = String(d.getDate()).padStart(2, '0');
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   return `${dd}-${mm}-${d.getFullYear()}`;
@@ -101,9 +105,25 @@ function YesNoSegment({ value, onChange, disabled, width }: {
 export default function FOCDetailsScreen({ navigation, route, focRequest: focRequestProp, admin = false, onClose }: any) {
   const {t} = useTranslation();
   const focRequest = (focRequestProp ?? route?.params?.focRequest) as GetFOCListResultData;
-  const goBack = () => (onClose ? onClose() : navigation?.goBack());
+  // The tab navigator's own goBack() returns to Home, but this screen belongs to Item Inventory:
+  // leaving it (after Update All, the header arrow or the Android back button) lands on the
+  // Requested Items tab.
+  const goBack = () => (onClose ? onClose() : navigation?.navigate('Requested Items'));
 
-  const [items, setItems] = useState<GetFOCListFOC_ItemList[]>(focRequest?.FOC_ItemList ?? []);
+  useFocusEffect(
+    useCallback(() => {
+      if (onClose) return undefined;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        navigation?.navigate('Requested Items');
+        return true;
+      });
+      return () => sub.remove();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [onClose, navigation]),
+  );
+  const pdf = usePdfDownload();
+
+  const [items, setItems] = useState<GetFOCListFOCItemList[]>(focRequest?.FOC_ItemList ?? []);
   const [localState, setLocalState] = useState<Record<number, ItemLocalState>>(() => {
     const initial: Record<number, ItemLocalState> = {};
     (focRequest?.FOC_ItemList ?? []).forEach(it => {
@@ -154,19 +174,21 @@ export default function FOCDetailsScreen({ navigation, route, focRequest: focReq
     }
   };
 
+  // Opens the attachment through the in-app download flow (PDFs in the viewer, others in the
+  // device's apps).
   const openAttachment = (url?: string) => {
     if (!url) {
       showToast(t('rn_no_attachment'));
       return;
     }
-    Linking.openURL(url).catch(() => showFailureMsg(t('rn_could_not_open_the_attachment')));
+    void pdf.openFile(url, 'FOC_Attachment');
   };
 
   // Java: "Update All" posts every locally-touched item in one
-  // POST FOC_Request_Details_Update_Status (FOC_UpdateItemRequestDTO.ResultData).
+  // POST FOC_Request_Details_Update_Status (FOCUpdateItemRequestDTO.ResultData).
   const handleUpdateAll = async () => {
     const userId = getCurrentUserId();
-    const touched: FOC_UpdateItemRequestDTOFOC_Item_Request_Details[] = items
+    const touched: FOCUpdateItemRequestDTOFOCItemRequestDetails[] = items
       .filter(it => it.ItemRequestId != null && localState[it.ItemRequestId]?.itemReceived != null)
       .map(it => {
         const st = localState[it.ItemRequestId!];
@@ -249,14 +271,14 @@ export default function FOCDetailsScreen({ navigation, route, focRequest: focReq
       </View>
 
       {/* Item cards (adapter_tech_request_foc_details.xml) */}
-      {items.map((it, idx) => {
+      {withKeys(items).map(({ item: it, key: idxKey }, idx) => {
         const st = it.ItemRequestId != null ? localState[it.ItemRequestId] : undefined;
         const received = st?.itemReceived === true;
         const issue = st?.anyIssue === true;
         const setSt = (patch: Partial<ItemLocalState>) =>
           it.ItemRequestId != null && setItemState(it.ItemRequestId, patch);
         return (
-          <View key={it.ItemRequestId ?? idx} style={[styles.itemCard, admin && { minHeight: ms(259) }]}>
+          <View key={idxKey} style={[styles.itemCard, admin && { minHeight: ms(259) }]}>
             <View style={styles.titleRow}>
               <Text style={styles.titleBadge} numberOfLines={1}>
                 #{idx + 1} {(it.ItemRequestName ?? '').toUpperCase()}
@@ -378,10 +400,19 @@ export default function FOCDetailsScreen({ navigation, route, focRequest: focReq
     </ScrollView>
   );
 
-  if (!admin) return body;
+  if (!admin) {
+    return (
+      <>
+        {body}
+        {/* In-app download overlay and PDF viewer for FOC attachments. */}
+        {pdf.modals}
+      </>
+    );
+  }
   return (
     <View style={styles.adminRoot}>
       <View style={styles.adminSheet}>{body}</View>
+      {pdf.modals}
     </View>
   );
 }

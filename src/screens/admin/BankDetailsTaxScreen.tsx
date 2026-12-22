@@ -1,3 +1,4 @@
+import { numpadAccessoryId } from '../../components/NumpadDoneBar';
 // src/screens/admin/BankDetailsTaxScreen.tsx
 //
 // Owner-only "Bank Details & Tax" screen (Android's
@@ -12,29 +13,16 @@
 
 import { launchCameraWithPermission } from '../../utils/cameraPermission';
 import React, {useEffect, useState} from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  KeyboardAvoidingView,
-  Linking,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {launchImageLibrary, type Asset} from 'react-native-image-picker';
 import {COLORS} from '../../theme/theme';
 import PlaceSearchModal from '../../components/PlaceSearchModal';
 import {ms, scale, sp, vs} from '../../utils/responsive';
-import {sanitizeDecimalInput} from '../../utils/decimal';
 import {getProfileDetails, updateUser} from '../../api/users/usersService';
 import type {
   UserDetailsLstOwnerTaxDetailsDtos,
   UserDetailsOwnerAccountDetailsDto,
+  UserDetailsResultData,
 } from '../../api/users/users.types';
 import { showFailureMsg, showSuccessMsg, showToast } from '../../utils/toast';
 import DecimalInput from '../../components/DecimalInput';
@@ -64,13 +52,28 @@ type PickedImage = {
   fileName: string;
 };
 
+let taxRowSeq = 0;
+const newTaxRow = (init: Partial<TaxRow> = {}): TaxRow => ({
+  rowId: `tax-row-${++taxRowSeq}`,
+  TaxName: '',
+  TaxPercentage: '',
+  ...init,
+});
+
 type TaxRow = {
+  rowId: string; // stable React key; not sent to the API
   TaxDetailId?: number;
   TaxName: string;
   TaxPercentage: string;
 };
 
 const MAX_TAX_ROWS = 10;
+
+// QA: IFSC/Swift is at most 20 characters, account number at most 35.
+const BANK_FIELD_MAX_LENGTH: Partial<Record<keyof BankFields, number>> = {
+  IFSC_Code: 20,
+  AccountNumber: 35,
+};
 
 const emptyBankFields: BankFields = {
   BankName: '',
@@ -80,6 +83,31 @@ const emptyBankFields: BankFields = {
   UPI_Id: '',
   PaymentLink: '',
 };
+
+// Core profile fields Java's BankDetailsFragment sends with every bank update
+// (updateProfileUser). Without them the server rejects the save with
+// "Validation failed for one or more entities".
+const buildProfileUserPayload = (profile: UserDetailsResultData) => ({
+  FirstName: profile.FirstName ?? '',
+  LastName: profile.LastName ?? '',
+  ContactNo: profile.ContactNo ?? '',
+  Email: profile.Email ?? '',
+  Address: profile.Address ?? '',
+  DOB: profile.DOB ?? '',
+  CompanyId: profile.CompanyId,
+  CompanyName: profile.CompanyName ?? '',
+  CompanyAddress: profile.CompanyAddress ?? '',
+  CompanyCity: profile.CompanyCity ?? '',
+  CompanyGSTorPanNo: profile.CompanyGSTorPanNo ?? '',
+  CompanyWebsite: profile.CompanyWebsite ?? '',
+  CompanyContactNo: profile.CompanyContactNo,
+  CompanyServiceTypeId: profile.CompanyServiceTypeId,
+  CompanyLogoName: profile.CompanyLogo ?? '',
+  AadharCardNo: profile.AadharCardNo ?? '',
+  NoOfUsers: profile.NoOfUsers ?? '',
+  IsModelError: true,
+  IsSuccessful: true,
+});
 
 const BankDetailsTaxScreen: React.FC<Props> = ({ownerId}) => {
   const {t} = useTranslation();
@@ -93,7 +121,10 @@ const BankDetailsTaxScreen: React.FC<Props> = ({ownerId}) => {
   const [existingQrImage, setExistingQrImage] = useState<string | undefined>(undefined);
   const [pickedQrImage, setPickedQrImage] = useState<PickedImage | null>(null);
 
-  const [taxRows, setTaxRows] = useState<TaxRow[]>([{TaxName: '', TaxPercentage: ''}]);
+  const [taxRows, setTaxRows] = useState<TaxRow[]>([newTaxRow()]);
+  // The owner's profile record. UpdateUser validates the whole user, so bank and
+  // tax saves must carry these fields too (Java's updateProfileUser sends them).
+  const [profileUser, setProfileUser] = useState<UserDetailsResultData | null>(null);
 
   const fetchProfile = async () => {
     setLoading(true);
@@ -101,6 +132,7 @@ const BankDetailsTaxScreen: React.FC<Props> = ({ownerId}) => {
       const response = await getProfileDetails({UserId: ownerId});
       const bank: UserDetailsOwnerAccountDetailsDto | undefined = response?.ResultData?.ownerAccountDetailsDto;
       const taxes: UserDetailsLstOwnerTaxDetailsDtos[] | undefined = response?.ResultData?.lstOwnerTaxDetailsDtos;
+      setProfileUser(response?.ResultData ?? null);
 
       setBankFields({
         BankName: bank?.BankName ?? '',
@@ -115,12 +147,14 @@ const BankDetailsTaxScreen: React.FC<Props> = ({ownerId}) => {
 
       setTaxRows(
         Array.isArray(taxes) && taxes.length > 0
-          ? taxes.map(t => ({
-              TaxDetailId: t.TaxDetailId,
-              TaxName: t.TaxName ?? '',
-              TaxPercentage: t.TaxPercentage != null ? String(t.TaxPercentage) : '',
-            }))
-          : [{TaxName: '', TaxPercentage: ''}],
+          ? taxes.map(t =>
+              newTaxRow({
+                TaxDetailId: t.TaxDetailId,
+                TaxName: t.TaxName ?? '',
+                TaxPercentage: t.TaxPercentage != null ? String(t.TaxPercentage) : '',
+              }),
+            )
+          : [newTaxRow()],
       );
     } catch {
       // Leave fields blank on failure — this mirrors a first-time setup.
@@ -130,7 +164,7 @@ const BankDetailsTaxScreen: React.FC<Props> = ({ownerId}) => {
   };
 
   useEffect(() => {
-    fetchProfile();
+    void fetchProfile();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ownerId]);
 
@@ -175,9 +209,14 @@ const BankDetailsTaxScreen: React.FC<Props> = ({ownerId}) => {
   };
 
   const handleSaveBank = async () => {
+    if (!profileUser) {
+      showFailureMsg('Profile is still loading. Please try again.');
+      return;
+    }
     setSavingBank(true);
     try {
       const response = await updateUser({
+        ...buildProfileUserPayload(profileUser),
         UserId: ownerId,
         UpdatedBy: ownerId,
         ownerAccountDetailsDto: {
@@ -189,7 +228,7 @@ const BankDetailsTaxScreen: React.FC<Props> = ({ownerId}) => {
       const code = String(response?.Code ?? '').toLowerCase();
       if (code === '200' || code === 'success') {
         showSuccessMsg(response?.Message ?? 'Bank details updated successfully.');
-        fetchProfile();
+        void fetchProfile();
       } else {
         showFailureMsg(response?.Message ?? 'Unable to update bank details.');
       }
@@ -213,7 +252,7 @@ const BankDetailsTaxScreen: React.FC<Props> = ({ownerId}) => {
 
   const addTaxRow = () => {
     if (!canAddTaxRow) return;
-    setTaxRows(rows => [...rows, {TaxName: '', TaxPercentage: ''}]);
+    setTaxRows(rows => [...rows, newTaxRow()]);
   };
 
   const removeTaxRow = (index: number) => {
@@ -227,9 +266,14 @@ const BankDetailsTaxScreen: React.FC<Props> = ({ownerId}) => {
       showFailureMsg(t('rn_please_fill_in_both_fields_for_every_tax_r'));
       return;
     }
+    if (!profileUser) {
+      showFailureMsg('Profile is still loading. Please try again.');
+      return;
+    }
     setSavingTax(true);
     try {
       const response = await updateUser({
+        ...buildProfileUserPayload(profileUser),
         UserId: ownerId,
         UpdatedBy: ownerId,
         lstOwnerTaxDetailsDtos: taxRows.map(row => ({
@@ -241,7 +285,7 @@ const BankDetailsTaxScreen: React.FC<Props> = ({ownerId}) => {
       const code = String(response?.Code ?? '').toLowerCase();
       if (code === '200' || code === 'success') {
         showSuccessMsg(response?.Message ?? 'Tax details updated successfully.');
-        fetchProfile();
+        void fetchProfile();
       } else {
         showFailureMsg(response?.Message ?? 'Unable to update tax details.');
       }
@@ -251,6 +295,13 @@ const BankDetailsTaxScreen: React.FC<Props> = ({ownerId}) => {
       setSavingTax(false);
     }
   };
+
+  let qrImageSource: React.ComponentProps<typeof Image>['source'] = require('../../../assets/images/profile_icon.png');
+  if (pickedQrImage) {
+    qrImageSource = {uri: pickedQrImage.uri};
+  } else if (existingQrImage) {
+    qrImageSource = {uri: existingQrImage};
+  }
 
   if (loading) {
     return (
@@ -272,7 +323,7 @@ const BankDetailsTaxScreen: React.FC<Props> = ({ownerId}) => {
       />
 
       {activeTab === 'bank' ? (
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           {/* fragment_bankdetails.xml: centred 20sp heading, first three fields in the left half
               with the QR image on the right, then full-width fields. */}
           <Text style={styles.heading}>{t('rn_bank_account_details')}</Text>
@@ -291,20 +342,18 @@ const BankDetailsTaxScreen: React.FC<Props> = ({ownerId}) => {
                   placeholder={label}
                   placeholderTextColor={COLORS.lightGray}
                   value={bankFields[field]}
-                  onChangeText={v => setBankFields(f => ({...f, [field]: v}))}
+                  onChangeText={v =>
+                    setBankFields(f => ({...f, [field]: field === 'AccountNumber' ? v.replace(/\D/g, '') : v}))
+                  }
                   autoCapitalize={field === 'IFSC_Code' ? 'characters' : 'sentences'}
                   keyboardType={field === 'AccountNumber' ? 'number-pad' : 'default'}
+                  inputAccessoryViewID={numpadAccessoryId(field === 'AccountNumber' ? 'number-pad' : 'default')}
+                  maxLength={BANK_FIELD_MAX_LENGTH[field]}
                 />
               ))}
             </View>
             <Pressable style={styles.qrBox} onPress={showImagePickerOptions}>
-              {pickedQrImage ? (
-                <Image source={{uri: pickedQrImage.uri}} style={styles.qrPreview} resizeMode="contain" />
-              ) : existingQrImage ? (
-                <Image source={{uri: existingQrImage}} style={styles.qrPreview} resizeMode="contain" />
-              ) : (
-                <Image source={require('../../../assets/images/profile_icon.png')} style={styles.qrPreview} resizeMode="contain" />
-              )}
+              <Image source={qrImageSource} style={styles.qrPreview} resizeMode="contain" />
             </Pressable>
           </View>
 
@@ -353,12 +402,12 @@ const BankDetailsTaxScreen: React.FC<Props> = ({ownerId}) => {
           </View>
         </ScrollView>
       ) : (
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           <Text style={styles.heading}>{t('rn_tax_details')}</Text>
           {/* add_bulk_dynamic_tax.xml: one rounded card per tax -- red "Tax #N", red cross, name +
               percent pills; "Add More" lives in the last card. */}
           {taxRows.map((row, index) => (
-            <View key={index} style={styles.taxCard}>
+            <View key={row.rowId} style={styles.taxCard}>
               <View style={styles.taxCardHeader}>
                 <Text style={styles.taxCardTitle}>{trf('Tax #{{n}}', { n: index + 1 })}</Text>
                 <Pressable hitSlop={8} onPress={() => (index === 0 ? showFailureMsg(t('not_allowed')) : removeTaxRow(index))}>
@@ -373,12 +422,16 @@ const BankDetailsTaxScreen: React.FC<Props> = ({ownerId}) => {
                   value={row.TaxName}
                   onChangeText={v => updateTaxRow(index, 'TaxName', v)}
                 />
+                {/* Java add_bulk_dynamic_tax: whole-number percent, max 2 digits (maxLength=2),
+                    stored as an int (TaxPercentage). No decimal or 0.000 formatting. */}
                 <DecimalInput
+                  integer
+                  maxIntDigits={2}
                   style={[styles.pill, styles.taxPercentInput]}
                   label={t('rn_percent')}
                   placeholderTextColor={COLORS.lightGray}
                   value={row.TaxPercentage}
-                  onChangeText={v => updateTaxRow(index, 'TaxPercentage', sanitizeDecimalInput(v))}
+                  onChangeText={v => updateTaxRow(index, 'TaxPercentage', v)}
                 />
               </View>
             </View>

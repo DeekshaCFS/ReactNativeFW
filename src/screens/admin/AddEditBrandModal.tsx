@@ -5,23 +5,8 @@
 
 import { launchCameraWithPermission } from '../../utils/cameraPermission';
 import React, {useEffect, useState} from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
 import BrandDialogSheet, {DescriptionInput, FieldLabel, ImageUploadBox, PillInput} from '../../components/BrandDialogSheet';
 import {launchImageLibrary, type Asset} from 'react-native-image-picker';
-import {COLORS} from '../../theme/theme';
-import {ms, scale, sp, vs} from '../../utils/responsive';
 import {ensureSuccess} from '../../utils/apiResponse';
 import {addBrand, updateBrand} from '../../api/brandModel/brandModelService';
 import type {BrandItem} from '../../api/brandModel/brandModelService';
@@ -118,7 +103,7 @@ const AddEditBrandModal: React.FC<Props> = ({visible, ownerId, editing, onClose,
         CreatedBy: ownerId,
         UpdatedBy: ownerId,
       };
-      await ensureSuccess(isEditing ? await updateBrand(payload) : await addBrand(payload));
+      ensureSuccess(isEditing ? await updateBrand(payload) : await addBrand(payload));
       onSaved();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
@@ -141,7 +126,7 @@ const AddEditBrandModal: React.FC<Props> = ({visible, ownerId, editing, onClose,
           setError('Please enter the brand name.');
           return;
         }
-        handleSubmit();
+        void handleSubmit();
       }}>
       <FieldLabel>{t('star_product_brand')}</FieldLabel>
       <PillInput placeholder={t('label_brand_name')} value={name} onChangeText={setName} />

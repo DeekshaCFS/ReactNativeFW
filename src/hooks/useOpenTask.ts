@@ -35,98 +35,117 @@ interface Options {
   onOpenTracking?: (task: Task, options?: { resumeOnHold?: boolean }) => void;
 }
 
+const COMPLETED_MESSAGE = 'This task is completed and payment has been received.';
+
+type Navigation = { navigate: (route: string, params?: object) => void };
+type Handlers = Pick<Options, 'onLateInactive' | 'onOpenTracking'> & { navigation: Navigation };
+
+// Java: Rate + closure already submitted -> Payment; otherwise (Rate without closure, or AMC) -> Closure.
+const goToClosureOrPayment = (navigation: Navigation, task: Task) => {
+  if (isRateMode(task) && task.TaskClosureStatus === true) {
+    navigation.navigate('PaymentReceived', { task });
+  } else {
+    navigation.navigate('TaskClosure', { task });
+  }
+};
+
+// PAYMENT_RECEIVED: closure still to do -> Closure, else the "completed" message.
+const handlePaymentReceived = (navigation: Navigation, task: Task, closureNotDone: boolean) => {
+  if (closureNotDone) {
+    navigation.navigate('TaskClosure', { task });
+  } else {
+    showFailureMsg(COMPLETED_MESSAGE);
+  }
+};
+
+const openOngoing = (navigation: Navigation, task: Task) => {
+  switch (task.TaskState) {
+    case 2: // ENDED_NO_PAYMENT
+      goToClosureOrPayment(navigation, task);
+      break;
+    case 3: // PAYMENT_RECEIVED
+      handlePaymentReceived(navigation, task, task.TaskClosureStatus !== true);
+      break;
+    case 4: // TASK_CLOSURE
+      showFailureMsg('This task has already been closed.');
+      break;
+    default: // 0 NOT_STARTED, 1 STARTED_NOT_ENDED and anything unknown
+      navigation.navigate('TaskRouteMap', { task });
+  }
+};
+
+const openTracking = ({ navigation, onOpenTracking }: Handlers, task: Task, resumeOnHold = false) => {
+  const extra = resumeOnHold ? { resumeOnHold: true } : undefined;
+  if (onOpenTracking) onOpenTracking(task, extra);
+  else navigation.navigate('TaskTracking', { task, ...extra });
+};
+
+const openInactive = (handlers: Handlers, task: Task) => {
+  const taskDate = new Date(task.TaskDate ?? '');
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  taskDate.setHours(0, 0, 0, 0);
+  const diffDays = Math.round((today.getTime() - taskDate.getTime()) / (1000 * 60 * 60 * 24));
+
+  if (taskDate > today) {
+    showFailureMsg("It's too early to accept this task!");
+  } else if (diffDays > MAX_ACCEPT_AGE_DAYS) {
+    handlers.onLateInactive(task);
+  } else {
+    openTracking(handlers, task);
+  }
+};
+
+// InActive / OnHold tasks that have not started work. Returns false when the task is neither.
+const openNotStarted = (handlers: Handlers, task: Task): boolean => {
+  if (task.TaskStatus === 'InActive') {
+    openInactive(handlers, task);
+    return true;
+  }
+  if (task.TaskStatus === 'OnHold') {
+    openTracking(handlers, task, true);
+    return true;
+  }
+  return false;
+};
+
+// Any other status that has already ended work.
+const openEndedWork = (navigation: Navigation, task: Task) => {
+  if (task.TaskState === 2) {
+    goToClosureOrPayment(navigation, task);
+  } else if (task.TaskState === 3) {
+    handlePaymentReceived(navigation, task, !task.TaskClosureStatus);
+  }
+};
+
+const openTask = (handlers: Handlers, task: Task) => {
+  const { navigation } = handlers;
+  // ── Terminal states ──
+  if (task.TaskStatus === 'Completed') {
+    showFailureMsg(COMPLETED_MESSAGE);
+    return;
+  }
+  if (task.TaskStatus === 'Rejected') {
+    showFailureMsg('This task has been rejected.');
+    return;
+  }
+
+  // ── Ongoing ──
+  if (task.TaskStatus === 'Ongoing') {
+    openOngoing(navigation, task);
+    return;
+  }
+
+  // ── Not started (InActive / OnHold) ──
+  const notStarted = task.TaskState === 0 || task.TaskState === 1;
+  if (notStarted && openNotStarted(handlers, task)) return;
+
+  openEndedWork(navigation, task);
+};
+
 export function useOpenTask(navigation: any, { onLateInactive, onOpenTracking }: Options) {
   return useCallback(
-    (task: Task) => {
-      // ── Terminal states ──
-      if (task.TaskStatus === 'Completed') {
-        showFailureMsg('This task has already been completed.');
-        return;
-      }
-      if (task.TaskStatus === 'Rejected') {
-        showFailureMsg('This task has been rejected.');
-        return;
-      }
-
-      const goToClosureOrPayment = () => {
-        // Java: Rate + closure already submitted -> Payment; otherwise (Rate without
-        // closure, or AMC) -> Closure.
-        if (isRateMode(task) && task.TaskClosureStatus === true) {
-          navigation.navigate('PaymentReceived', { task });
-        } else {
-          navigation.navigate('TaskClosure', { task });
-        }
-      };
-
-      // ── Ongoing ──
-      if (task.TaskStatus === 'Ongoing') {
-        switch (task.TaskState) {
-          case 0: // NOT_STARTED
-          case 1: // STARTED_NOT_ENDED
-            navigation.navigate('TaskRouteMap', { task });
-            break;
-          case 2: // ENDED_NO_PAYMENT
-            goToClosureOrPayment();
-            break;
-          case 3: // PAYMENT_RECEIVED
-            if (task.TaskClosureStatus !== true) {
-              navigation.navigate('TaskClosure', { task });
-            } else {
-              showFailureMsg('This task is completed and payment is received.');
-            }
-            break;
-          case 4: // TASK_CLOSURE
-            showFailureMsg('This task has already been closed.');
-            break;
-          default:
-            navigation.navigate('TaskRouteMap', { task });
-        }
-        return;
-      }
-
-      // ── Not started (InActive / OnHold) ──
-      if (task.TaskState === 0 || task.TaskState === 1) {
-        if (task.TaskStatus === 'InActive') {
-          const taskDate = new Date(task.TaskDate ?? '');
-          const today = new Date();
-          today.setHours(0, 0, 0, 0);
-          taskDate.setHours(0, 0, 0, 0);
-          const diffDays = Math.round((today.getTime() - taskDate.getTime()) / (1000 * 60 * 60 * 24));
-
-          if (taskDate > today) {
-            showFailureMsg("It's too early to accept this task!");
-            return;
-          }
-          if (diffDays > MAX_ACCEPT_AGE_DAYS) {
-            onLateInactive(task);
-            return;
-          }
-
-          if (onOpenTracking) onOpenTracking(task);
-          else navigation.navigate('TaskTracking', { task });
-          return;
-        }
-
-        if (task.TaskStatus === 'OnHold') {
-          if (onOpenTracking) onOpenTracking(task, { resumeOnHold: true });
-          else navigation.navigate('TaskTracking', { task, resumeOnHold: true });
-          return;
-        }
-      }
-
-      // ── Any other status that has already ended work ──
-      if (task.TaskState === 2) {
-        goToClosureOrPayment();
-        return;
-      }
-      if (task.TaskState === 3) {
-        if (!task.TaskClosureStatus) {
-          navigation.navigate('TaskClosure', { task });
-        } else {
-          showFailureMsg('This task is completed and payment is received.');
-        }
-      }
-    },
+    (task: Task) => openTask({ navigation, onLateInactive, onOpenTracking }, task),
     [navigation, onLateInactive, onOpenTracking],
   );
 }

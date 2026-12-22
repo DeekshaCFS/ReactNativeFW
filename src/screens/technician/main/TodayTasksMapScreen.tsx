@@ -4,9 +4,10 @@
 // Task" pin: a 370dp map on top with a numbered pin on every task of today (title = task name,
 // snippet = "<customer> - <km> KM - Time : <h>Hrs <m>min") and a line from the technician to
 // each one, then the list of today's tasks (tech_task_route_map_row) underneath.
+import {MAP_PROVIDER} from '../../../config/mapProvider';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
-import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
+import MapView, { Marker, Polyline } from 'react-native-maps';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { COLORS } from '../../../theme/theme';
 import { ms, sp } from '../../../utils/responsive';
@@ -47,7 +48,7 @@ export default function TodayTasksMapScreen({ navigation }: any) {
   const mapRef = useRef<MapView | null>(null);
 
   useEffect(() => {
-    (async () => {
+    void (async () => {
       const uid = Number(await AsyncStorage.getItem('uid'));
       try {
         const res = await getTodayTaskList({ UserId: uid, pageIndex: 1, AllData: false });
@@ -65,7 +66,7 @@ export default function TodayTasksMapScreen({ navigation }: any) {
         setLoading(false);
       }
     })();
-    (async () => {
+    void (async () => {
       if (!(await requestLocationPermission())) return;
       try {
         setMe(await getCurrentPosition());
@@ -132,7 +133,7 @@ export default function TodayTasksMapScreen({ navigation }: any) {
         <MapView
           ref={mapRef}
           style={styles.map}
-          provider={PROVIDER_GOOGLE}
+          provider={MAP_PROVIDER}
           customMapStyle={FIELDWEB_MAP_STYLE}
           showsUserLocation
           showsMyLocationButton={false}

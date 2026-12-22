@@ -317,7 +317,7 @@ const FOCScreen: React.FC<FOCScreenProps> = ({
       statusId = selectedStatusTag.id,
       issueTypeId = selectedIssue.id,
     ) => {
-      fetchFocPage({
+      void fetchFocPage({
         nextPage: PAGE_START,
         replace: true,
         refreshing,
@@ -357,7 +357,7 @@ const FOCScreen: React.FC<FOCScreenProps> = ({
       }
     };
 
-    loadStatusTags();
+    void loadStatusTags();
     return () => {
       isMounted = false;
     };
@@ -382,7 +382,7 @@ const FOCScreen: React.FC<FOCScreenProps> = ({
     setSubmittedFocSearch('');
     setSelectedStatusTag({id: 0, name: 'Status Tag'});
     setSelectedIssue(ISSUE_FILTERS[0]);
-    fetchFocPage({
+    void fetchFocPage({
       nextPage: PAGE_START,
       replace: true,
       searchParam: '',
@@ -532,12 +532,14 @@ const FOCScreen: React.FC<FOCScreenProps> = ({
           />
         }
         ListEmptyComponent={
-          isFocInitialLoading ? null : focErrorMessage ? (
+          <>
+{!isFocInitialLoading && !!focErrorMessage && (
             <View style={styles.emptyState}>
               <Text style={styles.emptyTitle}>{t('rn_unable_to_load_requests')}</Text>
               <Text style={styles.emptyText}>{focErrorMessage}</Text>
             </View>
-          ) : (
+          )}
+{!isFocInitialLoading && !focErrorMessage && (
             <View style={styles.emptyState}>
               <Image
                 source={require('../../../assets/images/noresultfound.png')}
@@ -545,7 +547,8 @@ const FOCScreen: React.FC<FOCScreenProps> = ({
                 resizeMode="contain"
               />
             </View>
-          )
+          )}
+          </>
         }
         ListFooterComponent={
           isFocLoadingMore ? (
@@ -559,7 +562,7 @@ const FOCScreen: React.FC<FOCScreenProps> = ({
           // focRequests.length: FlatList fires onEndReached on first render, before the
           // initial load starts; a page-2 fetch then invalidates the page-1 response.
           if (focRequests.length > 0 && !isFocInitialLoading && !isFocLoadingMore && !isFocLastPage) {
-            fetchFocPage({nextPage: focPageIndex + 1, replace: false});
+            void fetchFocPage({nextPage: focPageIndex + 1, replace: false});
           }
         }}
       />
@@ -570,7 +573,7 @@ const FOCScreen: React.FC<FOCScreenProps> = ({
           const item = pendingDeleteItem;
           setPendingDeleteItem(null);
           if (item) {
-            confirmDeleteFocRequest(item);
+            void confirmDeleteFocRequest(item);
           }
         }}
         onCancel={() => setPendingDeleteItem(null)}

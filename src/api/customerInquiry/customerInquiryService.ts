@@ -2,7 +2,7 @@
 // Auto-generated from URLConstant.java (CustomerInquiry endpoints actually used by the Android app)
 // Request/response types sourced from the shared DTO.zip — see customerInquiry.types.ts
 import apiClient from '../apiClient';
-import type { AddEnquiry, AddEnquiryResultData, EnquiryList, EnquiryListResultData, ReferenceType, ReferenceTypeResultData, ServiceType, ServiceTypeResultData } from './customerInquiry.types';
+import type { AddEnquiry, AddEnquiryResultData, EnquiryList, ReferenceType, ServiceType } from './customerInquiry.types';
 
 /**
  * Source: URLConstant.CustomerEnquiry.GET_ENQUIRY_LIST

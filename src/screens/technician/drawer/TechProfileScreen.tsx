@@ -1,21 +1,19 @@
+import { numpadAccessoryId } from '../../../components/NumpadDoneBar';
 // src/screens/technician/drawer/TechProfileScreen.tsx
 //
 // Java: ProfileFragmentNew (fragment_edit_profile_new.xml). Reuses HomeActivityNew's own
 // toolbar retitled "Profile" (hamburger + location/headset/bell, no back arrow) -- handled by
 // TechnicianTabs, not this screen -- then a single white rounded card with no gap below it.
 import { launchCameraWithPermission } from '../../../utils/cameraPermission';
-import React, { useEffect, useState, useRef } from 'react';
-import {
-  View, Text, TextInput, StyleSheet, Image, ScrollView,
-  Pressable, ActivityIndicator, Platform, TouchableOpacity, Linking,
-} from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, TextInput, StyleSheet, Image, ScrollView, Pressable, ActivityIndicator } from 'react-native';
 import Modal from '../../../components/AppModal';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useNavigation } from '@react-navigation/native';
 import { COLORS } from '../../../theme/theme';
 import { pick, types as pickerTypes } from '@react-native-documents/picker';
 import { launchImageLibrary } from 'react-native-image-picker';
-import DateTimePicker, { DateTimePickerChangeEvent } from '@react-native-community/datetimepicker';
+import AppDateTimePicker from '../../../components/AppDateTimePicker';
 import RNFS from 'react-native-fs';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
@@ -28,13 +26,13 @@ import {
 } from '../../../api/users/usersService';
 import type { UserDetailsResultData, UpdateUserResultData } from '../../../api/users/users.types';
 import { getKycList } from '../../../api/umEmployeeList/umEmployeeListService';
-import type { KYC_List_DTOResultData } from '../../../api/umEmployeeList/umEmployeeList.types';
+import type { KYCListDTOResultData } from '../../../api/umEmployeeList/umEmployeeList.types';
 import { ms, sp, scale, vs, useAppHeaderHeight } from '../../../utils/responsive';
 import { PencilEditIcon, EditFieldIcon } from '../../../components/DialogIcons';
 import PlaceSearchModal from '../../../components/PlaceSearchModal';
 import SearchPickerModal from '../../../components/SearchPickerModal';
 import { showFailureMsg, showToast } from '../../../utils/toast';
-
+import {usePdfDownload} from '../../../hooks/usePdfDownload';
 import {useTranslation} from 'react-i18next';
 import ImageSourceDialog from '../../../components/ImageSourceDialog';
 import { tr } from '../../../i18n/tr';
@@ -43,8 +41,8 @@ import { tr } from '../../../i18n/tr';
 // DocTypeId/DocTypeName are narrowed back to required — every entry the KYC
 // list API actually returns (and the static fallback list below) has both.
 type UserResultData = UserDetailsResultData;
-type KycDocType = Required<Pick<KYC_List_DTOResultData, 'DocTypeId' | 'DocTypeName'>> &
-  Omit<KYC_List_DTOResultData, 'DocTypeId' | 'DocTypeName'>;
+type KycDocType = Required<Pick<KYCListDTOResultData, 'DocTypeId' | 'DocTypeName'>> &
+  Omit<KYCListDTOResultData, 'DocTypeId' | 'DocTypeName'>;
 
 // ─── Field Component ────────────────────────────────────────────────────────
 // Java's TextInputLayoutStyle: 1dp light_gray outlined pill with a floating hint.
@@ -61,11 +59,12 @@ interface FieldProps {
   onEditIconPress?: () => void;
   onPress?: () => void;
   maxLength?: number;
+  prefix?: string;
 }
 
 const Field: React.FC<FieldProps> = ({
   label, value, keyboard = 'default', showEditIcon = false, editable = true,
-  onChange, onEditIconPress, onPress, maxLength,
+  onChange, onEditIconPress, onPress, maxLength, prefix,
 }) => (
   <View style={fieldStyles.wrapper}>
     <Text style={fieldStyles.floatingLabel}>{label}</Text>
@@ -77,15 +76,24 @@ const Field: React.FC<FieldProps> = ({
       </Pressable>
     ) : (
       <View style={fieldStyles.inputBox}>
-        <TextInput
-          style={fieldStyles.input}
-          value={value ?? ''}
-          keyboardType={keyboard}
-          onChangeText={onChange}
-          editable={editable}
-          maxLength={maxLength}
-          cursorColor={COLORS.primary}
-        />
+        <View style={fieldStyles.inputRow}>
+          {!!prefix && (
+            <>
+              <Text style={fieldStyles.prefixText}>{prefix}</Text>
+              <Text style={fieldStyles.prefixDivider}>|</Text>
+            </>
+          )}
+          <TextInput
+            style={[fieldStyles.input, { flex: 1 }]}
+            value={value ?? ''}
+            keyboardType={keyboard}
+            inputAccessoryViewID={numpadAccessoryId(keyboard)}
+            onChangeText={onChange}
+            editable={editable}
+            maxLength={maxLength}
+            cursorColor={COLORS.primary}
+          />
+        </View>
       </View>
     )}
     {showEditIcon && (
@@ -120,21 +128,23 @@ const MAX_FILE_SIZE_BYTES = 6 * 1024 * 1024; // 6 MB, per the attach-box hint te
 const isValidPhone = (value: string) => value.trim().length === 10;
 
 const isValidEmailFormat = (value: string) =>
-  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+  /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(value.trim());
 
 // Java's editText_firstname/lastname `digits` attribute only allows A-Z/a-z — no digits,
 // symbols or even spaces — so names can never contain a space through typing.
-const stripToLetters = (raw: string) => raw.replace(/[^A-Za-z]/g, '');
+const stripToLetters = (raw: string) => raw.replaceAll(/[^A-Za-z]/g, '');
 
 // Ported from medtAadharCard's TextWatcher: insert a space after every 4 digits,
 // capped at the 14-char "9999 9999 9999" format.
 const formatAadhar = (raw: string) => {
-  const digits = raw.replace(/\D/g, '').slice(0, 12);
+  const digits = raw.replaceAll(/\D/g, '').slice(0, 12);
   const groups = digits.match(/.{1,4}/g) ?? [];
   return groups.join(' ');
 };
 
 const toast = (msg: string) => showToast(msg);
+
+const CONTACT_COUNTRY_CODE = '+91'; // Java's textView_countryCode hardcodes this, no API call.
 
 const fieldStyles = StyleSheet.create({
   wrapper:        { marginBottom: ms(16) },
@@ -153,14 +163,93 @@ const fieldStyles = StyleSheet.create({
   editIconOverlay: {
     position: 'absolute', top: ms(10), right: ms(10),
   },
+  inputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  prefixText: {
+    fontSize: sp(16),
+    color: COLORS.lightGray,
+    marginRight: ms(8),
+  },
+  prefixDivider: {
+    fontSize: sp(16),
+    color: COLORS.lightGray,
+    marginRight: ms(8),
+  },
 });
 
 // ─── Screen ─────────────────────────────────────────────────────────────────
+
+const formatDob = (dob?: string | null) =>
+  dob ? new Date(dob).toLocaleDateString('en-GB').replaceAll(/\//g, '-') : null;
+
+const DEFAULT_AVATAR = require('../../../../assets/images/image.png');
+
+const parseDobOrToday = (dob?: string | null) => (dob ? new Date(dob) : new Date());
+
+const otpKeyboardFor = (isMobile: boolean) => (isMobile ? 'phone-pad' : 'email-address');
+
+// Java only reveals the OTP boxes once the typed value "looks complete": 10 digits for mobile, "@" for email.
+const isOtpInputComplete = (isMobile: boolean, value: string) =>
+  isMobile ? value.length === 10 : value.includes('@');
+
+const fullOwnerName = (profile: UserResultData | null) =>
+  `${profile?.OwnerFirstName ?? ''} ${profile?.OwnerLastName ?? ''}`.trim();
+
+const isSuccessCode = (code: unknown) => {
+  const normalized = String(code ?? '').toLowerCase();
+  return normalized === '200' || normalized === 'success';
+};
+
+// UpdateUser request body: profile fields, Aadhar number and (only if one was picked) the KYC document.
+const buildProfileUpdatePayload = (args: {
+  profile: UserResultData;
+  userId: number;
+  docNumber: string;
+  isMobileNoUpdate: boolean;
+  isEmailIdUpdate: boolean;
+  selectedFile: { name: string; type: string; base64: string } | null;
+  docTypeId: number;
+  docTypeName: string;
+}): Partial<UpdateUserResultData> => {
+  const { profile, userId, docNumber, selectedFile, docTypeId, docTypeName } = args;
+  const payload: Partial<UpdateUserResultData> = {
+    UserId: userId,
+    FirstName: profile.FirstName ?? '',
+    LastName: profile.LastName ?? '',
+    ContactNo: profile.ContactNo ?? '',
+    Email: profile.Email ?? '',
+    Address: profile.Address ?? '',
+    DOB: profile.DOB ?? '',
+    UpdatedBy: userId,
+    IsMobileNoUpdate: args.isMobileNoUpdate,
+    IsEmailIdUpdate: args.isEmailIdUpdate,
+  };
+
+  const aadharValue = docNumber || profile.AadharCardNo || '';
+  if (aadharValue.trim() !== '') {
+    payload.AadharCardNo = aadharValue;
+  }
+
+  // KYC document attachment, only included if the user picked one
+  if (selectedFile && (docTypeId || docTypeName)) {
+    const fallbackId = FALLBACK_DOC_TYPE_MAP[docTypeName] ?? 0;
+    payload.EmpDocumentType = docTypeId || fallbackId;
+    payload.EmployeeDocumentBase64 = selectedFile.base64;
+    payload.EmployeeDocumentName = selectedFile.name.replace(/\.[^/.]+$/, '');
+    payload.EmployeeDocumentFileType = selectedFile.name.includes('.')
+      ? `.${selectedFile.name.split('.').pop()}`
+      : '';
+  }
+  return payload;
+};
 
 export default function TechProfileScreen() {
   const {t} = useTranslation();
   const navigation = useNavigation<any>();
   const headerHeight = useAppHeaderHeight();
+  const pdf = usePdfDownload();
 
   const [userId, setUserId] = useState<string | null>(null);
   const [profile, setProfile] = useState<UserResultData | null>(null);
@@ -207,7 +296,7 @@ export default function TechProfileScreen() {
   }>({ visible: false, from: null, newValue: '', otpValue: '', sentOtp: null, fieldError: null });
 
   useEffect(() => {
-    AsyncStorage.getItem('uid').then(setUserId);
+    void AsyncStorage.getItem('uid').then(setUserId);
   }, []);
 
   useEffect(() => {
@@ -216,8 +305,8 @@ export default function TechProfileScreen() {
 
   useEffect(() => {
     if (userId) {
-      fetchProfile();
-      fetchKycList();
+      void fetchProfile();
+      void fetchKycList();
     }
   }, [userId]);
 
@@ -298,7 +387,7 @@ export default function TechProfileScreen() {
         File: asset.base64,
         FileName: asset.fileName || 'profile.jpg',
       });
-      fetchProfile();
+      void fetchProfile();
       toast('Profile photo updated successfully');
     } catch {
       toast('Failed to upload profile photo');
@@ -341,10 +430,8 @@ export default function TechProfileScreen() {
   // of 'dismissed', so checking strictly for 'set' can leave the picker stuck
   // open. iOS keeps the inline wheel open until the person taps away, so we
   // only update the date there and let onDateChange close it separately.
-  const handleDobChange = (_event: DateTimePickerChangeEvent, date: Date) => {
-    if (Platform.OS === 'android') {
-      setShowDobPicker(false);
-    }
+  const handleDobChange = (date: Date) => {
+    setShowDobPicker(false);
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, '0');
     const day = String(date.getDate()).padStart(2, '0');
@@ -364,9 +451,22 @@ export default function TechProfileScreen() {
 
   // Java only reveals the OTP boxes once the typed value "looks complete": 10 digits for
   // mobile, or contains "@" for email (profileotp_view visibility toggle in the TextWatcher).
-  const otpInputReady = otpModal.from === 'MOBILE'
-    ? otpModal.newValue.length === 10
-    : otpModal.newValue.includes('@');
+  const dobText = formatDob(profile?.DOB);
+  const dobDate = parseDobOrToday(profile?.DOB);
+  const isMobileOtp = otpModal.from === 'MOBILE';
+  const otpKeyboard = otpKeyboardFor(isMobileOtp);
+  const otpInputReady = isOtpInputComplete(isMobileOtp, otpModal.newValue);
+
+  // Duplicate / bad-format guards of the Java; null when the typed value can receive an OTP.
+  const getOtpFieldError = (from: string, newValue: string): string | null => {
+    if (from === 'MOBILE') {
+      if (!isValidPhone(newValue)) return 'Please Enter a Valid Number';
+      return newValue === profile?.ContactNo ? 'Same Mobile number not allowed' : null;
+    }
+    if (!isValidEmailFormat(newValue)) return 'Please Enter Valid Email ID';
+    const isDuplicate = newValue.toLowerCase() === (profile?.Email ?? '').toLowerCase();
+    return isDuplicate ? 'Same Email Id not allowed' : null;
+  };
 
   // Mirrors textView_validate.onClick: sends an OTP to the new mobile/email,
   // guarding against duplicates and bad formats the same way the Java does.
@@ -374,24 +474,10 @@ export default function TechProfileScreen() {
     const { from, newValue } = otpModal;
     if (!from || !userId) return;
 
-    if (from === 'MOBILE') {
-      if (!isValidPhone(newValue)) {
-        setOtpModal(prev => ({ ...prev, fieldError: 'Please Enter a Valid Number' }));
-        return;
-      }
-      if (newValue === profile?.ContactNo) {
-        setOtpModal(prev => ({ ...prev, fieldError: 'Same Mobile number not allowed' }));
-        return;
-      }
-    } else {
-      if (!isValidEmailFormat(newValue)) {
-        setOtpModal(prev => ({ ...prev, fieldError: 'Please Enter Valid Email ID' }));
-        return;
-      }
-      if (newValue.toLowerCase() === (profile?.Email ?? '').toLowerCase()) {
-        setOtpModal(prev => ({ ...prev, fieldError: 'Same Email Id not allowed' }));
-        return;
-      }
+    const fieldError = getOtpFieldError(from, newValue);
+    if (fieldError) {
+      setOtpModal(prev => ({ ...prev, fieldError }));
+      return;
     }
 
     try {
@@ -455,43 +541,22 @@ export default function TechProfileScreen() {
 
     setUpdating(true);
     try {
-      const payload: Partial<UpdateUserResultData> = {
-        UserId: Number(userId),
-        FirstName: profile.FirstName ?? '',
-        LastName: profile.LastName ?? '',
-        ContactNo: profile.ContactNo ?? '',
-        Email: profile.Email ?? '',
-        Address: profile.Address ?? '',
-        DOB: profile.DOB ?? '',
-        UpdatedBy: Number(userId),
-        IsMobileNoUpdate: isMobileNoUpdate,
-        IsEmailIdUpdate: isEmailIdUpdate,
-      };
-
-      const aadharValue = docNumber || profile.AadharCardNo || '';
-      if (aadharValue.trim() !== '') {
-        payload.AadharCardNo = aadharValue;
-      }
-
-      // KYC document attachment, only included if the user picked one
-      if (selectedFile && (docTypeId || docTypeName)) {
-        const fallbackId = FALLBACK_DOC_TYPE_MAP[docTypeName] ?? 0;
-        payload.EmpDocumentType = docTypeId || fallbackId;
-        payload.EmployeeDocumentBase64 = selectedFile.base64;
-        payload.EmployeeDocumentName = selectedFile.name.replace(/\.[^/.]+$/, '');
-        payload.EmployeeDocumentFileType = selectedFile.name.includes('.')
-          ? `.${selectedFile.name.split('.').pop()}`
-          : '';
-      }
+      const payload = buildProfileUpdatePayload({
+        profile,
+        userId: Number(userId),
+        docNumber,
+        isMobileNoUpdate,
+        isEmailIdUpdate,
+        selectedFile,
+        docTypeId,
+        docTypeName,
+      });
 
       // Source: ProfileFragmentNew.updateProfileUser() — POST Users/UpdateUser
       const body = await updateUserProfile(payload);
       const message = body?.Message ?? 'Profile updated successfully';
-      const code = String(body?.Code ?? '').toLowerCase();
-      const isSuccess = code === '200' || code === 'success';
-
-      if (isSuccess) {
-        toast(message);
+      toast(message);
+      if (isSuccessCode(body?.Code)) {
         const savedAadhar = formatAadhar(body?.ResultData?.AadharCardNo ?? payload.AadharCardNo ?? '');
         setIsMobileNoUpdate(false);
         setIsEmailIdUpdate(false);
@@ -500,8 +565,6 @@ export default function TechProfileScreen() {
         setDocTypeName('');
         await fetchProfile();
         setDocNumber(savedAadhar);
-      } else {
-        toast(message);
       }
     } catch (e: any) {
       toast(e?.message || 'Failed to update profile');
@@ -518,7 +581,7 @@ export default function TechProfileScreen() {
     );
   }
 
-  const manager = `${profile?.OwnerFirstName ?? ''} ${profile?.OwnerLastName ?? ''}`.trim();
+  const manager = fullOwnerName(profile);
   const AVATAR = ms(120);
   const hasExistingDoc = !!profile?.EmpDocument;
 
@@ -533,11 +596,7 @@ export default function TechProfileScreen() {
         {/* Avatar */}
         <View style={styles.avatarWrapper}>
           <Image
-            source={
-              profile?.Photo && !photoLoadFailed
-                ? { uri: profile.Photo }
-                : require('../../../../assets/images/image.png')
-            }
+            source={profile?.Photo && !photoLoadFailed ? { uri: profile.Photo } : DEFAULT_AVATAR}
             onError={() => setPhotoLoadFailed(true)}
             style={{ width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2 }}
           />
@@ -564,6 +623,7 @@ export default function TechProfileScreen() {
           label={t('contact_no_hint')}
           value={profile?.ContactNo}
           keyboard="phone-pad"
+          prefix={profile?.CountryCode ?? CONTACT_COUNTRY_CODE}
           editable={!profile?.ContactNo}
           showEditIcon={!!profile?.ContactNo}
           onChange={(v) => setProfile(prev => prev ? { ...prev, ContactNo: v } : prev)}
@@ -596,22 +656,20 @@ export default function TechProfileScreen() {
             style={fieldStyles.inputBox}
             onPress={() => setShowDobPicker(true)}
           >
-            <Text style={{ fontSize: sp(16), color: profile?.DOB ? COLORS.textBlack : COLORS.lightGray }}>
-              {profile?.DOB ? new Date(profile.DOB).toLocaleDateString('en-GB').replace(/\//g, '-') : tr('Select...')}
+            <Text style={{ fontSize: sp(16), color: dobText ? COLORS.textBlack : COLORS.lightGray }}>
+              {dobText ?? tr('Select...')}
             </Text>
           </Pressable>
         </View>
 
-        {showDobPicker && (
-          <DateTimePicker
-            value={profile?.DOB ? new Date(profile.DOB) : new Date()}
-            mode="date"
-            display={Platform.OS === 'android' ? 'calendar' : 'inline'}
-            maximumDate={new Date()}
-            onValueChange={handleDobChange}
-            onDismiss={() => setShowDobPicker(false)}
-          />
-        )}
+        <AppDateTimePicker
+          visible={showDobPicker}
+          mode="date"
+          value={dobDate}
+          maximumDate={new Date()}
+          onConfirm={handleDobChange}
+          onCancel={() => setShowDobPicker(false)}
+        />
 
         <Field
           label={t('aadhar_card')}
@@ -642,9 +700,9 @@ export default function TechProfileScreen() {
         {/* File Attach */}
         <Text style={styles.attachLabel}>{t('rn_attach_file')}</Text>
 
-        {/* Existing uploaded document link (docTinyUrl in Java) */}
+        {/* Existing uploaded document link (docTinyUrl in Java), opened in-app. */}
         {hasExistingDoc && (
-          <Pressable onPress={() => Linking.openURL(profile!.EmpDocument!)}>
+          <Pressable onPress={() => pdf.openFile(profile!.EmpDocument!, 'Employee_Document')}>
             <Text style={styles.existingDocLink} numberOfLines={1}>
               {profile!.EmpDocument}
             </Text>
@@ -715,7 +773,7 @@ export default function TechProfileScreen() {
             <View style={styles.otpSheet}>
               <View style={styles.otpHeaderRow}>
                 <Text style={styles.otpTitle}>
-                  {otpModal.from === 'MOBILE' ? tr('Change your contact number') : tr('Change your Email id')}
+                  {isMobileOtp ? tr('Change your contact number') : tr('Change your Email id')}
                 </Text>
                 <Pressable onPress={closeOtpFlow} hitSlop={8}>
                   <Ionicons name="close" size={scale(20)} color="#444" />
@@ -724,13 +782,14 @@ export default function TechProfileScreen() {
 
               <View style={fieldStyles.wrapper}>
                 <Text style={fieldStyles.floatingLabel}>
-                  {otpModal.from === 'MOBILE' ? tr('Contact No') : tr('E-Mail ID')}
+                  {isMobileOtp ? tr('Contact No') : tr('E-Mail ID')}
                 </Text>
                 <View style={fieldStyles.inputBox}>
                   <TextInput
                     style={fieldStyles.input}
-                    keyboardType={otpModal.from === 'MOBILE' ? 'phone-pad' : 'email-address'}
-                    maxLength={otpModal.from === 'MOBILE' ? 12 : 40}
+                    keyboardType={otpKeyboard}
+                    inputAccessoryViewID={numpadAccessoryId(otpKeyboard)}
+                    maxLength={isMobileOtp ? 12 : 40}
                     value={otpModal.newValue}
                     onChangeText={(v) => setOtpModal(prev => ({ ...prev, newValue: v, fieldError: null }))}
                   />
@@ -745,9 +804,10 @@ export default function TechProfileScreen() {
                     <TextInput
                       style={[fieldStyles.input, styles.otpBoxesInput]}
                       keyboardType="number-pad"
+                      inputAccessoryViewID={numpadAccessoryId("number-pad")}
                       maxLength={4}
                       value={otpModal.otpValue}
-                      onChangeText={(v) => setOtpModal(prev => ({ ...prev, otpValue: v.replace(/[^0-9]/g, '') }))}
+                      onChangeText={(v) => setOtpModal(prev => ({ ...prev, otpValue: v.replaceAll(/\D/g, '') }))}
                     />
                   </View>
                 </View>
@@ -772,6 +832,9 @@ export default function TechProfileScreen() {
           </Pressable>
         </Pressable>
       </Modal>
+
+      {/* In-app download overlay and PDF viewer for the employee document. */}
+      {pdf.modals}
     </View>
   );
 }

@@ -22,6 +22,9 @@ import { showFailureMsg } from '../../utils/toast';
 
 import {useTranslation} from 'react-i18next';
 import { tr } from '../../i18n/tr';
+import TourTarget from '../../tour/TourTarget';
+import { withKeys } from '../../utils/listKeys';
+import { toText } from '../../utils/toText';
 export type DayFilter = 'Today' | 'Week' | 'Month' | 'Year';
 
 const RING_SIZE = ms(170);
@@ -66,6 +69,10 @@ type OwnerDashboardScreenProps = {
   // Leave management (LeaveTabHost / PersonalLeaveTabHost for Manager and
   // Zone Head roles), not a dedicated attendance screen.
   onAttendancePress?: () => void;
+  // Profile completion row shown at the top of the white card (Java owner_home_fragment_new).
+  profileCompletionPercent?: number;
+  showProfileCompletion?: boolean;
+  onProfilePress?: () => void;
 };
 
 const OwnerDashboardScreen = ({
@@ -75,6 +82,9 @@ const OwnerDashboardScreen = ({
   onEarningsPress,
   onAmcStatusPress,
   onAttendancePress,
+  profileCompletionPercent = 0,
+  showProfileCompletion = false,
+  onProfilePress,
 }: OwnerDashboardScreenProps) => {
   const {t} = useTranslation();
   const [isLoading, setIsLoading] = useState(false);
@@ -171,7 +181,7 @@ const OwnerDashboardScreen = ({
         let customerRating = '0.00';
 
         tasksCountList.forEach(item => {
-          const name = String(item.name ?? item.Name ?? '').toLowerCase();
+          const name = toText(item.name ?? item.Name).toLowerCase();
           const taskStatusId = toNumber(item.taskStatusId ?? item.TaskStatusId, -1);
           const count = toNumber(item.taskcount ?? item.Taskcount ?? item.taskCount);
 
@@ -188,12 +198,8 @@ const OwnerDashboardScreen = ({
           }
 
           if (taskStatusId === 1 || name === 'completed') {
-            resolutionTime = String(
-              item.avgResolutionTime ?? item.AvgResolutionTime ?? resolutionTime,
-            );
-            customerRating = String(
-              item.avgCustomerRating ?? item.AvgCustomerRating ?? customerRating,
-            );
+            resolutionTime = toText(item.avgResolutionTime ?? item.AvgResolutionTime ?? resolutionTime);
+            customerRating = toText(item.avgCustomerRating ?? item.AvgCustomerRating ?? customerRating);
             matchedCompleted = true;
           }
         });
@@ -253,7 +259,7 @@ const OwnerDashboardScreen = ({
   // (and when the owner / Today-Week-Month-Year filter changes while it is focused) ...
   useFocusEffect(
     useCallback(() => {
-      loadDashboard();
+      void loadDashboard();
     }, [loadDashboard]),
   );
 
@@ -262,7 +268,7 @@ const OwnerDashboardScreen = ({
   useEffect(() => {
     const unsubscribe = (navigation as any).addListener('tabPress', () => {
       if (navigation.isFocused()) {
-        loadDashboard();
+        void loadDashboard();
       }
     });
     return unsubscribe;
@@ -302,7 +308,7 @@ const OwnerDashboardScreen = ({
     return Array.from({length: RING_SEGMENTS}, (_, index) => {
       const mid = index + 0.5;
       const match = boundaries.find(boundary => mid <= boundary.upTo);
-      return match ? match.color : boundaries[boundaries.length - 1]?.color ?? '#E5E7EB';
+      return match ? match.color : boundaries.at(-1)?.color ?? '#E5E7EB';
     });
   }, [taskChartItems, totalTasks]);
 
@@ -332,6 +338,22 @@ const OwnerDashboardScreen = ({
       {/* Java home_gradient: red hero showing behind the top of the first card */}
       <View style={styles.hero} />
       <View style={styles.card}>
+        {showProfileCompletion ? (
+          <View style={styles.profileRow}>
+            {/* Left-side label is the tour target, so the spotlight sits over it. */}
+            <TourTarget tourKey="profileCompletion">
+              <Text style={styles.profileLabel}>
+                {t('title_profile')} {Math.round(profileCompletionPercent)}%
+              </Text>
+            </TourTarget>
+            <View style={styles.profileTrack}>
+              <View style={[styles.profileFill, {width: `${Math.min(100, profileCompletionPercent)}%`}]} />
+            </View>
+            <Pressable onPress={onProfilePress}>
+              <Text style={styles.profileUpdate}>{t('update')}</Text>
+            </Pressable>
+          </View>
+        ) : null}
         <View style={styles.showingRow}>
           <Text style={styles.muted}>{t('showing_data_for') + ' :'}</Text>
           <Text style={styles.valueStrong}> {filter}</Text>
@@ -344,9 +366,9 @@ const OwnerDashboardScreen = ({
         <View style={styles.taskChartRow}>
           <View style={styles.taskChartLeft}>
             <View style={styles.taskChartRing}>
-              {ringSegments.map((color, index) => (
+              {withKeys(ringSegments).map(({ item: color, key: indexKey }, index) => (
                 <View
-                  key={index}
+                  key={indexKey}
                   style={[
                     styles.taskChartRingSegment,
                     {
@@ -427,8 +449,8 @@ const OwnerDashboardScreen = ({
             <View style={styles.ratingRow}>
               <Text style={styles.ratingValue}>{avgRating.toFixed(2)}</Text>
               <View style={styles.starsRow}>
-                {ratingStars.map((name, index) => (
-                  <Ionicons key={index} name={name} size={ms(16)} color={COLORS.primary} />
+                {withKeys(ratingStars).map(({ item: name, key: indexKey }) => (
+                  <Ionicons key={indexKey} name={name} size={ms(16)} color={COLORS.primary} />
                 ))}
               </View>
             </View>
@@ -480,6 +502,37 @@ const styles = StyleSheet.create({
     paddingHorizontal: ms(10),
     paddingTop: ms(10),
     paddingBottom: ms(10),
+  },
+  profileRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: ms(20),
+    marginBottom: ms(14),
+  },
+  profileLabel: {
+    color: COLORS.textBlack,
+    fontSize: sp(13),
+    fontWeight: '600',
+    marginRight: ms(10),
+  },
+  profileTrack: {
+    flex: 1,
+    height: ms(6),
+    borderRadius: ms(3),
+    backgroundColor: '#E5E7EB',
+    overflow: 'hidden',
+    marginRight: ms(8),
+  },
+  profileFill: {
+    height: '100%',
+    borderRadius: ms(3),
+    backgroundColor: COLORS.primary,
+  },
+  profileUpdate: {
+    color: COLORS.primary,
+    fontSize: sp(12),
+    fontWeight: '700',
+    textDecorationLine: 'underline',
   },
   hero: {
     position: 'absolute',
@@ -599,7 +652,7 @@ const styles = StyleSheet.create({
   metricValueGreen: {
     color: COLORS.success,
     fontWeight: '700',
-    fontSize: sp(22),
+    fontSize: sp(20),
     margin: ms(2),
   },
   amcRow: {

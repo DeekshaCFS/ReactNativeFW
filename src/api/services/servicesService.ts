@@ -2,7 +2,7 @@
 // Auto-generated from URLConstant.java (Services endpoints actually used by the Android app)
 // Request/response types sourced from the shared DTO.zip — see services.types.ts
 import apiClient from '../apiClient';
-import type { AddUpdateServiceCategoryDTO, AddUpdateServiceCategoryDTOResultData, AddUpdateServiceSubCategoryDTO, AddUpdateServiceSubCategoryDTOResultData, AdvanceServiceListDTO, DeleteServiceCategoryListDTO, DeleteServiceCategoryListDTOResultData, DeleteServiceSubCategoryListDTO, DeleteServiceSubCategoryListDTOResultData, EnquiryServiceTypeDTO, EnquiryServiceTypeDTOResultData, ServiceCategoryListDTO, ServiceCategoryListDTOResultData, ServiceListInsideSubCategoryDTO, ServiceListInsideSubCategoryDTOResultData, ServiceSubCategoryListDTO, ServiceSubCategoryListDTOResultData, ServiceTypeListDTO, ServiceTypeListDTOResultData } from './services.types';
+import type { AddUpdateServiceCategoryDTO, AddUpdateServiceCategoryDTOResultData, AddUpdateServiceSubCategoryDTO, AddUpdateServiceSubCategoryDTOResultData, AdvanceServiceListDTO, DeleteServiceCategoryListDTO, DeleteServiceCategoryListDTOResultData, DeleteServiceSubCategoryListDTO, DeleteServiceSubCategoryListDTOResultData, EnquiryServiceTypeDTO, ServiceCategoryListDTO, ServiceListInsideSubCategoryDTO, ServiceSubCategoryListDTO, ServiceTypeListDTO, ServiceTypeListDTOResultData } from './services.types';
 
 /**
  * Source: URLConstant.Services.GET_ServiceTypeList
@@ -29,7 +29,7 @@ export const getAdvanceServiceList = async (params: {UserId: number; SearchParam
  * Source: URLConstant.Services.GET_DELETE_SERVICE
  * Endpoint: GET Services/DeleteServiceType
  */
-export const getDeleteService = async (params?: Record<string, any>): Promise<DeleteServiceCategoryListDTO> => {
+export const getDeleteService = async (params?: Record<string, any>): Promise<ServiceTypeListDTO> => {
   const response = await apiClient.get('Services/DeleteServiceType', { params });
   return response.data;
 };

@@ -1,8 +1,8 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {ms, sp} from '../../utils/responsive';
-import BackBar from '../../components/BackBar';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {HEADER_CONTENT_HEIGHT} from '../../components/AppHeader';
+import {setHeaderBack} from '../../state/headerBack';
 import {DeleteIcon} from '../../components/FabIcons';
 import {COLORS} from '../../theme/theme';
 import {getCurrentCurrencySymbol} from '../../state/session';
@@ -33,7 +33,6 @@ import { getCrmAmclist } from '../../api/amc/amcService';
 import { getCrmEnquiryList } from '../../api/customerInquiry/customerInquiryService';
 import { getCrmQuotationList } from '../../api/quotation/quotationService';
 import { getCrmInvoiceList } from '../../api/accountManagement/accountManagementService';
-import { formatAmount } from '../../utils/decimal';
 import QuotationDetailsScreen from './QuotationDetailsScreen';
 import InvoiceDetailsScreen from './InvoiceDetailsScreen';
 import {
@@ -210,7 +209,7 @@ const toRecord = (item: unknown) => item as Record<string, unknown>;
 // yyyy-MM-dd[THH:mm:ss] -> dd-MM-yyyy (DateUtils.convertDateFormat in the Java adapters).
 const toListDate = (raw: string) => {
   const day = raw.split('T')[0];
-  const match = day.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
   return match ? `${match[3]}-${match[2]}-${match[1]}` : raw;
 };
 
@@ -393,25 +392,25 @@ const CustomerDetailsScreen = ({
 
   useEffect(() => {
     if (activeTab === 'quotation' || activeTab === 'invoice') {
-      fetchDocs(activeTab);
+      void fetchDocs(activeTab);
     }
   }, [activeTab, fetchDocs]);
 
   useEffect(() => {
     if (activeTab === 'task') {
-      fetchTasks();
+      void fetchTasks();
     }
   }, [activeTab, fetchTasks]);
 
   useEffect(() => {
     if (activeTab === 'amc' && !hasLoadedAmc) {
-      fetchAmc();
+      void fetchAmc();
     }
   }, [activeTab, hasLoadedAmc, fetchAmc]);
 
   useEffect(() => {
     if (activeTab === 'enquiry' && !hasLoadedEnquiries) {
-      fetchEnquiries();
+      void fetchEnquiries();
     }
   }, [activeTab, hasLoadedEnquiries, fetchEnquiries]);
 
@@ -556,7 +555,12 @@ const CustomerDetailsScreen = ({
     const isPaid = statusName === 'Paid';
     const isUnpaid = statusName === 'UnPaid';
     const isPartial = statusName === 'Partial Paid';
-    const totalLabel = isPaid ? 'Paid Amount :' : isUnpaid ? 'Pending Amount :' : 'Total Amount :';
+    let totalLabel = 'Total Amount :';
+    if (isPaid) {
+      totalLabel = 'Paid Amount :';
+    } else if (isUnpaid) {
+      totalLabel = 'Pending Amount :';
+    }
     return (
       <TouchableOpacity
         style={styles.listCard}
@@ -665,8 +669,7 @@ const CustomerDetailsScreen = ({
   };
 
   const insets = useSafeAreaInsets();
-  // Java has no on-screen back control here (hardware back returns to the list). Android does
-  // the same; iOS has no hardware back so it keeps a back bar.
+  // Android: the hardware back button returns to the list (no on-screen back control, as in Java).
   useEffect(() => {
     if (Platform.OS !== 'android' || selectedQuotation || selectedInvoice || selectedTask) {
       return undefined;
@@ -677,6 +680,21 @@ const CustomerDetailsScreen = ({
     });
     return () => subscription.remove();
   }, [onBack, selectedQuotation, selectedInvoice, selectedTask]);
+
+  // iPhone: the shared header's hamburger becomes a back arrow. It goes back one level:
+  // from a quotation / invoice / task to Customer Details, and from Customer Details to the list.
+  const headerBack = useCallback(() => {
+    if (selectedQuotation) setSelectedQuotation(null);
+    else if (selectedInvoice) setSelectedInvoice(null);
+    else if (selectedTask) setSelectedTask(null);
+    else onBack();
+  }, [onBack, selectedQuotation, selectedInvoice, selectedTask]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return undefined;
+    setHeaderBack(headerBack);
+    return () => setHeaderBack(null);
+  }, [headerBack]);
 
   // Java's empty lists show the "NO RESULT FOUND !" illustration; real errors stay as text.
   const renderEmpty = (message: string) => (
@@ -695,6 +713,77 @@ const CustomerDetailsScreen = ({
 
   const monthLabel = `${MONTH_NAMES[monthYear.month - 1]?.slice(0, 3)} ${monthYear.year}`;
 
+  // Spinner while loading, the error message if loading failed, else the list.
+  const renderStatusOrList = (
+    isLoading: boolean,
+    errorText: string | null | undefined,
+    renderList: () => React.ReactElement,
+  ) => {
+    if (isLoading) {
+      return (
+        <View style={styles.centerBox}>
+          <ActivityIndicator color={THEME_PRIMARY} size="large" />
+        </View>
+      );
+    }
+    return errorText ? renderEmpty(errorText) : renderList();
+  };
+
+  const renderTabContent = () => {
+    if (activeTab === 'task') {
+      return renderStatusOrList(isLoadingTasks, taskError, () => (
+        <FlatList
+          data={tasks}
+          keyExtractor={(item, index) => String(getTaskId(item) || index)}
+          renderItem={renderTaskCard}
+          contentContainerStyle={styles.listContent}
+          ListEmptyComponent={() => renderEmpty('No tasks found.')}
+        />
+      ));
+    }
+    if (activeTab === 'amc') {
+      return renderStatusOrList(isLoadingAmc, amcError, () => (
+        <FlatList
+          data={amcItems}
+          keyExtractor={(item, index) => getAMCId(item, index)}
+          renderItem={renderAmcCard}
+          contentContainerStyle={styles.docListContent}
+          ListEmptyComponent={() => renderEmpty('No AMC records found.')}
+        />
+      ));
+    }
+    if (activeTab === 'enquiry') {
+      return renderStatusOrList(isLoadingEnquiries, enquiryError, () => (
+        <FlatList
+          data={enquiries}
+          keyExtractor={(item, index) => String(getEnquiryId(item) || index)}
+          renderItem={renderEnquiryCard}
+          contentContainerStyle={styles.enquiryListContent}
+          ListEmptyComponent={() => renderEmpty('No enquiries found.')}
+        />
+      ));
+    }
+    return renderStatusOrList(isLoadingDocs, docsError, () =>
+      activeTab === 'quotation' ? (
+        <FlatList
+          data={quotations}
+          keyExtractor={(item, index) => String(getNumberField(item, ['id', 'Id']) || index)}
+          renderItem={renderQuotationCard}
+          contentContainerStyle={styles.docListContent}
+          ListEmptyComponent={() => renderEmpty('No quotations found.')}
+        />
+      ) : (
+        <FlatList
+          data={invoices}
+          keyExtractor={(item, index) => String(getNumberField(item, ['id', 'Id']) || index)}
+          renderItem={renderInvoiceCard}
+          contentContainerStyle={styles.docListContent}
+          ListEmptyComponent={() => renderEmpty('No invoices found.')}
+        />
+      ),
+    );
+  };
+
   if (selectedQuotation) {
     return (
       <QuotationDetailsScreen
@@ -703,7 +792,7 @@ const CustomerDetailsScreen = ({
         onBack={() => setSelectedQuotation(null)}
         onDeleted={() => {
           setSelectedQuotation(null);
-          fetchDocs('quotation');
+          void fetchDocs('quotation');
         }}
       />
     );
@@ -718,7 +807,7 @@ const CustomerDetailsScreen = ({
         onBack={() => setSelectedInvoice(null)}
         onDeleted={() => {
           setSelectedInvoice(null);
-          fetchDocs('invoice');
+          void fetchDocs('invoice');
         }}
       />
     );
@@ -734,6 +823,7 @@ const CustomerDetailsScreen = ({
         customerPhone={customerPhone}
         customerAddress={customerAddress}
         onBack={() => setSelectedTask(null)}
+        hideBackBar={Platform.OS === 'ios'}
         underAppHeader
       />
     );
@@ -741,11 +831,7 @@ const CustomerDetailsScreen = ({
 
   return (
     <View style={styles.screen}>
-      {Platform.OS === 'ios' ? (
-        <BackBar onBack={onBack} underAppHeader />
-      ) : (
-        <View style={{height: insets.top + HEADER_CONTENT_HEIGHT}} />
-      )}
+      <View style={{height: insets.top + HEADER_CONTENT_HEIGHT}} />
 
       {/* fragment_crm_task_amc_tabhost: three weighted rows (label .4 / value .6 / action .4) */}
       <View style={styles.infoRow}>
@@ -812,77 +898,7 @@ const CustomerDetailsScreen = ({
         </View>
       ) : null}
 
-      {activeTab === 'task' ? (
-        isLoadingTasks ? (
-          <View style={styles.centerBox}>
-            <ActivityIndicator color={THEME_PRIMARY} size="large" />
-          </View>
-        ) : taskError ? (
-          renderEmpty(taskError)
-        ) : (
-          <FlatList
-            data={tasks}
-            keyExtractor={(item, index) => String(getTaskId(item) || index)}
-            renderItem={renderTaskCard}
-            contentContainerStyle={styles.listContent}
-            ListEmptyComponent={() => renderEmpty('No tasks found.')}
-          />
-        )
-      ) : activeTab === 'amc' ? (
-        isLoadingAmc ? (
-          <View style={styles.centerBox}>
-            <ActivityIndicator color={THEME_PRIMARY} size="large" />
-          </View>
-        ) : amcError ? (
-          renderEmpty(amcError)
-        ) : (
-          <FlatList
-            data={amcItems}
-            keyExtractor={(item, index) => getAMCId(item, index)}
-            renderItem={renderAmcCard}
-            contentContainerStyle={styles.docListContent}
-            ListEmptyComponent={() => renderEmpty('No AMC records found.')}
-          />
-        )
-      ) : activeTab === 'enquiry' ? (
-        isLoadingEnquiries ? (
-          <View style={styles.centerBox}>
-            <ActivityIndicator color={THEME_PRIMARY} size="large" />
-          </View>
-        ) : enquiryError ? (
-          renderEmpty(enquiryError)
-        ) : (
-          <FlatList
-            data={enquiries}
-            keyExtractor={(item, index) => String(getEnquiryId(item) || index)}
-            renderItem={renderEnquiryCard}
-            contentContainerStyle={styles.enquiryListContent}
-            ListEmptyComponent={() => renderEmpty('No enquiries found.')}
-          />
-        )
-      ) : isLoadingDocs ? (
-        <View style={styles.centerBox}>
-          <ActivityIndicator color={THEME_PRIMARY} size="large" />
-        </View>
-      ) : docsError ? (
-        renderEmpty(docsError)
-      ) : activeTab === 'quotation' ? (
-        <FlatList
-          data={quotations}
-          keyExtractor={(item, index) => String(getNumberField(item, ['id', 'Id']) || index)}
-          renderItem={renderQuotationCard}
-          contentContainerStyle={styles.docListContent}
-          ListEmptyComponent={() => renderEmpty('No quotations found.')}
-        />
-      ) : (
-        <FlatList
-          data={invoices}
-          keyExtractor={(item, index) => String(getNumberField(item, ['id', 'Id']) || index)}
-          renderItem={renderInvoiceCard}
-          contentContainerStyle={styles.docListContent}
-          ListEmptyComponent={() => renderEmpty('No invoices found.')}
-        />
-      )}
+      {renderTabContent()}
 
       <Modal
         visible={statusModalVisible}

@@ -2,7 +2,7 @@
 // Auto-generated from URLConstant.java (AMCs endpoints actually used by the Android app)
 // Request/response types sourced from the shared DTO.zip — see amc.types.ts
 import apiClient from '../apiClient';
-import type { AMCDashboardCount, AMCDashboardCountResultData, AMCDetails, AMCDetailsResultData, AMCList, AMCListResultData, AMCTypeList, AMCTypeListResultData, AddAMC, CRMAMCkList, CRMAMCkListResultData, DeleteAMC, DeleteAMCResultData, EditAMCDTO, EditAMCDTOResultData, ReminderModeList, ReminderModeListResultData, ServiceOccurrenceList, ServiceOccurrenceListResultData } from './amc.types';
+import type { AMCDashboardCount, AMCDetails, AMCList, AMCListResultData, AMCTypeList, AddAMC, CRMAMCkList, DeleteAMC, DeleteAMCResultData, EditAMCDTO, EditAMCDTOResultData, ReminderModeList, ServiceOccurrenceList } from './amc.types';
 
 /**
  * Source: URLConstant.AMC.GET_SERVICE_OCCURRENCE_LIST

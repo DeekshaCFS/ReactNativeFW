@@ -28,6 +28,7 @@ import BankDetailsTaxScreen from '../screens/admin/BankDetailsTaxScreen';
 import AMCDetailsScreen from '../screens/admin/AMCDetailsScreen';
 import BookDemoScreen from '../screens/admin/BookDemoScreen';
 import AdminNotificationScreen from '../screens/admin/AdminNotificationScreen';
+import SubAdminAttendanceScreen from '../screens/admin/SubAdminAttendanceScreen';
 import HelpChatScreen from '../screens/technician/main/HelpChatScreen';
 import AIScreen from '../screens/technician/drawer/AIScreen';
 import PrivacyPolicyScreen, { TERMS_AND_CONDITIONS_URL, FEEDBACK_URL } from '../screens/technician/drawer/PrivacyPolicyScreen';
@@ -93,6 +94,7 @@ type PushedScreen = {
 const STATIC_PUSHED_SCREENS: PushedScreen[] = [
   { name: 'Profile', component: unmountOnBlur(AdminProfileScreen), title: 'Profile' },
   { name: 'Settings', component: unmountOnBlur(AdminSettingScreen), title: 'Settings' },
+  { name: 'Attendance', component: unmountOnBlur(SubAdminAttendanceScreen), title: 'Attendance' },
   { name: 'PrivacyPolicy', component: unmountOnBlur(PrivacyPolicyScreen), title: 'Privacy Policy' },
   {
     name: 'TermsAndConditions',
@@ -118,7 +120,7 @@ const STATIC_PUSHED_SCREENS: PushedScreen[] = [
 // Screens that keep HomeActivityNew's own toolbar (hamburger + title + headset/bell)
 // instead of the back-arrow push header.
 // Profile reuses HomeActivityNew's own toolbar in Java (hamburger + "Profile" title), not a back-arrow header.
-const MAIN_HEADER_SCREENS = ['notification', 'help', 'TaskDetails', 'Profile', 'FieldWeb AI'];
+const MAIN_HEADER_SCREENS = new Set<string>(['notification', 'help', 'TaskDetails', 'Profile', 'FieldWeb AI']);
 
 // Task, CRM and Employee all need the owner's id, which none of these
 // screens can look up on their own — they take it as a prop. `component=`
@@ -163,6 +165,8 @@ export default function AdminTabs({ ownerId }: { ownerId: number | null }) {
           customerPhone: getRecordString(task, 'contactNo', 'ContactNo'),
           customerAddress: getRecordString(task, 'fullAddress', 'FullAddress'),
           source: 'taskList',
+          // Back from details returns to the task list, not Home.
+          returnTo: {name: 'Task'},
         },
       });
     },
@@ -190,35 +194,34 @@ export default function AdminTabs({ ownerId }: { ownerId: number | null }) {
     [ownerId, handleTaskSelect, openAddTaskModal],
   );
 
-  const renderCRMScreen = useCallback(
-    ({ route }: { route: { params?: AdminTabParamList['CRM'] } }) => (
-      <CRMScreen
-        ownerId={ownerId as number}
-        openAddEnquiryTrigger={route.params?.addEnquiryTrigger}
-      />
-    ),
+  // CRM and Employee are unmounted when their tab loses focus (like the other tab screens),
+  // so every visit starts on the list: an open customer detail or the leave sub-tab from the
+  // last visit is not kept.
+  const CRMTab = useMemo(
+    () =>
+      unmountOnBlur(({ route }: any) => (
+        <CRMScreen
+          ownerId={ownerId as number}
+          openAddEnquiryTrigger={route.params?.addEnquiryTrigger}
+        />
+      )),
     [ownerId],
   );
 
-  const renderEmployeeScreen = useCallback(
-    ({
-      route,
-      navigation,
-    }: {
-      route: { params?: AdminTabParamList['Employee'] };
-      navigation: { setParams: (params: Partial<NonNullable<AdminTabParamList['Employee']>>) => void };
-    }) => (
-      <EmployeeManagementScreen
-        ownerId={ownerId as number}
-        contentTopOffset={headerOffset}
-        onAddEmployee={openAddFieldworkerModal}
-        onActiveTabChange={activeTab => {
-          if (route.params?.activeEmployeeTab !== activeTab) {
-            navigation.setParams({ activeEmployeeTab: activeTab });
-          }
-        }}
-      />
-    ),
+  const EmployeeTab = useMemo(
+    () =>
+      unmountOnBlur(({ route, navigation }: any) => (
+        <EmployeeManagementScreen
+          ownerId={ownerId as number}
+          contentTopOffset={headerOffset}
+          onAddEmployee={openAddFieldworkerModal}
+          onActiveTabChange={activeTab => {
+            if (route.params?.activeEmployeeTab !== activeTab) {
+              navigation.setParams({ activeEmployeeTab: activeTab });
+            }
+          }}
+        />
+      )),
     [ownerId, headerOffset, openAddFieldworkerModal],
   );
 
@@ -255,7 +258,11 @@ export default function AdminTabs({ ownerId }: { ownerId: number | null }) {
             customerAddress={route.params.customerAddress}
             source={route.params.source}
             sheetStyle={!!route.params.sheet}
-            onBack={() => navigation.goBack()}
+            onBack={() =>
+              route.params.returnTo
+                ? navigation.navigate(route.params.returnTo.name, route.params.returnTo.params)
+                : navigation.goBack()
+            }
             hideBackBar
             underAppHeader
           />
@@ -329,64 +336,7 @@ export default function AdminTabs({ ownerId }: { ownerId: number | null }) {
         initialRouteName="Home"
         backBehavior="initialRoute"
         screenOptions={{ headerShown: false }}
-        tabBar={(props) => {
-          const currentRoute = props.state.routes[props.state.index];
-          const homeParams =
-            currentRoute.name === 'Home'
-              ? (currentRoute.params as AdminTabParamList['Home'])
-              : undefined;
-          const employeeParams =
-            currentRoute.name === 'Employee'
-              ? (currentRoute.params as AdminTabParamList['Employee'])
-              : undefined;
-          // "Attendance" shows either because the dashboard card sent us here
-          // (attendanceEntry, content still lands on Employee List) or the
-          // user is on the Leave sub-tab directly; "Employee List" otherwise.
-          const title =
-            currentRoute.name === 'Home'
-              ? homeParams?.currentSectionTitle ?? 'FieldWeb'
-              : currentRoute.name === 'Employee' &&
-                  employeeParams?.attendanceEntry
-                ? 'Attendance'
-                : currentRoute.name === 'notification'
-                  ? 'Notification'
-                  : currentRoute.name === 'Profile'
-                    ? 'Profile'
-                  : currentRoute.name === 'help'
-                    ? 'Help & Support'
-                    : currentRoute.name === 'FieldWeb AI'
-                    ? 'FieldWeb AI'
-                    : currentRoute.name === 'TaskDetails'
-                      ? (currentRoute.params as any)?.headerTitle ?? 'Tasks'
-                      : getAdminTabTitle(currentRoute.name as keyof AdminTabParamList);
-
-          return (
-            <>
-              {/* Pushed-style screens show their own back-arrow header. */}
-              {(MAIN_TABS.includes(currentRoute.name) || MAIN_HEADER_SCREENS.includes(currentRoute.name)) && (
-                <AppHeader
-                  title={title}
-                  navigation={props.navigation as any}
-                  isAdmin
-                  useRegisteredBack={currentRoute.name === 'Home'}
-                  onBack={
-                    currentRoute.name === 'TaskDetails'
-                      ? () => props.navigation.goBack()
-                      : undefined
-                  }
-                />
-              )}
-              {/* Java hides the bottom navigation on the AI chat. */}
-              {currentRoute.name !== 'FieldWeb AI' && (
-                <BottomTabBar
-                  {...props}
-                  visibleTabs={MAIN_TABS}
-                  quickActions={quickActions}
-                />
-              )}
-            </>
-          );
-        }}
+        tabBar={(props) => renderAdminTabBar(props, quickActions)}
       >
         <Tab.Screen name="Home">{renderHomeScreen}</Tab.Screen>
 
@@ -394,7 +344,7 @@ export default function AdminTabs({ ownerId }: { ownerId: number | null }) {
             month picker when uncontrolled. See MainTaskFragmentNewScreen. */}
         <Tab.Screen name="Task">{renderTaskScreen}</Tab.Screen>
 
-        <Tab.Screen name="CRM">{renderCRMScreen}</Tab.Screen>
+        <Tab.Screen name="CRM" component={CRMTab} />
 
         <Tab.Screen
           name="Employee"
@@ -404,9 +354,8 @@ export default function AdminTabs({ ownerId }: { ownerId: number | null }) {
           listeners={({ navigation }) => ({
             blur: () => navigation.setParams({ attendanceEntry: false }),
           })}
-        >
-          {renderEmployeeScreen}
-        </Tab.Screen>
+          component={EmployeeTab}
+        />
 
         {pushedScreens.map(({ name, component, title, initialParams }) => (
           <PushedTabScreen
@@ -415,7 +364,7 @@ export default function AdminTabs({ ownerId }: { ownerId: number | null }) {
             component={component}
             initialParams={initialParams}
             options={({ navigation, route }: any) =>
-              MAIN_HEADER_SCREENS.includes(name)
+              MAIN_HEADER_SCREENS.has(name)
                 ? { headerShown: false }
                 : pushedScreenOptions(title, navigation, route, undefined, insets.top)}
           />
@@ -452,6 +401,71 @@ export default function AdminTabs({ ownerId }: { ownerId: number | null }) {
         onClose={() => setIsManageBalanceModalOpen(false)}
       />
     </View>
+  );
+}
+
+type AdminTabBarProps = Parameters<NonNullable<React.ComponentProps<typeof Tab.Navigator>['tabBar']>>[0];
+type AdminRoute = AdminTabBarProps['state']['routes'][number];
+
+// Routes whose back arrow simply returns to Home.
+const BACK_TO_HOME_ROUTES = ['notification', 'help', 'FieldWeb AI'];
+
+const FIXED_HEADER_TITLES: Record<string, string> = {
+  notification: 'Notification',
+  Profile: 'Profile',
+  help: 'Help & Support',
+  'FieldWeb AI': 'FieldWeb AI',
+};
+
+function getHeaderTitle(route: AdminRoute): string {
+  if (route.name === 'Home') {
+    return (route.params as AdminTabParamList['Home'] | undefined)?.currentSectionTitle ?? 'FieldWeb';
+  }
+  // "Attendance" shows either because the dashboard card sent us here
+  // (attendanceEntry, content still lands on Employee List) or the
+  // user is on the Leave sub-tab directly; "Employee List" otherwise.
+  if (route.name === 'Employee' && (route.params as AdminTabParamList['Employee'] | undefined)?.attendanceEntry) {
+    return 'Attendance';
+  }
+  if (route.name in FIXED_HEADER_TITLES) return FIXED_HEADER_TITLES[route.name];
+  if (route.name === 'TaskDetails') return (route.params as any)?.headerTitle ?? 'Tasks';
+  return getAdminTabTitle(route.name as keyof AdminTabParamList);
+}
+
+function getHeaderBackHandler(props: AdminTabBarProps, route: AdminRoute): (() => void) | undefined {
+  if (BACK_TO_HOME_ROUTES.includes(route.name)) return () => props.navigation.navigate('Home');
+  if (route.name !== 'TaskDetails') return undefined;
+  return () => {
+    const returnTo = (route.params as any)?.returnTo as { name: string; params?: any } | undefined;
+    if (returnTo) {
+      props.navigation.navigate(returnTo.name as any, returnTo.params);
+    } else {
+      props.navigation.goBack();
+    }
+  };
+}
+
+function renderAdminTabBar(props: AdminTabBarProps, quickActions: QuickAction[]) {
+  const currentRoute = props.state.routes[props.state.index];
+  const showHeader = MAIN_TABS.includes(currentRoute.name) || MAIN_HEADER_SCREENS.has(currentRoute.name);
+
+  return (
+    <>
+      {/* Pushed-style screens show their own back-arrow header. */}
+      {showHeader && (
+        <AppHeader
+          title={getHeaderTitle(currentRoute)}
+          navigation={props.navigation as any}
+          isAdmin
+          useRegisteredBack={currentRoute.name === 'Home' || currentRoute.name === 'CRM'}
+          onBack={getHeaderBackHandler(props, currentRoute)}
+        />
+      )}
+      {/* Java hides the bottom navigation on the AI chat. */}
+      {currentRoute.name !== 'FieldWeb AI' && (
+        <BottomTabBar {...props} visibleTabs={MAIN_TABS} quickActions={quickActions} />
+      )}
+    </>
   );
 }
 

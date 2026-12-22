@@ -2,7 +2,7 @@
 // Auto-generated from URLConstant.java (UM_ServiceZone endpoints actually used by the Android app)
 // Request/response types sourced from the shared DTO.zip — see umServiceZone.types.ts
 import apiClient from '../apiClient';
-import type { ManagerListByServZoneDTO, ManagerListByServZoneDTOResultData, ZoneListDTO, ZoneListDTOResultData } from './umServiceZone.types';
+import type { ManagerListByServZoneDTO, ZoneListDTO } from './umServiceZone.types';
 
 /**
  * Source: URLConstant.UserManagement.GET_ALL_ZONE_LIST

@@ -1,8 +1,9 @@
 // src/services/apiClient.ts
 import axios, { AxiosInstance, AxiosResponse, InternalAxiosRequestConfig } from "axios";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { API_BASE_URL } from "../config/env";
 
-export const BASE_URL = "http://192.169.3.8/API/api";
+export const BASE_URL = API_BASE_URL;
 
 const apiClient: AxiosInstance = axios.create({
   baseURL: BASE_URL,
@@ -93,13 +94,13 @@ apiClient.interceptors.response.use(
 
       // Re-login failed — clear session
       await AsyncStorage.multiRemove(["token", "uid", "owner_id"]);
-      return Promise.reject(new Error("Session expired. Please login again."));
+      throw new Error("Session expired. Please login again.");
     }
 
     const enhancedError = new Error(json?.Message || error?.message || 'Unexpected error') as any;
     enhancedError.status = statusCode;
     enhancedError.responseData = json;
-    return Promise.reject(enhancedError);
+    throw enhancedError;
   }
 );
 

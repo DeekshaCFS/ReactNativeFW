@@ -6,11 +6,13 @@
 // button, no filters, no info window) -- see firebaseLiveLocation.ts for
 // the data source.
 
+import {MAP_PROVIDER} from '../../config/mapProvider';
 import React, {useEffect, useRef, useState} from 'react';
-import {ActivityIndicator, Platform, Pressable, StyleSheet, Text, View} from 'react-native';
+import {ActivityIndicator, Pressable, StyleSheet, Text, View} from 'react-native';
 import Modal from '../../components/AppModal';
-import MapView, {Marker, PROVIDER_GOOGLE} from 'react-native-maps';
+import MapView, {Marker} from 'react-native-maps';
 import Ionicons from 'react-native-vector-icons/Ionicons';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {COLORS} from '../../theme/theme';
 import {ms, sp} from '../../utils/responsive';
 import {getLiveLocation, type LiveLocation} from '../../utils/firebaseLiveLocation';
@@ -34,6 +36,8 @@ const TechnicianLiveMapScreen: React.FC<Props> = ({visible, employee, onClose}) 
   const [location, setLocation] = useState<LiveLocation | null>(null);
   const [loading, setLoading] = useState(true);
   const mapRef = useRef<MapView | null>(null);
+  // Full-screen modal: keep the header below the iPhone status bar / Dynamic Island.
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     if (!visible || !employee?.EmployeeNumber) {
@@ -62,7 +66,7 @@ const TechnicianLiveMapScreen: React.FC<Props> = ({visible, employee, onClose}) 
       }
     };
 
-    poll();
+    void poll();
     const interval = setInterval(poll, POLL_INTERVAL_MS);
 
     return () => {
@@ -74,24 +78,25 @@ const TechnicianLiveMapScreen: React.FC<Props> = ({visible, employee, onClose}) 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <View style={styles.root}>
-        <View style={styles.header}>
+        <View style={[styles.header, {paddingTop: insets.top + ms(14)}]}>
           <Text numberOfLines={1} style={styles.headerTitle}>
             {employee ? getEmployeeName(employee) : tr('Track')}
           </Text>
-          <Pressable hitSlop={10} onPress={onClose} style={styles.closeButton}>
+          <Pressable hitSlop={16} onPress={onClose} style={styles.closeButton}>
             <Ionicons name="close" size={sp(20)} color={COLORS.white} />
           </Pressable>
         </View>
 
-        {loading ? (
+        {loading && (
           <View style={styles.centerContainer}>
             <ActivityIndicator size="large" color={COLORS.primary} />
           </View>
-        ) : location ? (
+        )}
+        {!loading && location && (
           <MapView
             ref={mapRef}
             style={styles.map}
-            provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
+            provider={MAP_PROVIDER}
             initialRegion={{
               latitude: location.latitude,
               longitude: location.longitude,
@@ -103,7 +108,8 @@ const TechnicianLiveMapScreen: React.FC<Props> = ({visible, employee, onClose}) 
               title={employee ? getEmployeeName(employee) : undefined}
             />
           </MapView>
-        ) : (
+        )}
+        {!loading && !location && (
           <View style={styles.centerContainer}>
             <Ionicons name="location-outline" size={sp(40)} color={COLORS.textMuted} />
             <Text style={styles.emptyText}>{t('rn_location_not_available_yet')}</Text>
@@ -134,8 +140,8 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   closeButton: {
-    width: ms(28),
-    height: ms(28),
+    width: ms(36),
+    height: ms(36),
     alignItems: 'center',
     justifyContent: 'center',
   },

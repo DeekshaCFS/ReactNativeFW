@@ -1,14 +1,9 @@
 // src/screens/auth/LoginScreen.tsx
 // Java: LoginTouchlessActivity / activity_login_touchless.xml
-import {
-  View, TextInput, Text, Image, ImageBackground,
-  Pressable, Platform, KeyboardAvoidingView,
-  ScrollView, StatusBar,
-} from 'react-native';
+import { View, TextInput, Text, Image, ImageBackground, Pressable, Platform, KeyboardAvoidingView, ScrollView, StatusBar, StyleSheet } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useState, useEffect } from 'react';
-import { StyleSheet } from 'react-native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { isBiometricAvailable, isAccountEnabled, promptBiometric, addBiometricAccount } from '../../utils/biometricAuth';
 import { completeLogin, fetchBiometricSession } from '../../utils/completeLogin';
@@ -39,6 +34,7 @@ type AuthStackParamList = {
     token: string;
     userId: number;
     role: string;
+    groupId?: number;
     ownerId?: number;
     flow: 'login' | 'signup';
     countryDetailsId?: number;
@@ -46,7 +42,7 @@ type AuthStackParamList = {
   };
 };
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 
 export default function LoginScreen() {
   const {t} = useTranslation();
@@ -59,10 +55,10 @@ export default function LoginScreen() {
   const [bioAvailable, setBioAvailable] = useState(false);
   const [enableDialog, setEnableDialog] = useState(false);
 
-  useEffect(() => { requestLocationPermission(); }, []);
+  useEffect(() => { void requestLocationPermission(); }, []);
 
   // Java: the biometric button is only shown when the device can authenticate.
-  useEffect(() => { isBiometricAvailable().then(setBioAvailable); }, []);
+  useEffect(() => { void isBiometricAvailable().then(setBioAvailable); }, []);
 
 
   // Java validateMobileNumorEmailId(): anything with '@' must be a valid email,
@@ -110,6 +106,7 @@ export default function LoginScreen() {
         token: result.Token ?? '',
         userId: result.UserID ?? 0,
         role: result.UserGroupName ?? '',
+        groupId: result.UserGroupCode ?? 0,
         ownerId: result.OwnerId ?? 0,
         flow: 'login',
       });
@@ -245,14 +242,14 @@ export default function LoginScreen() {
 
       <BiometricEnableDialog
         visible={enableDialog}
-        onEnable={() => { setEnableDialog(false); biometricLogin(true); }}
+        onEnable={() => { setEnableDialog(false); void biometricLogin(true); }}
         onNotNow={() => setEnableDialog(false)}
       />
 
       <LanguagePickerModal
         visible={langModalVisible}
         selected={i18n.language as LanguageCode}
-        onSelect={code => { setAppLanguage(code); setLangModalVisible(false); }}
+        onSelect={code => { void setAppLanguage(code); setLangModalVisible(false); }}
         onCancel={() => setLangModalVisible(false)}
       />
     </ImageBackground>

@@ -1,22 +1,10 @@
 // src/screens/admin/AccountsScreen.tsx
 
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import TabStrip from '../../components/TabStrip';
 import UnderlineSearch from '../../components/UnderlineSearch';
-import {
-  ActivityIndicator,
-  FlatList,
-  Image,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ActivityIndicator, FlatList, Image, Pressable, RefreshControl, StyleSheet, Text, TouchableOpacity, View, BackHandler } from 'react-native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
-import {BackHandler} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import {getQuotationList} from '../../api/quotation/quotationService';
 import type {QuotationListDTOResultData} from '../../api/quotation/quotation.types';
@@ -193,9 +181,13 @@ const AccountsScreen = ({ownerId}: AccountsScreenProps) => {
   const navigation = useNavigation<any>();
   // Java toolbar titles on the detail pages.
   useEffect(() => {
-    navigation.setParams({
-      currentSectionTitle: selectedQuotationId !== null ? 'Quotation Details' : selectedInvoiceId !== null ? 'Invoice Details' : 'Accounts',
-    });
+    let sectionTitle = 'Accounts';
+    if (selectedQuotationId !== null) {
+      sectionTitle = 'Quotation Details';
+    } else if (selectedInvoiceId !== null) {
+      sectionTitle = 'Invoice Details';
+    }
+    navigation.setParams({ currentSectionTitle: sectionTitle });
   }, [selectedQuotationId, selectedInvoiceId, navigation]);
 
   // Back walks up one level: status picker -> list, details -> list. On the list itself
@@ -268,6 +260,7 @@ const AccountsScreen = ({ownerId}: AccountsScreenProps) => {
         }
         setPageIndex(nextPage);
       } catch (error) {
+        // Non-fatal: the fallback below is used instead.
         if (replace) {
           if (activeTab === 'quotation') {
             setQuotations([]);
@@ -285,7 +278,7 @@ const AccountsScreen = ({ownerId}: AccountsScreenProps) => {
   );
 
   useEffect(() => {
-    fetchPage({nextPage: PAGE_START, replace: true});
+    void fetchPage({nextPage: PAGE_START, replace: true});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, selectedStatus, submittedSearch]);
 
@@ -293,10 +286,6 @@ const AccountsScreen = ({ownerId}: AccountsScreenProps) => {
     setSubmittedSearch(searchText.trim());
   };
 
-  const clearSearch = () => {
-    setSearchText('');
-    setSubmittedSearch('');
-  };
 
   // quotation_list.xml / invoice_list.xml: 8dp-margin card radius 10, flush top-left status ribbon (9sp),
   // centred bold blue id, bold date at the right, 16sp bold title, 12dp detail rows.
@@ -344,8 +333,11 @@ const AccountsScreen = ({ownerId}: AccountsScreenProps) => {
           </View>
           <View style={[styles.cardRight, {flex: 0.35, marginRight: scale(2)}]}>
             <Text style={styles.detailLabel} numberOfLines={1}>
-              {t('amount') + ' :'}{' '}
-              <Text style={[styles.detailBold, {color: GREEN_500}]}>₹ {formatAmount(getQuoteAmount(item))}</Text>
+              {t('amount') + ' :'}
+            </Text>
+            {/* No line limit: the full amount wraps instead of being cut with an ellipsis on iOS. */}
+            <Text style={[styles.detailBold, styles.amountText, {color: GREEN_500}]}>
+              ₹ {formatAmount(getQuoteAmount(item))}
             </Text>
           </View>
         </View>
@@ -353,14 +345,17 @@ const AccountsScreen = ({ownerId}: AccountsScreenProps) => {
     );
   };
 
-  // Java InvoiceListAdapter: 0.6 column (title, "Cust. Name :", amount row) + 0.4 column ("Pending Amt :", Partial Paid only).
+  // Layout follows the approved design. Left column: Paid Amount for paid invoices, otherwise
+  // Total Amount, both in green. Right column: "Pending Amt" with the remaining due in red,
+  // shown whenever money is still due (label orange for Partial Paid, dark otherwise).
   const renderInvoiceCard = ({item}: {item: InvoiceListDTOResultData}) => {
     const statusLabel = getInvoiceStatusName(item);
     const norm = statusLabel.trim().toLowerCase().replace(/[\s-]/g, '');
     const isPartial = norm === 'partialpaid';
     const isPaid = norm === 'paid';
-    const isUnpaid = norm === 'unpaid';
-    const amountLabel = isPaid ? 'Paid Amount :' : isPartial ? 'Total Amount :' : 'Pending Amount :';
+    const remaining = Number((item as any).RemainingAmount ?? 0);
+    const showPending = !isPaid && remaining > 0;
+    const amountLabel = isPaid ? 'Paid Amount :' : 'Total Amount :';
     return (
       <TouchableOpacity
         style={styles.card}
@@ -385,20 +380,22 @@ const AccountsScreen = ({ownerId}: AccountsScreenProps) => {
               </Text>
             </View>
             <View style={styles.detailLine}>
-              <Text style={[styles.detailLabel, isUnpaid && {color: '#ff4a4a'}]} numberOfLines={1}>
+              <Text style={styles.detailLabel} numberOfLines={1}>
                 {amountLabel}
               </Text>
-              <Text style={[styles.detailValue, styles.detailBold, {color: isUnpaid ? THEME_PRIMARY : GREEN_500}]} numberOfLines={1}>
+              <Text style={[styles.detailValue, styles.detailBold, {color: GREEN_500}]} numberOfLines={1}>
                 ₹ {formatAmount(getInvoiceAmount(item))}
               </Text>
             </View>
           </View>
-          <View style={[styles.cardRight, {flex: 0.4, alignItems: 'flex-start'}]}>
-            {isPartial ? (
-              <Text style={[styles.pendingText, {color: '#ff9b00'}]} numberOfLines={1}>
+          <View style={[styles.cardRight, {flex: 0.5, alignItems: 'flex-start'}]}>
+            {showPending ? (
+              <Text
+                style={[styles.pendingText, {color: isPartial ? '#ff9b00' : '#374151'}]}
+                numberOfLines={1}>
                 {t('rn_pending_amt')}{' '}
                 <Text style={[styles.detailBold, {color: THEME_PRIMARY, fontSize: sp(12)}]}>
-                  ₹ {formatAmount(Number((item as any).RemainingAmount ?? 0))}
+                  ₹ {formatAmount(remaining)}
                 </Text>
               </Text>
             ) : null}
@@ -431,11 +428,11 @@ const AccountsScreen = ({ownerId}: AccountsScreenProps) => {
         onBack={() => setSelectedQuotationId(null)}
         onDeleted={() => {
           setSelectedQuotationId(null);
-          fetchPage({nextPage: PAGE_START, replace: true});
+          void fetchPage({nextPage: PAGE_START, replace: true});
         }}
         onUpdated={() => {
           setSelectedQuotationId(null);
-          fetchPage({nextPage: PAGE_START, replace: true});
+          void fetchPage({nextPage: PAGE_START, replace: true});
         }}
       />
     );
@@ -451,11 +448,11 @@ const AccountsScreen = ({ownerId}: AccountsScreenProps) => {
         onBack={() => setSelectedInvoiceId(null)}
         onDeleted={() => {
           setSelectedInvoiceId(null);
-          fetchPage({nextPage: PAGE_START, replace: true});
+          void fetchPage({nextPage: PAGE_START, replace: true});
         }}
         onUpdated={() => {
           setSelectedInvoiceId(null);
-          fetchPage({nextPage: PAGE_START, replace: true});
+          void fetchPage({nextPage: PAGE_START, replace: true});
         }}
       />
     );
@@ -542,7 +539,7 @@ const AccountsScreen = ({ownerId}: AccountsScreenProps) => {
           onEndReachedThreshold={0.35}
           onEndReached={() => {
             if (!isInitialLoading && !isLoadingMore && !isLastPage) {
-              fetchPage({nextPage: pageIndex + 1, replace: false});
+              void fetchPage({nextPage: pageIndex + 1, replace: false});
             }
           }}
         />
@@ -793,6 +790,11 @@ const styles = StyleSheet.create({
   },
   detailBold: {
     fontWeight: '700',
+  },
+  amountText: {
+    fontSize: sp(12),
+    paddingLeft: scale(5),
+    textAlign: 'right',
   },
   pendingText: {
     fontSize: sp(12),

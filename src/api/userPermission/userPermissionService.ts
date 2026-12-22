@@ -2,7 +2,7 @@
 // Auto-generated from URLConstant.java (UserPermission endpoints actually used by the Android app)
 // Request/response types sourced from the shared DTO.zip — see userPermission.types.ts
 import apiClient from '../apiClient';
-import type { UserPermissionDTO, UserPermissionDTOResultData } from './userPermission.types';
+import type { UserPermissionDTO } from './userPermission.types';
 
 /**
  * Source: URLConstant.UserPermission.USER_PERMISSIONS

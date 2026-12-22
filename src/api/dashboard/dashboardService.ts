@@ -2,7 +2,7 @@
 // Auto-generated from URLConstant.java (Dashboard endpoints actually used by the Android app)
 // Request/response types sourced from the shared DTO.zip — see dashboard.types.ts
 import apiClient from '../apiClient';
-import type { GetDashboardDTO, GetDashboardDTOResultData, TaskStatusCount, TaskStatusCountResultData } from './dashboard.types';
+import type { GetDashboardDTO, TaskStatusCount } from './dashboard.types';
 
 /**
  * Source: URLConstant.Dashboard.GET_TASK_STATUS_COUNT_OWN_NEW

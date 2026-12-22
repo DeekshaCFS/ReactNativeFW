@@ -1,12 +1,13 @@
 // src/navigation/AdminStack.tsx
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { StyleSheet } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   createNativeStackNavigator,
 } from '@react-navigation/native-stack';
 import { NavigatorScreenParams } from '@react-navigation/native';
+import ToastHost from '../components/ToastHost';
 
 import AdminTabs, { AdminTabParamList } from './AdminTabs';
 
@@ -25,6 +26,9 @@ import { COLORS } from '../theme/theme';
 
 import DisclaimerModal from '../components/DisclaimerModal';
 import AddFirstFieldworkerSheet from '../screens/admin/AddFirstFWSheet';
+
+import CheckInGate from '../components/CheckInGate';
+import { isSubAdmin } from '../utils/userRole';
 
 import { getAllUsersList } from '../api/users/usersService';
 import { addBulkFieldworkers } from '../api/umEmployeeList/umEmployeeListService';
@@ -61,6 +65,8 @@ export type AdminStackParamList = {
     customerAddress?: string;
     /** See TaskDetailsScreen.source. */
     source?: 'crm' | 'taskList';
+    /** Where the back button goes; when absent it pops the tab history. */
+    returnTo?: {name: string; params?: Record<string, unknown>};
   };
 
   AMCDetails: {
@@ -98,8 +104,26 @@ export default function AdminStack() {
 
   const [ownerId, setOwnerId] = useState<number | null>(null);
 
+  // Sub-admin: daily check-in, and the disclaimer like Java HomeActivityNew
+  // (SUBADMIN is in its checkDisclaimer guard). The "add first fieldworker"
+  // sheet stays owner/admin-only, so it is skipped for sub-admin.
+  const [roleChecked, setRoleChecked] = useState(false);
+  const [subAdminUser, setSubAdminUser] = useState(false);
+  const subAdminRef = useRef(false);
+
   useEffect(() => {
-    AsyncStorage.getItem('uid').then((uid) => {
+    void AsyncStorage.multiGet(['role', 'group_id']).then(
+      ([[, role], [, groupId]]) => {
+        const sub = isSubAdmin(role, groupId);
+        subAdminRef.current = sub;
+        setSubAdminUser(sub);
+        setRoleChecked(true);
+      },
+    );
+  }, []);
+
+  useEffect(() => {
+    void AsyncStorage.getItem('uid').then((uid) => {
       if (uid) {
         setOwnerId(Number(uid));
       }
@@ -109,7 +133,13 @@ export default function AdminStack() {
   // AdminTabs needs the same id; passed down as a prop instead of letting it
   // do its own AsyncStorage read, so the two don't race/duplicate the lookup.
   const renderAdminTabs = useCallback(
-    () => <AdminTabs ownerId={ownerId} />,
+    () => (
+      <>
+        <AdminTabs ownerId={ownerId} />
+        {/* Native-stack screen: needs its own toast host above it (see withToastHost.tsx). */}
+        <ToastHost />
+      </>
+    ),
     [ownerId],
   );
 
@@ -117,6 +147,10 @@ export default function AdminStack() {
    * Check whether the current admin has any fieldworkers.
    */
   const checkFieldworkerCount = useCallback(async () => {
+    // Owner/admin only; sub-admin never gets the first-fieldworker sheet.
+    if (subAdminRef.current) {
+      return;
+    }
     try {
       const uid = await AsyncStorage.getItem('uid');
 
@@ -182,9 +216,12 @@ export default function AdminStack() {
     }
   }, [checkFieldworkerCount]);
 
+  // Runs for every role, sub-admin included (Java HomeActivityNew.checkDisclaimer).
   useEffect(() => {
-    checkDisclaimer();
-  }, [checkDisclaimer]);
+    if (roleChecked) {
+      void checkDisclaimer();
+    }
+  }, [roleChecked, checkDisclaimer]);
 
   /**
    * Accept disclaimer.
@@ -299,7 +336,10 @@ export default function AdminStack() {
         </Stack.Screen>
       </Stack.Navigator>
 
-      {/* Disclaimer */}
+      {/* Sub-admin daily check-in (Java checkAttendance / showAttendanceMarkDialog) */}
+      {subAdminUser ? <CheckInGate /> : null}
+
+      {/* Disclaimer (owner/admin only) */}
       <DisclaimerModal
         visible={!!disclaimerHtml}
         disclaimerHtml={disclaimerHtml ?? ''}
@@ -307,7 +347,7 @@ export default function AdminStack() {
         onAccept={handleAccept}
       />
 
-      {/* First fieldworker */}
+      {/* First fieldworker (owner/admin only) */}
       <AddFirstFieldworkerSheet
         visible={showAddFieldworkerSheet}
         onClose={() =>
@@ -318,11 +358,3 @@ export default function AdminStack() {
     </>
   );
 }
-
-const styles = StyleSheet.create({
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-});

@@ -10,17 +10,17 @@ import Ionicons from 'react-native-vector-icons/Ionicons';
 import { COLORS } from '../theme/theme';
 import { ms, sp } from '../utils/responsive';
 
-const WRAPPER_KEYS = [
+const WRAPPER_KEYS = new Set<string>([
   'flex', 'flexGrow', 'flexShrink', 'flexBasis', 'width', 'margin', 'marginTop', 'marginBottom',
   'marginLeft', 'marginRight', 'marginHorizontal', 'marginVertical',
-];
+]);
 
 function splitStyle(style: any) {
   const flat: Record<string, any> = StyleSheet.flatten(style) ?? {};
   const wrapper: Record<string, any> = {};
   const rest: Record<string, any> = {};
   Object.keys(flat).forEach(k => {
-    if (WRAPPER_KEYS.includes(k)) wrapper[k] = flat[k];
+    if (WRAPPER_KEYS.has(k)) wrapper[k] = flat[k];
     else rest[k] = flat[k];
   });
   return { wrapper, rest };
@@ -32,7 +32,9 @@ export function OutlinedInput(props: React.ComponentProps<typeof TextInput>) {
   return (
     <View style={wrapper}>
       <TextInput {...rest} style={[input, { marginBottom: 0 }]} placeholder={placeholder} value={value} />
-      {!!value && !!placeholder && <Text style={styles.floatLabel}>{placeholder}</Text>}
+      {!!value && !!placeholder && (
+        <Text style={styles.floatLabel} pointerEvents="none">{placeholder}</Text>
+      )}
     </View>
   );
 }
@@ -56,7 +58,7 @@ export function OutlinedSelect({ label, value, onPress, style, chevron = false }
         </Text>
         {chevron && <Ionicons name="chevron-down" size={ms(18)} color={COLORS.ink} />}
       </View>
-      {!!value && !chevron && <Text style={styles.floatLabel}>{label}</Text>}
+      {!!value && !chevron && <Text style={styles.floatLabel} pointerEvents="none">{label}</Text>}
     </Pressable>
   );
 }

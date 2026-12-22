@@ -14,11 +14,10 @@ import { useNavigation } from '@react-navigation/native';
 
 import { useTranslation } from 'react-i18next';
 // Only the admin stack still uses this screen (technician Help is HelpChatScreen).
-type NavigationProp = any;
 
 export default function HelpMessagesScreen() {
   const { t } = useTranslation();
-  const navigation = useNavigation<NavigationProp>();
+  const navigation = useNavigation<any>();
 
   return (
     <View style={styles.container}>

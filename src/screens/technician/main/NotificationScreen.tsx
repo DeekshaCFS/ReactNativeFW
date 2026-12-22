@@ -14,15 +14,7 @@
 // Owner-only actions (Re-Assign / Assign Task) are intentionally not shown.
 
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  FlatList,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, FlatList, RefreshControl, Text } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { COLORS } from '../../../theme/theme';
@@ -133,9 +125,9 @@ const buildRow = (n: NotificationResultData): RowModel | null => {
 const htmlToSegments = (html: string): Segment[] => {
   const out: Segment[] = [];
   let bold = false;
-  html.split(/(<[^>]+>)/g).forEach(part => {
+  html.split(/(<[^<>]+>)/g).forEach(part => {
     if (!part) return;
-    const tag = /^<\s*(\/?)\s*([a-z0-9]+)[^>]*>$/i.exec(part);
+    const tag = /^<\s*(\/?)([a-z0-9]+)(?:[^>a-z0-9][^>]*)?>$/i.exec(part);
     if (!tag) { out.push({ text: part, bold }); return; }
     const name = tag[2].toLowerCase();
     if (name === 'b' || name === 'strong') bold = !tag[1];
@@ -170,11 +162,11 @@ export default function NotificationScreen() {
   // Same routing as tapping a task in Home / the Task tab. An InActive task past the
   // accept window opens the reject-only sheet, as in the lists.
   const openTask = useOpenTask(navigation, {
-    onLateInactive: task => navigation.navigate('TaskTracking', { task, autoReject: true }),
+    onLateInactive: task => navigation.navigate('TaskTracking', { task, initialStep: 'reject' }),
   });
 
   useEffect(() => {
-    AsyncStorage.getItem('uid').then(v => setUserId(v ? Number(v) : null));
+    void AsyncStorage.getItem('uid').then(v => setUserId(v ? Number(v) : null));
   }, []);
 
   const load = useCallback(
@@ -196,7 +188,7 @@ export default function NotificationScreen() {
   );
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   const markLocallyRead = (n: NotificationResultData) => {
@@ -229,7 +221,7 @@ export default function NotificationScreen() {
         showToast(response?.Message || 'Task details are not available.');
         return;
       }
-      markTaskNotificationRead(n, task);
+      void markTaskNotificationRead(n, task);
       markLocallyRead(n);
       openTask(task);
     } catch (error) {
@@ -240,7 +232,7 @@ export default function NotificationScreen() {
   const handleRowPress = (n: NotificationResultData) => {
     switch (n.NotificationType) {
       case 'Task':
-        openTaskNotification(n);
+        void openTaskNotification(n);
         break;
       case 'Earning':
         // Java: navigateToHomePassbookFragment()

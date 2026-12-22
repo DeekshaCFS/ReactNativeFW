@@ -1,0 +1,9 @@
+// src/utils/toText.ts
+// Turns an unknown value into display text without ever producing "[object Object]".
+export const toText = (value: unknown): string => {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') return String(value);
+  if (Array.isArray(value)) return value.map(toText).join(',');
+  return '';
+};

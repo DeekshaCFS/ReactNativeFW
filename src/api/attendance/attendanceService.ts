@@ -2,7 +2,7 @@
 // Auto-generated from URLConstant.java (Attendance endpoints actually used by the Android app)
 // Request/response types sourced from the shared DTO.zip — see attendance.types.ts
 import apiClient from '../apiClient';
-import type { AddAttendance, AddAttendanceResultData, AttendanceCheck, CheckOut, CheckOutRequest, OwnDateAttendance, OwnDateAttendanceResultData, TechMonthlyAttendance, TechMonthlyAttendanceResultData } from './attendance.types';
+import type { AddAttendance, AddAttendanceResultData, AttendanceCheck, CheckOut, CheckOutRequest, OwnDateAttendance, TechMonthlyAttendance } from './attendance.types';
 
 /**
  * Source: URLConstant.Attendance.ADD_ATTENDANCE

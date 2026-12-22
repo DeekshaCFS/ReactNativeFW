@@ -9,7 +9,6 @@ import React, {useCallback, useEffect, useState} from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -21,7 +20,7 @@ import {
 } from 'react-native';
 import Modal from '../../components/AppModal';
 import Ionicons from 'react-native-vector-icons/Ionicons';
-import {pick} from '@react-native-documents/picker';
+import {pick, types as pickerTypes} from '@react-native-documents/picker';
 import RNFS from 'react-native-fs';
 import SearchPickerModal, {type PickerOption} from '../../components/SearchPickerModal';
 import PlaceSearchModal from '../../components/PlaceSearchModal';
@@ -35,10 +34,12 @@ import {
 } from '../../api/umEmployeeList/umEmployeeListService';
 import {getDesignationType} from '../../api/umDesignations/umDesignationsService';
 import {getAllZoneList, getManagerListByServzone} from '../../api/umServiceZone/umServiceZoneService';
-import { showFailureMsg, showSuccessMsg } from '../../utils/toast';
-
+import {showFailureMsg, showSuccessMsg} from '../../utils/toast';
+import {usePdfDownload} from '../../hooks/usePdfDownload';
 import {useTranslation} from 'react-i18next';
-import { tr } from '../../i18n/tr';
+import {tr} from '../../i18n/tr';
+import { toText } from '../../utils/toText';
+
 type Props = {
   visible: boolean;
   ownerId: number;
@@ -62,15 +63,113 @@ const rows = <T,>(response: unknown): T[] => {
 
 // "2024-05-01T00:00:00" -> "01-05-2024" (Java shows dd-MM-yyyy).
 const toDisplayDate = (value: unknown): string => {
-  const text = String(value ?? '').trim();
-  const match = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const text = toText(value).trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
   return match ? `${match[3]}-${match[2]}-${match[1]}` : '';
 };
 
 // "01-05-2024" -> "2024-05-01T00:00:00"
 const toApiDate = (value: string): string | undefined => {
-  const match = value.trim().match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  const match = /^(\d{2})-(\d{2})-(\d{4})$/.exec(value.trim());
   return match ? `${match[3]}-${match[2]}-${match[1]}T00:00:00` : undefined;
+};
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
+
+type FormValues = {
+  firstName: string;
+  lastName: string;
+  hasContactNo: boolean;
+  contactNo: string;
+  email: string;
+  joiningDate: string;
+};
+
+// Same checks as Java's EditEmpFragment btnUpdate; returns the translation key of the first one that fails.
+const getFormErrorKey = ({firstName, lastName, hasContactNo, contactNo, email, joiningDate}: FormValues): string | null => {
+  if (!firstName.trim()) return 'rn_please_enter_first_name';
+  if (firstName.includes(' ')) return 'rn_space_is_not_allowed_in_first_name';
+  if (!lastName.trim()) return 'rn_please_enter_last_name';
+  if (lastName.includes(' ')) return 'rn_space_is_not_allowed_in_last_name';
+  if (hasContactNo && !/^\d{10,12}$/.test(contactNo.trim())) return 'rn_please_enter_a_valid_contact_number';
+  if (email.trim() && !EMAIL_PATTERN.test(email.trim())) return 'please_enter_valid_emailid';
+  if (joiningDate.trim() && !toApiDate(joiningDate)) return 'rn_joining_date_must_be_dd_mm_yyyy';
+  return null;
+};
+
+const toOption = (id: unknown, label: unknown): PickerOption => ({id: Number(id) || 0, label: toText(label)});
+
+// Loads the list behind one of the four pickers (empty labels are dropped by the caller).
+const fetchPickerOptions = async (
+  kind: PickerKind,
+  ownerId: number,
+  userGroupCodeId: number,
+  zoneId: number,
+): Promise<PickerOption[]> => {
+  switch (kind) {
+    case 'designation': {
+      const response = await getDesignationType({OwnerId: ownerId});
+      return rows<{DesigationId?: number; DesigationName?: string; UserGroupCodeId?: number}>(response)
+        .filter(row => !userGroupCodeId || !row.UserGroupCodeId || row.UserGroupCodeId === userGroupCodeId)
+        .map(row => toOption(row.DesigationId, row.DesigationName));
+    }
+    case 'zone': {
+      const response = await getAllZoneList({UserId: ownerId});
+      return rows<{ZoneServiceId?: number; ZoneName?: string}>(response).map(row => toOption(row.ZoneServiceId, row.ZoneName));
+    }
+    case 'manager': {
+      const response = await getManagerListByServzone({UserId: ownerId, ServiceZoneId: zoneId});
+      return rows<{EmployeeNumber?: number; FirstName?: string; LastName?: string}>(response).map(row =>
+        toOption(row.EmployeeNumber, `${row.FirstName ?? ''} ${row.LastName ?? ''}`.trim()),
+      );
+    }
+    default: {
+      const response = await getKycList({UserId: ownerId});
+      return rows<{DocTypeId?: number; DocTypeName?: string}>(response).map(row => toOption(row.DocTypeId, row.DocTypeName));
+    }
+  }
+};
+
+// A prefilled option carries a placeholder label until the user re-picks one; show that as empty.
+const pillLabel = (option: PickerOption | null, placeholderLabel: string): string =>
+  option?.label === placeholderLabel ? '' : option?.label ?? '';
+
+const getPickerTitle = (picker: PickerKind | null): string => {
+  switch (picker) {
+    case 'designation':
+      return tr('Select Designation');
+    case 'zone':
+      return 'Select Zone';
+    case 'manager':
+      return 'Select Manager';
+    default:
+      return 'Select Document';
+  }
+};
+
+const getAttachmentLabel = (attachment: {name: string; ext: string} | null): string => {
+  if (!attachment) {
+    return tr('Choose .pdf, .jpeg, .jpg, .png, .xlsx, .txt, .zip, etc. max file size is 6 MB');
+  }
+  const extension = attachment.ext ? `.${attachment.ext}` : '';
+  return `${attachment.name}${extension}`;
+};
+
+const optionOrNull = (id: unknown, label: string): PickerOption | null => (Number(id) ? {id: Number(id), label} : null);
+
+const extractEmployeeData = (response: unknown): Record<string, unknown> =>
+  (rows<Record<string, unknown>>(response)[0] ??
+    (response as {ResultData?: Record<string, unknown>} | null)?.ResultData ??
+    {}) as Record<string, unknown>;
+
+const splitFileName = (name: string) => {
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? {name: name.slice(0, dot), ext: name.slice(dot + 1)} : {name, ext: ''};
+};
+
+const isPickerCancel = (error: unknown) => {
+  const code = (error as {code?: string} | null)?.code;
+  return code === 'DOCUMENT_PICKER_CANCELED' || code === 'OPERATION_CANCELED';
 };
 
 const EditEmployeeModal: React.FC<Props> = ({
@@ -83,6 +182,7 @@ const EditEmployeeModal: React.FC<Props> = ({
   onUpdated,
 }) => {
   const {t} = useTranslation();
+  const pdf = usePdfDownload();
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -122,23 +222,21 @@ const EditEmployeeModal: React.FC<Props> = ({
         if (!active) {
           return;
         }
-        const data = (rows<Record<string, unknown>>(response)[0] ??
-          (response as {ResultData?: Record<string, unknown>} | null)?.ResultData ??
-          {}) as Record<string, unknown>;
-        setFirstName(String(data.FirstnameM ?? ''));
-        setLastName(String(data.LastnameM ?? ''));
-        setHasContactNo(data.ContactNo != null && String(data.ContactNo).trim() !== '');
-        setContactNo(String(data.ContactNo ?? '').replace('+91-', ''));
-        setEmail(String(data.EmailId ?? ''));
-        setAddress(String(data.EmpAddress ?? ''));
-        setLandmark(String(data.LandMark ?? ''));
+        const data = extractEmployeeData(response);
+        setFirstName(toText(data.FirstnameM));
+        setLastName(toText(data.LastnameM));
+        setHasContactNo(data.ContactNo != null && toText(data.ContactNo).trim() !== '');
+        setContactNo(toText(data.ContactNo).replace('+91-', ''));
+        setEmail(toText(data.EmailId));
+        setAddress(toText(data.EmpAddress));
+        setLandmark(toText(data.LandMark));
         setJoiningDate(toDisplayDate(data.JoiningDate));
         setUserGroupCodeId(Number(data.UserGroupCodeId) || 0);
-        setDesignation(Number(data.DesignationId) ? {id: Number(data.DesignationId), label: designationName || 'Designation'} : null);
-        setZone(Number(data.ServiceZoneMId) ? {id: Number(data.ServiceZoneMId), label: zoneName || 'Zone'} : null);
-        setManager(Number(data.ManagerId) ? {id: Number(data.ManagerId), label: 'Manager'} : null);
-        setKycType(Number(data.EmpDocType) ? {id: Number(data.EmpDocType), label: String(data.EmpDocument ?? 'Document')} : null);
-        setKycDocName(String(data.EmpDocument ?? ''));
+        setDesignation(optionOrNull(data.DesignationId, designationName || 'Designation'));
+        setZone(optionOrNull(data.ServiceZoneMId, zoneName || 'Zone'));
+        setManager(optionOrNull(data.ManagerId, 'Manager'));
+        setKycType(optionOrNull(data.EmpDocType, toText(data.EmpDocument ?? 'Document')));
+        setKycDocName(toText(data.EmpDocument));
       })
       .catch(error => {
         showFailureMsg(error instanceof Error ? error.message : tr('Unable to load employee details.'));
@@ -161,31 +259,7 @@ const EditEmployeeModal: React.FC<Props> = ({
       setPickerOptions([]);
       setIsPickerLoading(true);
       try {
-        let options: PickerOption[] = [];
-        if (kind === 'designation') {
-          const response = await getDesignationType({OwnerId: ownerId});
-          options = rows<{DesigationId?: number; DesigationName?: string; UserGroupCodeId?: number}>(response)
-            .filter(row => !userGroupCodeId || !row.UserGroupCodeId || row.UserGroupCodeId === userGroupCodeId)
-            .map(row => ({id: Number(row.DesigationId) || 0, label: String(row.DesigationName ?? '')}));
-        } else if (kind === 'zone') {
-          const response = await getAllZoneList({UserId: ownerId});
-          options = rows<{ZoneServiceId?: number; ZoneName?: string}>(response).map(row => ({
-            id: Number(row.ZoneServiceId) || 0,
-            label: String(row.ZoneName ?? ''),
-          }));
-        } else if (kind === 'manager') {
-          const response = await getManagerListByServzone({UserId: ownerId, ServiceZoneId: zone?.id ?? 0});
-          options = rows<{EmployeeNumber?: number; FirstName?: string; LastName?: string}>(response).map(row => ({
-            id: Number(row.EmployeeNumber) || 0,
-            label: `${row.FirstName ?? ''} ${row.LastName ?? ''}`.trim(),
-          }));
-        } else {
-          const response = await getKycList({UserId: ownerId});
-          options = rows<{DocTypeId?: number; DocTypeName?: string}>(response).map(row => ({
-            id: Number(row.DocTypeId) || 0,
-            label: String(row.DocTypeName ?? ''),
-          }));
-        }
+        const options = await fetchPickerOptions(kind, ownerId, userGroupCodeId, zone?.id ?? 0);
         setPickerOptions(options.filter(option => option.label));
       } catch {
         setPickerOptions([]);
@@ -213,7 +287,7 @@ const EditEmployeeModal: React.FC<Props> = ({
 
   const attachFile = async () => {
     try {
-      const [file] = await pick({type: ['*/*']});
+      const [file] = await pick({type: [pickerTypes.allFiles]});
       if (!file) {
         return;
       }
@@ -222,49 +296,18 @@ const EditEmployeeModal: React.FC<Props> = ({
         return;
       }
       const base64 = await RNFS.readFile(file.uri, 'base64');
-      const name = file.name || 'document';
-      const dot = name.lastIndexOf('.');
-      setAttachment({
-        name: dot > 0 ? name.slice(0, dot) : name,
-        ext: dot > 0 ? name.slice(dot + 1) : '',
-        base64,
-      });
+      setAttachment({...splitFileName(file.name || 'document'), base64});
     } catch (error) {
-      const code = (error as {code?: string} | null)?.code;
-      if (code !== 'DOCUMENT_PICKER_CANCELED' && code !== 'OPERATION_CANCELED') {
+      if (!isPickerCancel(error)) {
         showFailureMsg(t('rn_unable_to_attach_this_file'));
       }
     }
   };
 
   const handleUpdate = async () => {
-    // Same checks as Java's EditEmpFragment btnUpdate.
-    if (!firstName.trim()) {
-      showFailureMsg(t('rn_please_enter_first_name'));
-      return;
-    }
-    if (firstName.includes(' ')) {
-      showFailureMsg(t('rn_space_is_not_allowed_in_first_name'));
-      return;
-    }
-    if (!lastName.trim()) {
-      showFailureMsg(t('rn_please_enter_last_name'));
-      return;
-    }
-    if (lastName.includes(' ')) {
-      showFailureMsg(t('rn_space_is_not_allowed_in_last_name'));
-      return;
-    }
-    if (hasContactNo && !/^\d{10,12}$/.test(contactNo.trim())) {
-      showFailureMsg(t('rn_please_enter_a_valid_contact_number'));
-      return;
-    }
-    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      showFailureMsg(t('please_enter_valid_emailid'));
-      return;
-    }
-    if (joiningDate.trim() && !toApiDate(joiningDate)) {
-      showFailureMsg(t('rn_joining_date_must_be_dd_mm_yyyy'));
+    const errorKey = getFormErrorKey({firstName, lastName, hasContactNo, contactNo, email, joiningDate});
+    if (errorKey) {
+      showFailureMsg(t(errorKey));
       return;
     }
 
@@ -359,10 +402,10 @@ const EditEmployeeModal: React.FC<Props> = ({
               <Text style={styles.section}>{t('emp_details_title')}</Text>
               {input(firstName, setFirstName, 'First Name')}
               {input(lastName, setLastName, 'Last Name')}
-              {hasContactNo ? input(contactNo, setContactNo, 'Contact No', {keyboardType: 'phone-pad', maxLength: 12}) : null}
-              {showDesignation ? pill(designation?.label === 'Designation' ? '' : designation?.label ?? '', 'Select Designation', () => openPicker('designation')) : null}
-              {showZone ? pill(zone?.label === 'Zone' ? '' : zone?.label ?? '', 'Select Zone', () => openPicker('zone')) : null}
-              {showManager ? pill(manager?.label === 'Manager' ? '' : manager?.label ?? '', 'Select Manager', () => openPicker('manager')) : null}
+              {hasContactNo && input(contactNo, setContactNo, 'Contact No', {keyboardType: 'phone-pad', maxLength: 12})}
+              {showDesignation && pill(pillLabel(designation, 'Designation'), 'Select Designation', () => openPicker('designation'))}
+              {showZone && pill(pillLabel(zone, 'Zone'), 'Select Zone', () => openPicker('zone'))}
+              {showManager && pill(pillLabel(manager, 'Manager'), 'Select Manager', () => openPicker('manager'))}
 
               <Text style={styles.section}>{t('rn_other_details')}</Text>
               {/* tapping the address opens the Google Places search */}
@@ -380,17 +423,15 @@ const EditEmployeeModal: React.FC<Props> = ({
               <Text style={styles.label}>{t('rn_attach_file')}</Text>
               <TouchableOpacity style={styles.pill} onPress={attachFile}>
                 <Text style={attachment ? styles.pillValue : styles.pillPlaceholder} numberOfLines={1}>
-                  {attachment
-                    ? `${attachment.name}${attachment.ext ? `.${attachment.ext}` : ''}`
-                    : tr('Choose .pdf, .jpeg, .jpg, .png, .xlsx, .txt, .zip, etc. max file size is 6 MB')}
+                  {getAttachmentLabel(attachment)}
                 </Text>
               </TouchableOpacity>
-              {/* Existing KYC document link (Java's docTinyUrl, Linkify'd). */}
+              {/* Existing KYC document link (Java's docTinyUrl, Linkify'd), opened in-app. */}
               {/^https?:\/\//i.test(kycDocName) ? (
                 <Text
                   style={styles.docLink}
                   numberOfLines={1}
-                  onPress={() => Linking.openURL(kycDocName).catch(() => {})}>
+                  onPress={() => pdf.openFile(kycDocName, 'KYC_Document')}>
                   {kycDocName}
                 </Text>
               ) : null}
@@ -420,20 +461,15 @@ const EditEmployeeModal: React.FC<Props> = ({
       />
       <SearchPickerModal
         visible={picker !== null}
-        title={
-          picker === 'designation'
-            ? tr('Select Designation')
-            : picker === 'zone'
-            ? 'Select Zone'
-            : picker === 'manager'
-            ? 'Select Manager'
-            : 'Select Document'
-        }
+        title={getPickerTitle(picker)}
         options={pickerOptions}
         loading={isPickerLoading}
         onSelect={handlePick}
         onClose={() => setPicker(null)}
       />
+
+      {/* In-app download overlay and PDF viewer for the KYC document. */}
+      {pdf.modals}
     </Modal>
   );
 };

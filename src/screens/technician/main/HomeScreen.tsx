@@ -1,7 +1,7 @@
 // src/screens/technician/main/HomeScreen.tsx
 import {
   View, Text, StyleSheet, FlatList,
-  Pressable, ActivityIndicator, Linking,
+  Pressable, ActivityIndicator,
 } from 'react-native';
 import Modal from '../../../components/AppModal';
 import { COLORS } from '../../../theme/theme';
@@ -25,19 +25,22 @@ import type { GetPostedTaskDocFile } from '../../../api/taskList/taskList.types'
 import type { TasksListResultData as Task } from '../../../api/task/task.types';
 import { useFocusEffect } from '@react-navigation/native';
 import { useOpenTask } from '../../../hooks/useOpenTask';
-import { checkedInTodayKey } from '../../../utils/attendanceKey';
 import DisclaimerModal from '../../../components/DisclaimerModal';
 import TourTarget from '../../../tour/TourTarget';
+import {useTour} from '../../../tour/TourContext';
 import {
   getUserDisclaimer,
   acceptDisclaimer,
   isDisclaimerAcceptedResponse,
 } from '../../../api/userDisclaimer/userDisclaimerService';
 import { getCurrentLocationAndAddress } from '../../../utils/locationPermision';
+import { requestActivityRecognitionPermission } from '../../../utils/activityRecognition';
 import { showFailureMsg, showSuccessMsg, showToast } from '../../../utils/toast';
 import { prefetchFsrForTasks } from '../../../offline/offlineCache';
-
+import {usePdfDownload} from '../../../hooks/usePdfDownload';
 import {useTranslation} from 'react-i18next';
+
+import { withKeys } from '../../../utils/listKeys';
 // ── helpers ──────────────────────────────────────────────────────────────────
 
 // ── component ─────────────────────────────────────────────────────────────────
@@ -45,6 +48,7 @@ import {useTranslation} from 'react-i18next';
 export default function HomeScreen({ navigation }: any) {
   const {t} = useTranslation();
   const headerHeight = useAppHeaderHeight();
+  const pdf = usePdfDownload();
   const [filter, setFilter] = useState<'Today' | 'Week' | 'Month' | 'Year'>('Today');
   const [dropdownVisible, setDropdownVisible] = useState(false);
   const [showCheckInModal, setShowCheckInModal] = useState(false);
@@ -52,7 +56,7 @@ export default function HomeScreen({ navigation }: any) {
 
   const [token,   setToken]   = useState<string | null>(null);
   const [userId,  setUserId]  = useState<number | null>(null);
-  const [ownerId, setOwnerId] = useState<number | null>(null);
+  const [, setOwnerId] = useState<number | null>(null);
   const [name,    setName]    = useState<string | null>(null);
 
   const [taskStatusCounts, setTaskStatusCounts] = useState({
@@ -64,6 +68,9 @@ export default function HomeScreen({ navigation }: any) {
   const [refreshing,   setRefreshing]   = useState(false);
 
   const [profilePercent, setProfilePercent] = useState(0);
+  // Java hides the profile details at 100%, but the app tour spotlights this card, so keep them until it ends.
+  const {tourActive} = useTour();
+  const showProfileDetail = profilePercent !== 100 || tourActive;
 
   // Disclaimer the technician must accept before using the app (Java: checkDisclaimer /
   // acceptDisclaimer in HomeActivityNew, run once attendance is confirmed for the day).
@@ -86,16 +93,16 @@ export default function HomeScreen({ navigation }: any) {
       setOwnerId(storedOwnerId ? Number(storedOwnerId) : null);
       setName(storedName);
     };
-    loadSession();
+    void loadSession();
   }, []);
 
   useEffect(() => {
     if (token && userId) {
-      loadProfile();
-      loadUserDetails();
-      loadCountrySymbol();
+      void loadProfile();
+      void loadUserDetails();
+      void loadCountrySymbol();
       if (!attendanceChecked) {
-        checkAttendance();
+        void checkAttendance();
         setAttendanceChecked(true);
       }
     }
@@ -104,10 +111,10 @@ export default function HomeScreen({ navigation }: any) {
   useFocusEffect(
     useCallback(() => {
       if (userId) {
-        loadTodayTasks();
+        void loadTodayTasks();
         // Counts also refresh when returning from a task (accept / reject / complete)
         // and when the Today/Week/Month/Year filter changes.
-        loadTaskCounts();
+        void loadTaskCounts();
       }
     }, [userId, filter])
   );
@@ -115,10 +122,15 @@ export default function HomeScreen({ navigation }: any) {
   // Re-tapping the Home tab while already on it refreshes the screen.
   useEffect(() => {
     const unsubscribe = navigation.addListener('tabPress', () => {
-      if (navigation.isFocused() && userId) handleRefresh();
+      if (navigation.isFocused() && userId) void handleRefresh();
     });
     return unsubscribe;
   }, [navigation, userId]);
+
+  // Java TechDashboardFragmentNew: ACTIVITY_RECOGNITION is requested once, when the dashboard opens.
+  useEffect(() => {
+    void requestActivityRecognitionPermission();
+  }, []);
 
   // ── data loaders ──────────────────────────────────────────────────────────
 
@@ -163,18 +175,10 @@ export default function HomeScreen({ navigation }: any) {
   const checkAttendance = async () => {
     try {
       if (!userId) return;
-      const todayKey = checkedInTodayKey();
-      const local = await AsyncStorage.getItem(todayKey);
-      if (local === 'true') {
-        // Java runs the disclaimer check on every launch once attendance exists.
-        checkDisclaimer();
-        return;
-      }
-
+      // Java HomeActivityNew.checkAttendance(): asks the server on every launch, no local flag.
       const response = await attendanceCheck({ UserId: userId });
       if (response?.Code === '200' && response?.Message?.toLowerCase() === 'attendance already added.') {
-        await AsyncStorage.setItem(todayKey, 'true');
-        checkDisclaimer();
+        void checkDisclaimer();
       } else {
         setShowCheckInModal(true);
       }
@@ -187,6 +191,7 @@ export default function HomeScreen({ navigation }: any) {
   // as yyyy-M-d, the device's coordinates and reverse-geocoded address.
   const handleCheckIn = async () => {
     try {
+      if (!userId) return;
       const { coords, address } = await getCurrentLocationAndAddress();
       const now = new Date();
       const attendanceDate = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
@@ -208,12 +213,10 @@ export default function HomeScreen({ navigation }: any) {
       const alreadyAdded = response?.Message?.toLowerCase() === 'attendance already added.';
 
       if (response?.Code === '200') {
-        const todayKey = checkedInTodayKey();
-        await AsyncStorage.setItem(todayKey, 'true');
         setShowCheckInModal(false);
         if (!alreadyAdded) showSuccessMsg(t('check_in_successfully')); // Java: R.string.check_in_successfully
         // Java: disclaimer is checked right after a successful (or already-added) check-in.
-        checkDisclaimer();
+        void checkDisclaimer();
       } else {
         showFailureMsg(response?.Message || 'Please try again');
       }
@@ -305,13 +308,36 @@ export default function HomeScreen({ navigation }: any) {
     if (!userId) return;
     try {
       setLoadingToday(true);
-      const response = await getTodayTaskList({ UserId: userId, pageIndex: 1, AllData: true });
-      const all: Task[] = response?.ResultData || [];
+      // One request for all of today's tasks (AllData: true returns the full list).
+      // The server returns 10 tasks per page and AllData: true returns only a partial list, so
+      // request pages with AllData: false (as the Java app does) until RecordCount rows are loaded.
+      const MAX_PAGES = 30;
+      const all: Task[] = [];
+      const seen = new Set<string>();
+      let total = Infinity;
+      for (let page = 1; page <= MAX_PAGES && all.length < total; page++) {
+        const response = await getTodayTaskList({ UserId: userId, pageIndex: page, AllData: false });
+        if (typeof response?.RecordCount === 'number') total = response.RecordCount;
+        const rows: Task[] = response?.ResultData || [];
+        let added = 0;
+        for (const row of rows) {
+          const key = `${row.TaskStatus}-${row.Id}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          all.push(row);
+          added++;
+        }
+        if (rows.length === 0 || added === 0) break;
+      }
 
-      const todayStr = new Date().toDateString();
+      // Same rule as the Java app (TechDashboardFragmentNew.setResults): TaskDate must equal
+      // today's local date at midnight, as a string.
+      const now = new Date();
+      const pad = (n: number) => String(n).padStart(2, '0');
+      const todayKey = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T00:00:00`;
       const filtered = all.filter(t => {
-        const d = t.TaskDate ? new Date(t.TaskDate).toDateString() : null;
-        return d === todayStr && t.TaskStatus !== 'Completed';
+        const taskDate = String(t.TaskDate ?? '');
+        return taskDate.toLowerCase() === todayKey.toLowerCase() && t.TaskStatus !== 'Completed';
       });
 
       setTodayTasks(filtered);
@@ -399,8 +425,8 @@ export default function HomeScreen({ navigation }: any) {
       <View style={styles.circleWrapper}>
         <Svg width={ARC_SIZE} height={ARC_SIZE}>
           <Circle cx={ARC_CX} cy={ARC_CY} r={ARC_RADIUS} fill="none" stroke={COLORS.tagBlue} strokeWidth={ARC_STROKE} />
-          {arcs.map((arc, i) => arc ? (
-            <Path key={i} d={arc.path} fill="none" stroke={arc.color} strokeWidth={ARC_STROKE} strokeLinecap="round" />
+          {withKeys(arcs).map(({ item: arc, key: iKey }) => arc ? (
+            <Path key={iKey} d={arc.path} fill="none" stroke={arc.color} strokeWidth={ARC_STROKE} strokeLinecap="round" />
           ) : null)}
         </Svg>
         <View style={styles.circleLabelBox} pointerEvents="none">
@@ -420,7 +446,7 @@ export default function HomeScreen({ navigation }: any) {
     onOpenTracking: (t, options) => setTracking({ task: t, resumeOnHold: !!options?.resumeOnHold }),
     // Java rejects an InActive task more than 3 days old instead of accepting it;
     // TaskTracking opens directly on its reject step for that case.
-    onLateInactive: t => navigation.navigate('TaskTracking', { task: t, autoReject: true }),
+    onLateInactive: t => navigation.navigate('TaskTracking', { task: t, initialStep: 'reject' }),
   });
 
   // ── attachments (same as the Task tab: InActive / Completed cards show the clip icon) ──
@@ -449,11 +475,7 @@ export default function HomeScreen({ navigation }: any) {
   };
 
   const handleDownloadFile = async (url: string) => {
-    try {
-      await Linking.openURL(url);
-    } catch (err: any) {
-      showFailureMsg(err?.message || 'Could not open the file.');
-    }
+    await pdf.openFile(url, 'Attachment');
   };
 
   // ── task card ─────────────────────────────────────────────────────────────
@@ -477,7 +499,7 @@ export default function HomeScreen({ navigation }: any) {
   // ── date label for stats header ───────────────────────────────────────────
 
   const dateLabel = (() => {
-    const fmt = (d: Date) => d.toLocaleDateString('en-GB').replace(/\//g, '-');
+    const fmt = (d: Date) => d.toLocaleDateString('en-GB').replaceAll(/\//g, '-');
     const today = new Date();
     if (filter === 'Today') return fmt(today);
     if (filter === 'Week') {
@@ -511,7 +533,7 @@ export default function HomeScreen({ navigation }: any) {
       {/* White sheet */}
       <FlatList
         data={todayTasks}
-        keyExtractor={(item) => String(item.Id)}
+        keyExtractor={(item, index) => `${item.TaskStatus}-${item.Id}-${index}`}
         renderItem={renderTaskCard}
         contentContainerStyle={styles.whiteSheet}
         showsVerticalScrollIndicator={false}
@@ -519,23 +541,25 @@ export default function HomeScreen({ navigation }: any) {
         onRefresh={handleRefresh}
         ListHeaderComponent={
           <>
-            {/* Profile completion (Java hides the bar and % once the profile is 100%) */}
-            <TourTarget tourKey="profileCompletion">
-              <View style={styles.profileRow}>
-                <Pressable onPress={() => navigation.navigate('Profile')} style={styles.profileLeft}>
-                  <Text style={styles.profileTitle}>{t('profile_completion')}</Text>
-                  {profilePercent !== 100 && <Text style={styles.profileUpdate}>{t('update')}</Text>}
-                </Pressable>
-                {profilePercent !== 100 && (
+            {/* Profile completion (Java hides the whole row once the profile is 100%).
+                Only the app tour brings it back, so it can be spotlighted. */}
+            {showProfileDetail && (
+              <>
+                <View style={styles.profileRow}>
+                  <Pressable onPress={() => navigation.navigate('Profile')} style={styles.profileLeft}>
+                    {/* Left-side label is the tour target, so the spotlight sits over it. */}
+                    <TourTarget tourKey="profileCompletion">
+                      <Text style={styles.profileTitle}>{t('profile_completion')}</Text>
+                    </TourTarget>
+                    <Text style={styles.profileUpdate}>{t('update')}</Text>
+                  </Pressable>
                   <Text style={styles.profilePercentText}>{profilePercent.toFixed(1)}%</Text>
-                )}
-              </View>
-              {profilePercent !== 100 && (
+                </View>
                 <View style={styles.progressBar}>
                   <View style={[styles.progressFill, { width: `${profilePercent}%` }]} />
                 </View>
-              )}
-            </TourTarget>
+              </>
+            )}
 
             {/* Date label */}
             <View style={styles.dateRow}>
@@ -646,7 +670,7 @@ export default function HomeScreen({ navigation }: any) {
           navigation={navigation}
           onClose={() => setTracking(null)}
           onFinished={() => setTracking(null)}
-          onRejected={() => { loadTodayTasks(); loadTaskCounts(); }}
+          onRejected={() => { void loadTodayTasks(); void loadTaskCounts(); }}
         />
       )}
 
@@ -657,6 +681,9 @@ export default function HomeScreen({ navigation }: any) {
         onClose={() => setAttachmentTask(null)}
         onDownload={handleDownloadFile}
       />
+
+      {/* In-app download overlay and PDF viewer. */}
+      {pdf.modals}
     </View>
   );
 }

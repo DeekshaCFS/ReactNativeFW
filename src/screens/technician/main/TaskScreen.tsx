@@ -1,18 +1,17 @@
 // src/screens/technician/main/TaskScreen.tsx
-import { launchCameraWithPermission } from '../../../utils/cameraPermission';
+import { pickPhoto } from '../../../utils/photoPicker';
 import React, { useState, useEffect, } from 'react';
 import {
   View, Text, StyleSheet, Pressable, TextInput,
-  FlatList, ActivityIndicator, Image, Linking,
+  FlatList, ActivityIndicator, Image,
 } from 'react-native';
 import Modal from '../../../components/AppModal';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { COLORS } from '../../../theme/theme';
 import { scale, vs, sp, ms, useAppHeaderHeight } from '../../../utils/responsive';
 import TaskListCard from '../../../components/TaskListCard';
-import { getTaskListSearchNew } from '../../../api/taskList/taskListService';
+import { getTaskListSearchNew, getTaskDoc } from '../../../api/taskList/taskListService';
 import { getTaskTagList } from '../../../api/task/taskService';
-import { getTaskDoc } from '../../../api/taskList/taskListService';
 import type { GetPostedTaskDocFile } from '../../../api/taskList/taskList.types';
 import TaskAttachmentsSheet from '../../../components/TaskAttachmentsSheet';
 import TaskTrackingSheet from '../../../components/TaskTrackingSheet';
@@ -22,19 +21,21 @@ import { userPermissions } from '../../../api/userPermission/userPermissionServi
 import { downloadReport } from '../../../api/report/reportService';
 import type { TasksListResultData as Task, TagListResultData as TaskTag } from '../../../api/task/task.types';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import DrumPicker from '../../../components/DrumPicker';
+import MonthYearPickerDialog from '../../../components/MonthYearPickerDialog';
 import SearchPickerModal from '../../../components/SearchPickerModal';
 import { useFocusEffect } from '@react-navigation/native';
 import { useTaskStatus } from '../../../hooks/useTaskStatus';
 import { useOpenTask } from '../../../hooks/useOpenTask';
 import { showFailureMsg, showSuccessMsg, showToast } from '../../../utils/toast';
-
+import {usePdfDownload} from '../../../hooks/usePdfDownload';
 import {useTranslation} from 'react-i18next';
+
 export default function TaskScreen({ navigation, route }: any) {
   const {t} = useTranslation();
   const headerHeight = useAppHeaderHeight();
+  const pdf = usePdfDownload();
   const [uid, setUid] = useState<string | null>(null);
-  const [token, setToken] = useState<string | null>(null);
+  const [, setToken] = useState<string | null>(null);
   const [ownerId, setOwnerId] = useState<string | null>(null);
 
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -54,7 +55,7 @@ export default function TaskScreen({ navigation, route }: any) {
   const requestRef = React.useRef(0);
 
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const [, setRefreshing] = useState(false);
   const [sessionReady, setSessionReady] = useState(false);
   const [canDownloadReport, setCanDownloadReport] = useState(false);
 
@@ -63,7 +64,7 @@ export default function TaskScreen({ navigation, route }: any) {
   const [showMonthPicker, setShowMonthPicker] = useState(false);
 
   const errorMessageRef = React.useRef<string | null>(null);
-  const { acceptTask, rejectTask, errorMessage, wasTaskUnavailable } = useTaskStatus();
+  const { rejectTask, errorMessage, wasTaskUnavailable } = useTaskStatus();
 
   const [showLateRejectSheet, setShowLateRejectSheet] = useState(false);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
@@ -73,8 +74,6 @@ export default function TaskScreen({ navigation, route }: any) {
 
   const formatMonthYear = (date: Date) =>
     date.toLocaleString('en-IN', { month: 'short', year: 'numeric' });
-
-  const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
   const getLast6Months = () => {
     const result: { month: number; year: number }[] = [];
@@ -86,38 +85,24 @@ export default function TaskScreen({ navigation, route }: any) {
     return result.reverse();
   };
 
-  const last6        = getLast6Months();
-  const monthOptions = last6.map(d => MONTH_NAMES[d.month]);
-  const yearOptions  = [...new Set(last6.map(d => String(d.year)))];
-
-  const [tempMonthIdx, setTempMonthIdx] = useState(
-    last6.findIndex(d => d.month === new Date().getMonth() && d.year === new Date().getFullYear())
-  );
-  const [tempYearIdx, setTempYearIdx] = useState(
-    yearOptions.indexOf(String(new Date().getFullYear()))
-  );
+  const last6 = getLast6Months();
+  const last6Years = last6.map(d => d.year);
 
   const takePhoto = async (
     list: { uri: string; base64?: string }[],
     setList: React.Dispatch<React.SetStateAction<{ uri: string; base64?: string }[]>>,
     index: number,
   ) => {
-    const result = await launchCameraWithPermission({ mediaType: 'photo', includeBase64: true, quality: 0.7 });
-    if (result.assets?.[0]) {
-      const asset = result.assets[0];
-      const updated = [...list];
-      updated[index] = { uri: asset.uri!, base64: asset.base64 };
-      setList(updated);
+    const asset = await pickPhoto('camera');
+    if (asset) {
+      setList(prev => {
+        const updated = [...prev];
+        updated[index] = { uri: asset.uri!, base64: asset.base64 };
+        return updated;
+      });
     }
   };
 
-  const fetchTags = async () => {
-    if (!ownerId) return;
-    try {
-      const response = await getTaskTagList({ UserId: ownerId });
-      setTagList(response.ResultData || []);
-    } catch (err: any) { /* silent */ }
-  };
 
   useEffect(() => {
     setStatusList([
@@ -133,8 +118,10 @@ export default function TaskScreen({ navigation, route }: any) {
 
   useFocusEffect(
     React.useCallback(() => {
-      if (sessionReady && uid && ownerId) fetchTasks(1, true);
-    }, [sessionReady, uid, ownerId, selectedStatus, selectedTag, search, selectedDate])
+      if (!sessionReady) return;
+      if (uid) void fetchTasks(1, true);
+      else setLoading(false); // no session -> never leave the spinner up
+    }, [sessionReady, uid, selectedStatus, selectedTag, search, selectedDate])
   );
 
   // Java (MainTaskFragmentNew): isAllData is false only for the default view -- no status
@@ -148,7 +135,7 @@ export default function TaskScreen({ navigation, route }: any) {
   const PAGE_FILL = 10;
 
   const fetchTasks = async (page = 1, reset = false) => {
-    if (!uid || !ownerId) return;
+    if (!uid) { setLoading(false); setRefreshing(false); return; }
     if (!reset && (fetchingRef.current || !hasMoreRef.current)) return;
 
     const requestId = ++requestRef.current;
@@ -204,7 +191,9 @@ export default function TaskScreen({ navigation, route }: any) {
         const seen = new Set(reset ? [] : prev.map(t => t.Id));
         return sortByIdDesc([...(reset ? [] : prev), ...collected.filter(t => !seen.has(t.Id))]);
       });
-    } catch (err: any) { /* silent */ }
+    } catch (err: any) {
+      showFailureMsg(err?.message || t('rn_something_went_wrong_please_try_again'));
+    }
     finally {
       if (requestId === requestRef.current) {
         fetchingRef.current = false;
@@ -218,9 +207,7 @@ export default function TaskScreen({ navigation, route }: any) {
     const loadSession = async () => {
       const storedToken   = await AsyncStorage.getItem('token');
       const storedUid     = await AsyncStorage.getItem('uid');
-      const storedOwnerId =
-        await AsyncStorage.getItem('owner_id') ||
-        await AsyncStorage.getItem('owner_id');
+      const storedOwnerId = await AsyncStorage.getItem('owner_id');
 
       setToken(storedToken);
       setUid(storedUid);
@@ -242,15 +229,17 @@ export default function TaskScreen({ navigation, route }: any) {
         } catch { /* silent — download icon just stays hidden */ }
       }
     };
-    loadSession();
+    void loadSession();
   }, []);
 
+  // Fetches the task report link, then downloads it with the loading overlay and opens it in the
+  // in-app viewer (or the device's apps for non-PDF files).
   const handleDownloadReport = async (task: Task) => {
     if (!uid) return;
     try {
       const res = await downloadReport({ UserId: Number(uid), TaskID: task.Id });
       if (res.Code === '200' && res.Message) {
-        await Linking.openURL(res.Message);
+        await pdf.openFile(res.Message, `Task_Report_${task.Id}`);
       } else {
         showFailureMsg(res.Message || 'Could not generate the report.');
       }
@@ -285,11 +274,7 @@ export default function TaskScreen({ navigation, route }: any) {
   };
 
   const handleDownloadFile = async (url: string) => {
-    try {
-      await Linking.openURL(url);
-    } catch (err: any) {
-      showFailureMsg(err?.message || 'Could not open the file.');
-    }
+    await pdf.openFile(url, 'Attachment');
   };
 
   // Java: the red FAB opens the Sync screen, or says there is nothing to sync.
@@ -308,7 +293,7 @@ export default function TaskScreen({ navigation, route }: any) {
     setSelectedStatus(null);
     setSearch('');
     setSelectedDate(new Date());
-    fetchTasks(1, true);
+    void fetchTasks(1, true);
   };
 
   // Re-tapping the Task tab while already on it refreshes the screen.
@@ -344,7 +329,7 @@ export default function TaskScreen({ navigation, route }: any) {
         if (wasTaskUnavailable()) {
           // Java refreshes the list when the task no longer exists.
           closeLateRejectSheet();
-          fetchTasks(1, true);
+          void fetchTasks(1, true);
         }
         showFailureMsg(errorMessageRef.current ?? 'Failed to reject task');
         return;
@@ -359,7 +344,7 @@ export default function TaskScreen({ navigation, route }: any) {
 
       closeLateRejectSheet();
 
-      fetchTasks(1, true);
+      void fetchTasks(1, true);
 
       showSuccessMsg(t('rn_task_rejected_successfully'));
     } catch (err: any) {
@@ -474,9 +459,10 @@ export default function TaskScreen({ navigation, route }: any) {
           </Pressable>
         </View>
 
-        {loading ? (
+        {loading && (
           <ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: vs(40) }} />
-        ) : tasks.length === 0 ? (
+        )}
+        {!loading && tasks.length === 0 && (
           <View style={styles.emptyContainer}>
             <Image
               source={require('../../../../assets/images/noresultfound.png')}
@@ -484,7 +470,8 @@ export default function TaskScreen({ navigation, route }: any) {
               resizeMode="contain"
             />
           </View>
-        ) : (
+        )}
+        {!loading && tasks.length > 0 && (
           <FlatList
             data={tasks}
             keyExtractor={(item, index) =>
@@ -548,31 +535,23 @@ export default function TaskScreen({ navigation, route }: any) {
         onClose={() => setActiveDropdown(null)}
       />
 
-      {/* MONTH PICKER MODAL */}
-      <Modal visible={showMonthPicker} transparent animationType="fade">
-        <Pressable style={styles.overlay} onPress={() => setShowMonthPicker(false)} />
-        <View style={styles.centerModal}>
-          <View style={{ flexDirection: 'row', paddingHorizontal: scale(16) }}>
-            <DrumPicker data={monthOptions} selectedIndex={tempMonthIdx} onSelect={setTempMonthIdx} />
-            <DrumPicker data={yearOptions} selectedIndex={tempYearIdx} onSelect={setTempYearIdx} />
-          </View>
-          <View style={{ flexDirection: 'row', borderTopWidth: 1, borderColor: '#eee', marginTop: vs(12) }}>
-            <Pressable style={{ flex: 1, paddingVertical: vs(14), alignItems: 'center' }} onPress={() => setShowMonthPicker(false)}>
-              <Text style={{ fontSize: sp(15), color: '#888' }}>{t('cancel')}</Text>
-            </Pressable>
-            <Pressable
-              style={{ flex: 1, paddingVertical: vs(14), alignItems: 'center' }}
-              onPress={() => {
-                const selected = last6[tempMonthIdx];
-                if (selected) setSelectedDate(new Date(selected.year, selected.month, 1));
-                setShowMonthPicker(false);
-              }}
-            >
-              <Text style={{ fontSize: sp(15), color: COLORS.primary, fontWeight: '600' }}>{t('qr_code_positive_button_know')}</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
+      {/* MONTH PICKER — same shared dialog and holo variant as the admin Task screen */}
+      <MonthYearPickerDialog
+        visible={showMonthPicker}
+        variant="holo"
+        minYear={Math.min(...last6Years)}
+        maxYear={Math.max(...last6Years)}
+        allowedMonths={last6.map(d => ({month: d.month, year: d.year}))}
+        activatedMonth={selectedDate.getMonth()}
+        activatedYear={selectedDate.getFullYear()}
+        onCancel={() => setShowMonthPicker(false)}
+        onConfirm={(m, y) => {
+          setShowMonthPicker(false);
+          if (last6.some(d => d.month === m && d.year === y)) {
+            setSelectedDate(new Date(y, m, 1));
+          }
+        }}
+      />
 
       {/* LATE REJECT SHEET */}
       <Modal visible={showLateRejectSheet} transparent animationType="slide">
@@ -621,6 +600,9 @@ export default function TaskScreen({ navigation, route }: any) {
           )}
         </View>
       </Modal>
+
+      {/* In-app download overlay and PDF viewer. */}
+      {pdf.modals}
     </View>
   );
 }

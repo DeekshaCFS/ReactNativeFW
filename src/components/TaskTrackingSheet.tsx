@@ -1,23 +1,21 @@
+import { numpadAccessoryId } from './NumpadDoneBar';
 // src/components/TaskTrackingSheet.tsx
 //
 // Java TaskDialogNew.acceptTaskDialog (dialog_accept_task.xml): a bottom-gravity dialog shown
 // over whichever screen the technician tapped the task on (Home / Task tab), so it is hosted
 // in place by those screens; TaskTrackingScreen only hosts it for the remaining entry points
 // (notification, late reject, resume deep links).
-import { launchCameraWithPermission } from '../utils/cameraPermission';
+import { pickPhoto } from '../utils/photoPicker';
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  View, Text, StyleSheet, Pressable, Image, TouchableOpacity,
-  ScrollView, TextInput, Linking,
-} from 'react-native';
+import { View, Text, StyleSheet, Pressable, Image, ScrollView, TextInput, Linking } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import Modal from './AppModal';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { COLORS } from '../theme/theme';
 import type { TasksListResultData as Task } from '../api/task/task.types';
 import { useTaskStatus } from '../hooks/useTaskStatus';
+import { startTaskTracking } from '../tracking/trackingController';
 import { scale, vs, sp, ms } from '../utils/responsive';
-import { launchImageLibrary } from 'react-native-image-picker';
 import { showFailureMsg, showToast } from '../utils/toast';
 
 import {useTranslation} from 'react-i18next';
@@ -35,7 +33,7 @@ const REASON_FOCUS_GREEN = '#2a7d6f';
 
 const handleCallTask = (task: Task) => {
   const phone = task.ContactNo ?? task.TechContactNo;
-  if (phone) Linking.openURL(`tel:${phone}`);
+  if (phone) void Linking.openURL(`tel:${phone}`);
   else showToast(i18n.t('contact_no_is_not_available'));
 };
 
@@ -87,7 +85,8 @@ const AmcIcon = ({ width, height }: { width: number; height: number }) => (
 
 type Props = {
   task: Task;
-  autoReject?: boolean;
+  // 'reject' opens straight on the reject step (a late task); there is no actions step to go back to.
+  initialStep?: 'actions' | 'reject';
   resumeOnHold?: boolean;
   navigation: any;
   /** Dialog dismissed without going anywhere (close icon, hardware back, rejected). */
@@ -99,10 +98,10 @@ type Props = {
 };
 
 export default function TaskTrackingSheet({
-  task, autoReject = false, resumeOnHold = false, navigation, onClose, onFinished, onRejected,
+  task, initialStep = 'actions', resumeOnHold = false, navigation, onClose, onFinished, onRejected,
 }: Props) {
   const {t} = useTranslation();
-  const [sheetStep, setSheetStep] = useState<'actions' | 'reject'>(autoReject ? 'reject' : 'actions');
+  const [sheetStep, setSheetStep] = useState<'actions' | 'reject'>(initialStep);
   const [sheetVisible, setSheetVisible] = useState(true);
   const [selectedReason, setSelectedReason] = useState<string | null>(null);
   const [rejectNote, setRejectNote] = useState('');
@@ -132,18 +131,24 @@ export default function TaskTrackingSheet({
     setShowPhotoSourceModal(true);
   };
 
-  const handlePhotoSource = async (source: 'camera' | 'gallery') => {
-    setShowPhotoSourceModal(false);
+  const pendingSourceRef = useRef<'camera' | 'gallery' | null>(null);
+
+  const chooseSource = (source: 'camera' | 'gallery') => {
+    pendingSourceRef.current = source;
+    setShowPhotoSourceModal(false); // the picker is launched from onDismiss below
+  };
+
+  // Runs only after the source dialog has fully closed (see ImageSourceHost for why).
+  const handlePhotoSource = async () => {
+    const source = pendingSourceRef.current;
+    pendingSourceRef.current = null;
+    if (!source) return;
     const index = pendingPhotoIndexRef.current;
     if (index === null) return;
     pendingPhotoIndexRef.current = null;
 
-    const result = source === 'camera'
-      ? await launchCameraWithPermission({ mediaType: 'photo', includeBase64: true, quality: 0.7 })
-      : await launchImageLibrary({ mediaType: 'photo', includeBase64: true, quality: 0.7 });
-
-    const asset = result.assets?.[0];
-    if (!asset?.uri) return;
+    const asset = await pickPhoto(source);
+    if (!asset) return;
 
     setRejectPhotos(prev => {
       const updated = [...prev];
@@ -154,7 +159,7 @@ export default function TaskTrackingSheet({
 
   const handleAccept = async (responseCode?: string) => {
     if (!isResumeFlow && task.ResponseCode && Number(task.ResponseCode) !== 0) {
-      if (!responseCode || !responseCode.trim()) {
+      if (!responseCode?.trim()) {
         showFailureMsg(t('rn_please_enter_the_response_code'));
         return;
       }
@@ -175,6 +180,8 @@ export default function TaskTrackingSheet({
       return;
     }
 
+    // Java setupAlarm(120000): location every 2 min and GPS/battery every 15 min start on accept.
+    void startTaskTracking(userId, Number(task.Id));
     setSheetVisible(false);
     onFinished?.();
     // Java swaps fragments without a back stack, so "back" from the next step must not land
@@ -253,9 +260,9 @@ export default function TaskTrackingSheet({
   };
 
   // Android hardware back: one step back inside the sheet (reject -> actions), otherwise
-  // leave. A late-task reject (autoReject) has no "actions" step to return to.
+  // leave. A late-task reject (initialStep 'reject') has no "actions" step to return to.
   const handleBack = () => {
-    if (sheetStep === 'reject' && !autoReject) {
+    if (sheetStep === 'reject' && initialStep !== 'reject') {
       setSheetStep('actions');
     } else {
       onClose();
@@ -308,9 +315,10 @@ export default function TaskTrackingSheet({
 
       <ImageSourceDialog
         visible={showPhotoSourceModal}
-        onCamera={() => handlePhotoSource('camera')}
-        onGallery={() => handlePhotoSource('gallery')}
+        onCamera={() => chooseSource('camera')}
+        onGallery={() => chooseSource('gallery')}
         onClose={() => setShowPhotoSourceModal(false)}
+        onDismiss={handlePhotoSource}
       />
     </>
   );
@@ -365,8 +373,9 @@ function ResponseCodeInput({ value, onChange }: { value: string; onChange: (v: s
         <TextInput
           ref={inputRef}
           value={value}
-          onChangeText={t => onChange(t.replace(/[^0-9]/g, '').slice(0, 4))}
+          onChangeText={t => onChange(t.replace(/\D/g, '').slice(0, 4))}
           keyboardType="number-pad"
+          inputAccessoryViewID={numpadAccessoryId("number-pad")}
           maxLength={4}
           style={styles.codeHiddenInput}
           caretHidden

@@ -10,7 +10,6 @@ import { launchCameraWithPermission } from '../../utils/cameraPermission';
 import React, {useEffect, useState} from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -18,7 +17,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import Modal from '../../components/AppModal';
@@ -26,13 +24,13 @@ import Ionicons from 'react-native-vector-icons/Ionicons';
 import {OutlinedInput} from '../../components/OutlinedInput';
 import {launchImageLibrary, type Asset} from 'react-native-image-picker';
 import {COLORS} from '../../theme/theme';
-import {ms, scale, sp, vs} from '../../utils/responsive';
+import {ms, sp} from '../../utils/responsive';
 import {ensureSuccess} from '../../utils/apiResponse';
 import {
   postServiceCategoryList,
   postServiceSubCategoryList,
 } from '../../api/services/servicesService';
-import { showToast } from '../../utils/toast';
+import { showSuccessMsg, showToast } from '../../utils/toast';
 
 import {useTranslation} from 'react-i18next';
 import { showImageSourceDialog } from '../../components/ImageSourceHost';
@@ -54,6 +52,21 @@ type Props = {
   editing?: EditingServiceGroup | null;
   onClose: () => void;
   onSaved: () => void;
+};
+
+// Same image the list card shows; falls back to the card's default if the photo fails to load.
+// Java's empty-image placeholder (drawable/ic_camera.png), also used if the saved photo fails to load.
+const CAMERA_ICON = require('../../../assets/images/ic_camera.png');
+const CardImage = ({uri, style}: {uri: string; style: any}) => {
+  const [failed, setFailed] = useState(false);
+  return (
+    <Image
+      source={failed ? CAMERA_ICON : {uri}}
+      style={style}
+      resizeMode="cover"
+      onError={() => setFailed(true)}
+    />
+  );
 };
 
 type PickedImage = {
@@ -79,7 +92,6 @@ const AddEditServiceGroupModal: React.FC<Props> = ({
   const [error, setError] = useState<string | null>(null);
 
   const isEditing = !!editing;
-  const title = kind === 'category' ? 'Service Category' : 'Service Sub-Category';
 
   useEffect(() => {
     if (!visible) return;
@@ -135,34 +147,46 @@ const AddEditServiceGroupModal: React.FC<Props> = ({
     setError(null);
     setSubmitting(true);
     try {
+      let response: {Message?: unknown} | undefined;
+      // Java (addCategory/addSubCategory): send the image name+base64 only when a photo was picked,
+      // otherwise send an empty ServiceTypeCategoryImage / ServiceTypeSubCategoryImage.
       if (kind === 'category') {
-        await ensureSuccess(
+        const categoryImage = image
+          ? {CategoryImageFileBase64Str: image.base64, CategoryImageFileName: image.fileName}
+          : {ServiceTypeCategoryImage: ''};
+        response = ensureSuccess(
           await postServiceCategoryList({
             ServiceTypeCategoryId: editing?.id,
             ServiceTypeCategoryName: name.trim(),
             ServiceTypeCategoryDescription: description.trim(),
-            CategoryImageFileBase64Str: image?.base64,
-            CategoryImageFileName: image?.fileName,
+            ...categoryImage,
             UserId: ownerId,
             CreatedBy: ownerId,
             UpdatedBy: ownerId,
           }),
         );
       } else {
-        await ensureSuccess(
+        const subImage = image
+          ? {SubCategoryImageFileBase64Str: image.base64, SubCategoryImageName: image.fileName}
+          : {ServiceTypeSubCategoryImage: ''};
+        response = ensureSuccess(
           await postServiceSubCategoryList({
             ServiceTypeSubCategoryId: editing?.id,
             ServiceTypeCategoryId: categoryId,
             ServiceTypeSubCategoryName: name.trim(),
             ServiceTypeSubCategoryDescription: description.trim(),
-            SubCategoryImageFileBase64Str: image?.base64,
-            SubCategoryImageName: image?.fileName,
+            ...subImage,
             UserId: ownerId,
             CreatedBy: ownerId,
             UpdatedBy: ownerId,
           } as unknown as Parameters<typeof postServiceSubCategoryList>[0]),
         );
       }
+      const label = kind === 'category' ? 'Category' : 'Sub-category';
+      showSuccessMsg(
+        String(response?.Message ?? '').trim() ||
+          `${label} ${isEditing ? 'updated' : 'added'} successfully.`,
+      );
       onSaved();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
@@ -174,6 +198,13 @@ const AddEditServiceGroupModal: React.FC<Props> = ({
   // dialog_add_category.xml / dialog_add_sub_category.xml: 25dp-corner card, dark gradient_addtask
   // header (22sp white title + close), outlined name pill, 100dp "Add/Capture Image" box, 100dp
   // description pill, dark Add/Update pill and a red Cancel.
+  let preview: React.ReactNode = <Image source={CAMERA_ICON} style={styles.imagePreview} resizeMode="contain" />;
+  if (image) {
+    preview = <CardImage key={image.uri} uri={image.uri} style={styles.imagePreview} />;
+  } else if (editing?.image && String(editing.image).trim().toUpperCase() !== 'NA') {
+    preview = <CardImage key={editing.image} uri={editing.image} style={styles.imagePreview} />;
+  }
+
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -197,16 +228,7 @@ const AddEditServiceGroupModal: React.FC<Props> = ({
               />
 
               <Pressable style={styles.imageBox} onPress={showImagePickerOptions}>
-                {image ? (
-                  <Image source={{uri: image.uri}} style={styles.imagePreview} resizeMode="cover" />
-                ) : editing?.image ? (
-                  <Image source={{uri: editing.image}} style={styles.imagePreview} resizeMode="cover" />
-                ) : (
-                  <>
-                    <Ionicons name="image-outline" size={ms(34)} color={COLORS.lightGray} />
-                    <Text style={styles.imageHint}>{t('add_capture_image')}</Text>
-                  </>
-                )}
+                {preview}
               </Pressable>
 
               <OutlinedInput
@@ -228,7 +250,7 @@ const AddEditServiceGroupModal: React.FC<Props> = ({
                     setError('Please enter the name and description.');
                     return;
                   }
-                  handleSubmit();
+                  void handleSubmit();
                 }}
                 disabled={submitting}>
                 {submitting ? (
@@ -302,7 +324,6 @@ const styles = StyleSheet.create({
     marginBottom: ms(20),
   },
   imagePreview: {width: '100%', height: '100%'},
-  imageHint: {color: COLORS.lightGray, fontSize: sp(16), marginTop: ms(2)},
   errorText: {color: '#DC2626', fontSize: sp(13), marginBottom: ms(10), textAlign: 'center'},
   submitButton: {
     height: ms(52),

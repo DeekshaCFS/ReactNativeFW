@@ -20,6 +20,7 @@ import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-na
 import type {BottomTabNavigationProp} from '@react-navigation/bottom-tabs';
 import { HEADER_CONTENT_HEIGHT } from '../../components/AppHeader';
 import { useDoubleBackExit } from '../../hooks/useDoubleBackExit';
+import { useTour } from '../../tour/TourContext';
 import { ms, sp } from '../../utils/responsive';
 import {
   getCurrentUserProfile,
@@ -68,6 +69,9 @@ const OwnerDashboard = OwnerDashboardScreen as React.ComponentType<{
   onEarningsPress?: () => void;
   onAmcStatusPress?: () => void;
   onAttendancePress?: () => void;
+  profileCompletionPercent?: number;
+  showProfileCompletion?: boolean;
+  onProfilePress?: () => void;
 }>;
 
 const DASHBOARD_FILTERS: DayFilter[] = ['Today', 'Week', 'Month', 'Year'];
@@ -134,6 +138,7 @@ const AdminHomeScreen = ({ onCreateTask }: AdminHomeScreenProps) => {
   // `addEnquiryTrigger` to the CRM tab.
   const [addAmcTrigger, setAddAmcTrigger] = useState(0);
   const [selectedDrawerLabel, setSelectedDrawerLabel] = useState('Dashboard');
+  const [drawerVisit, setDrawerVisit] = useState(0);
   const [isUserDetailsLoading, setIsUserDetailsLoading] = useState(false);
 
   // The real Drawer (CustomDrawerContent) opens sections here via a
@@ -141,11 +146,17 @@ const AdminHomeScreen = ({ onCreateTask }: AdminHomeScreenProps) => {
   useEffect(() => {
     const section = route.params?.drawerSection;
     if (section) {
+      // Only the FAB's "Add AMC" sends addAmcTrigger. Any other way into a section (the drawer)
+      // must not carry a leftover trigger, or the AMC dashboard opens the Add AMC sheet on mount.
+      if (!route.params?.addAmcTrigger) {
+        setAddAmcTrigger(0);
+      }
       setSelectedDrawerLabel(section);
+      setDrawerVisit(prev => prev + 1);
       // Clear it so re-selecting the same drawer item still fires next time.
       navigation.setParams({ drawerSection: undefined });
     }
-  }, [route.params?.drawerSection, navigation]);
+  }, [route.params?.drawerSection, route.params?.addAmcTrigger, navigation]);
 
   // This tab stays mounted and remembers the drawer section it was showing (AMC, Item Inventory,
   // Leads...). Tapping the Home tab -- from a section, from another tab or from a pushed screen like
@@ -172,14 +183,14 @@ const AdminHomeScreen = ({ onCreateTask }: AdminHomeScreenProps) => {
   const [isDashboardFilterOpen, setIsDashboardFilterOpen] = useState(false);
 
   const ownerId = getCurrentUserId();
-  const preferredLanguage = useMemo(() => getCurrentPreferredLanguage(), []);
 
   const toolbarTitle = useMemo(
-    () =>
-      // Java leaves the toolbar on "FieldWeb" while Passbook is open.
-      selectedDrawerLabel !== 'Dashboard' && selectedDrawerLabel !== 'Passbook'
-        ? (selectedDrawerLabel === 'Brand Management' ? 'Brand Config' : selectedDrawerLabel)
-        : 'FieldWeb',
+    () => {
+      if (selectedDrawerLabel === 'Dashboard') {
+        return 'FieldWeb';
+      }
+      return selectedDrawerLabel === 'Brand Management' ? 'Brand Config' : selectedDrawerLabel;
+    },
     [selectedDrawerLabel],
   );
 
@@ -256,13 +267,14 @@ const AdminHomeScreen = ({ onCreateTask }: AdminHomeScreenProps) => {
     return Number.isFinite(parsed) ? parsed : 0;
   }, [userDetails]);
 
+  // Java hides the profile bar at 100%, but the app tour spotlights it, so keep it visible until the tour ends.
+  const {tourActive} = useTour();
+  const showProfileCompletion = (profileCompletionPercent > 0 && profileCompletionPercent < 100) || tourActive;
+
   const greetingText = useMemo(() => {
     return `${i18n.t('rn_hello')}, ${firstName}`;
   }, [firstName, i18n.language]);
 
-  const primaryContact = useMemo(() => {
-    return formatPrimaryContact(userDetails);
-  }, [userDetails]);
 
   const profileImageUri = useMemo(() => {
     if (useDefaultAvatar) {
@@ -310,7 +322,7 @@ const AdminHomeScreen = ({ onCreateTask }: AdminHomeScreenProps) => {
       }
     };
 
-    loadUserDetails();
+    void loadUserDetails();
 
     return () => {
       isMounted = false;
@@ -341,7 +353,7 @@ const AdminHomeScreen = ({ onCreateTask }: AdminHomeScreenProps) => {
       }
     };
 
-    loadCountrySymbol();
+    void loadCountrySymbol();
 
     return () => {
       isMounted = false;
@@ -358,6 +370,7 @@ const AdminHomeScreen = ({ onCreateTask }: AdminHomeScreenProps) => {
     if (isItemInventorySection) {
       return (
         <ItemInventoryTabHost
+          key={drawerVisit}
           ownerId={ownerId}
           isFieldWorker={isFieldWorkerUser}
         />
@@ -365,28 +378,29 @@ const AdminHomeScreen = ({ onCreateTask }: AdminHomeScreenProps) => {
     }
 
     if (isPassbookSection) {
-      return <PassbookExpenditureTabHost userId={ownerId} />;
+      return <PassbookExpenditureTabHost key={drawerVisit} userId={ownerId} />;
     }
 
     if (isLeadSection) {
-      return <LeadList userId={ownerId} />;
+      return <LeadList key={drawerVisit} userId={ownerId} />;
     }
 
     if (isAccountsSection) {
-      return <AccountsScreen ownerId={ownerId} />;
+      return <AccountsScreen key={drawerVisit} ownerId={ownerId} />;
     }
 
     if (isServicesSection) {
-      return <ServiceCategoryTabHost ownerId={ownerId} />;
+      return <ServiceCategoryTabHost key={drawerVisit} ownerId={ownerId} />;
     }
 
     if (isBrandManagementSection) {
-      return <BrandModelTabHost ownerId={ownerId} />;
+      return <BrandModelTabHost key={drawerVisit} ownerId={ownerId} />;
     }
 
     if (isAMCSection) {
       return (
         <AMCDashboardScreen
+          key={drawerVisit}
           ownerId={ownerId}
           openAddAmcTrigger={addAmcTrigger}
         />
@@ -410,6 +424,9 @@ const AdminHomeScreen = ({ onCreateTask }: AdminHomeScreenProps) => {
         ownerId={ownerId}
         filter={dashboardFilter}
         onCreateTask={onCreateTask}
+        profileCompletionPercent={profileCompletionPercent}
+        showProfileCompletion={showProfileCompletion}
+        onProfilePress={() => (navigation as any).navigate('Profile')}
         // Matches Java's Earnings tap -> HomePassbookFragmentNew: jump to
         // the Passbook section of this same screen.
         onEarningsPress={() => setSelectedDrawerLabel('Passbook')}
@@ -465,28 +482,6 @@ const AdminHomeScreen = ({ onCreateTask }: AdminHomeScreenProps) => {
               <Text style={styles.headerLoaderText}>
                 {t('rn_refreshing_profile')}
               </Text>
-            </View>
-          ) : null}
-          {/* Java's owner_home_fragment_new: profileCompletion bar, hidden
-              once the profile reaches 100% (OwnerDashboardFragment). */}
-          {profileCompletionPercent > 0 && profileCompletionPercent < 100 ? (
-            <View style={styles.profileCompletionRow}>
-              <View style={styles.profileCompletionBarTrack}>
-                <View
-                  style={[
-                    styles.profileCompletionBarFill,
-                    {width: `${Math.min(100, profileCompletionPercent)}%`},
-                  ]}
-                />
-              </View>
-              <Text style={styles.profileCompletionText}>
-                {t('title_profile')} {Math.round(profileCompletionPercent)}%
-              </Text>
-              <Pressable
-                onPress={() => (navigation as any).navigate('Profile')}
-              >
-                <Text style={styles.profileCompletionUpdate}>{t('update')}</Text>
-              </Pressable>
             </View>
           ) : null}
         </View>
@@ -681,35 +676,6 @@ const styles = StyleSheet.create({
     marginLeft: ms(8),
     color: '#FFFFFF',
     fontSize: sp(12),
-  },
-  profileCompletionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: ms(10),
-  },
-  profileCompletionBarTrack: {
-    flex: 1,
-    height: ms(6),
-    borderRadius: ms(3),
-    backgroundColor: 'rgba(255,255,255,0.35)',
-    overflow: 'hidden',
-    marginRight: ms(8),
-  },
-  profileCompletionBarFill: {
-    height: '100%',
-    borderRadius: ms(3),
-    backgroundColor: '#FFFFFF',
-  },
-  profileCompletionText: {
-    color: '#FFFFFF',
-    fontSize: sp(11),
-    marginRight: ms(10),
-  },
-  profileCompletionUpdate: {
-    color: '#FFFFFF',
-    fontSize: sp(11),
-    fontWeight: '700',
-    textDecorationLine: 'underline',
   },
   homeScrollView: {
     flex: 1,

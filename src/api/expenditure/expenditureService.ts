@@ -2,7 +2,7 @@
 // Auto-generated from URLConstant.java (Expenditure endpoints actually used by the Android app)
 // Request/response types sourced from the shared DTO.zip — see expenditure.types.ts
 import apiClient from '../apiClient';
-import type { AddCredit, AddExpense, DeductBalance, ExpenseDetails, ExpenseDetailsResultData, ExpenseTechList, ExpenseTechListResultData } from './expenditure.types';
+import type { AddCredit, AddExpense, DeductBalance, ExpenseDetails, ExpenseTechList } from './expenditure.types';
 
 // Java's Expenditure/AddCredit, Expenditure/AddDeduction and
 // Expenditure/AddExpense are all @FormUrlEncoded — posting a JSON body

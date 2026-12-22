@@ -13,9 +13,8 @@ import {
   ActivityIndicator,
   Image,
 } from 'react-native';
-import Modal from '../../../components/AppModal';
 import Ionicons from 'react-native-vector-icons/Ionicons';
-import DateTimePicker, { DateTimePickerChangeEvent } from '@react-native-community/datetimepicker';
+import AppDateTimePicker from '../../../components/AppDateTimePicker';
 import { COLORS } from '../../../theme/theme';
 import { ms, sp, useAppHeaderHeight } from '../../../utils/responsive';
 import SearchPickerModal, { PickerOption } from '../../../components/SearchPickerModal';
@@ -23,12 +22,12 @@ import { ClosePopupIcon } from '../../../components/TaskTrackingSheet';
 import { UploadAttachmentIcon } from '../../../components/DialogIcons';
 import { getLargeItemAssignedUnassigned } from '../../../api/item/itemService';
 import { postFocDetails, getFocAttachmentList } from '../../../api/focItemRequest/focItemRequestService';
-import { pick } from '@react-native-documents/picker';
+import { pick, types as pickerTypes } from '@react-native-documents/picker';
 import RNFS from 'react-native-fs';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { showToast } from '../../../utils/toast';
 import DecimalInput from '../../../components/DecimalInput';
-
+import { uniqueNumericId } from '../../../utils/uniqueId';
 import {useTranslation} from 'react-i18next';
 import { tr } from '../../../i18n/tr';
 // Local request-body shapes for FOC_Item_Request/Add_FOC_Request_Details — kept
@@ -119,7 +118,7 @@ type DateField = 'invoiceDate' | 'installDate';
 // ─── Blank item factory ───────────────────────────────────────────────────────
 
 const blankItem = (): RequestItem => ({
-  id: Date.now() + Math.random(),
+  id: uniqueNumericId(),
   itemName: '',
   itemNameId: null,
   quantity: '1',
@@ -163,7 +162,7 @@ export default function ItemRequestScreen({ navigation, route }: any) {
   const [submitting, setSubmitting] = useState(false);
 
   const [uid, setUid] = useState<number>(0);
-  const [token, setToken] = useState<string>('');
+  const [, setToken] = useState<string>('');
   const [ownerId, setOwnerId] = useState<number>(routeTask?.OwnerId ?? 0);
 
   useEffect(() => {
@@ -175,7 +174,7 @@ export default function ItemRequestScreen({ navigation, route }: any) {
       if (storedToken) setToken(storedToken);
       if (storedOwner) setOwnerId(Number(storedOwner));
     };
-    loadSession();
+    void loadSession();
   }, []);
 
   // ── Picker (Java: dialog_searchable_* dialogs) ──
@@ -201,7 +200,7 @@ export default function ItemRequestScreen({ navigation, route }: any) {
       // Java fetches the full list once as soon as the picker opens, then filters locally
       // as the technician types -- not a 3-character minimum.
       setPickerOptions([]);
-      searchItems('');
+      void searchItems('');
     }
   };
 
@@ -216,7 +215,7 @@ export default function ItemRequestScreen({ navigation, route }: any) {
     let initial = new Date();
     if (currentValue) {
       const [yyyy, mm, dd] = currentValue.split('-').map(Number);
-      if (!isNaN(dd) && !isNaN(mm) && !isNaN(yyyy)) {
+      if (!Number.isNaN(dd) && !Number.isNaN(mm) && !Number.isNaN(yyyy)) {
         initial = new Date(yyyy, mm - 1, dd);
       }
     }
@@ -225,14 +224,6 @@ export default function ItemRequestScreen({ navigation, route }: any) {
     setDatePickerVisible(true);
   };
 
-  const confirmIOSDate = () => {
-    if (pendingDateRef.current) {
-      const { itemId, field } = pendingDateRef.current;
-      updateItem(itemId, { [field]: formatDate(datePickerValue) });
-    }
-    setDatePickerVisible(false);
-    pendingDateRef.current = null;
-  };
 
   // Item Name and Product Id both call Item/AllItemList; the full list loads on open and
   // narrows further as the technician types (server-side SearchParam).
@@ -306,7 +297,7 @@ export default function ItemRequestScreen({ navigation, route }: any) {
         setAttachmentTypeOptions([]);
       }
     };
-    loadAttachmentTypes();
+    void loadAttachmentTypes();
   }, [uid]);
 
   // ── Item field updater ──
@@ -355,7 +346,7 @@ export default function ItemRequestScreen({ navigation, route }: any) {
   // -- Attach file --
   const pickDocument = async (itemId: number) => {
     try {
-      const result = await pick({ type: ['*/*'] });
+      const result = await pick({ type: [pickerTypes.allFiles] });
       const file = result[0];
       const base64 = await RNFS.readFile(file.uri, 'base64');
       updateItem(itemId, {
@@ -476,6 +467,13 @@ export default function ItemRequestScreen({ navigation, route }: any) {
   // description, invoice/install dates, attachment type + dashed attachment box.
 
   const lastIndex = items.length - 1;
+
+  let pickerTitle = 'Select Attachment Type';
+  if (picker?.kind === 'item') {
+    pickerTitle = tr('Select Item');
+  } else if (picker?.kind === 'product') {
+    pickerTitle = 'Select Product Id';
+  }
 
   return (
     <KeyboardAvoidingView
@@ -684,74 +682,29 @@ export default function ItemRequestScreen({ navigation, route }: any) {
         </ScrollView>
       </View>
 
-      {/* ── Date Picker ── */}
-      {datePickerVisible && (
-        Platform.OS === 'ios' ? (
-          <Modal transparent animationType="fade" onRequestClose={() => setDatePickerVisible(false)}>
-            <Pressable
-              style={styles.dateBackdrop}
-              onPress={() => setDatePickerVisible(false)}
-            >
-              <Pressable style={styles.dateSheet} onPress={e => e.stopPropagation()}>
-                <Text style={styles.dateSheetTitle}>{t('rn_select_date')}</Text>
-                <DateTimePicker
-                  value={datePickerValue}
-                  mode="date"
-                  display="inline"
-                  onValueChange={(_: DateTimePickerChangeEvent, date: Date) => setDatePickerValue(date)}
-                  themeVariant="light"
-                  accentColor={COLORS.primary}
-                />
-                <View style={styles.dateSheetActions}>
-                  <Pressable
-                    style={styles.dateCancelBtn}
-                    onPress={() => {
-                      setDatePickerVisible(false);
-                      pendingDateRef.current = null;
-                    }}
-                  >
-                    <Text style={styles.dateCancelText}>{t('cancel')}</Text>
-                  </Pressable>
-                  <Pressable style={styles.dateConfirmBtn} onPress={confirmIOSDate}>
-                    <Text style={styles.dateConfirmText}>{t('qr_code_positive_button_confirm')}</Text>
-                  </Pressable>
-                </View>
-              </Pressable>
-            </Pressable>
-          </Modal>
-        ) : (
-          <DateTimePicker
-            value={datePickerValue}
-            mode="date"
-            display="default"
-            onValueChange={(_: DateTimePickerChangeEvent, date: Date) => {
-              setDatePickerVisible(false);
-              if (pendingDateRef.current) {
-                const { itemId, field } = pendingDateRef.current;
-                updateItem(itemId, { [field]: formatDate(date) });
-              }
-              pendingDateRef.current = null;
-            }}
-            onDismiss={() => {
-              setDatePickerVisible(false);
-              pendingDateRef.current = null;
-            }}
-            positiveButton={{ label: t('qr_code_positive_button_know'), textColor: COLORS.primary }}
-            negativeButton={{ label: tr('CANCEL'), textColor: COLORS.primary }}
-          />
-        )
-      )}
+      {/* ── Date Picker (shared app picker) ── */}
+      <AppDateTimePicker
+        visible={datePickerVisible}
+        mode="date"
+        value={datePickerValue}
+        onConfirm={date => {
+          setDatePickerVisible(false);
+          if (pendingDateRef.current) {
+            const { itemId, field } = pendingDateRef.current;
+            updateItem(itemId, { [field]: formatDate(date) });
+          }
+          pendingDateRef.current = null;
+        }}
+        onCancel={() => {
+          setDatePickerVisible(false);
+          pendingDateRef.current = null;
+        }}
+      />
 
       {/* ── Java-style searchable picker dialogs ── */}
       <SearchPickerModal
         visible={picker !== null}
-        title={
-          picker?.kind === 'item'
-            ? tr('Select Item')
-            : picker?.kind === 'product'
-              ? 'Select Product Id'
-              : 'Select Attachment Type'
-        }
+        title={pickerTitle}
         options={pickerOptions}
         loading={pickerLoading}
         onSelect={onPickerSelect}

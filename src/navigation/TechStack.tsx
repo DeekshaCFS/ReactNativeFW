@@ -1,10 +1,10 @@
 // src/navigation/TechnicianStack.tsx
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { NavigatorScreenParams } from '@react-navigation/native';
+import { withToastHost } from './withToastHost';
 
 import TechnicianTabs, { TechnicianTabParamList } from './TechnicianTabs';
 
-import PrivacyPolicyScreen from '../screens/technician/drawer/PrivacyPolicyScreen';
 import DocumentUploadScreen from '../screens/technician/main/DocumentUploadScreen';
 import OnlinePaymentDetailsScreen from '../screens/technician/main/OnlinePaymentDetailsScreen';
 import { COLORS } from '../theme/theme';
@@ -46,7 +46,7 @@ export type TechnicianStackParamList = {
   TaskRouteMap: { task: any };
   TodayTasksMap: undefined;
   TaskExecution: { task: any };
-  TaskTracking: { task: any; autoReject?: boolean; resumeOnHold?: boolean };
+  TaskTracking: { task: any; initialStep?: 'actions' | 'reject'; resumeOnHold?: boolean };
   OnlinePaymentDetails: { task: any; paymentBody: any; amount: number; employeeName: string; customerName: string; customerContact: string };
   PaymentReceived: { task: any; elapsedSeconds?: number };
   TaskClosure: { task: any; elapsedSeconds?: number };
@@ -55,6 +55,10 @@ export type TechnicianStackParamList = {
 };
 
 const Stack = createNativeStackNavigator<TechnicianStackParamList>();
+
+const TechnicianTabsWithToast = withToastHost(TechnicianTabs);
+const DocumentUploadWithToast = withToastHost(DocumentUploadScreen);
+const OnlinePaymentDetailsWithToast = withToastHost(OnlinePaymentDetailsScreen);
 
 const headerOptions = {
   headerStyle: { backgroundColor: COLORS.primary },
@@ -69,23 +73,23 @@ export default function TechnicianStack() {
           BottomTabBar, so no native header here to avoid a double header. */}
       <Stack.Screen
         name="TechnicianTabsRoot"
-        component={TechnicianTabs}
+        component={TechnicianTabsWithToast}
         options={{ headerShown: false }}
       />
 
       <Stack.Screen
         name="DocumentUpload"
-        component={DocumentUploadScreen}
+        component={DocumentUploadWithToast}
+        // Plain stack push, like TaskClosure: a transparentModal screen on iOS left the
+        // native modal window in place after closing, so the app stopped responding to touches.
         options={{
           title: tr('Upload Documents'),
           headerShown: false,
-          presentation: 'transparentModal',
-          animation: 'slide_from_bottom',
         }}
       />
       <Stack.Screen
         name="OnlinePaymentDetails"
-        component={OnlinePaymentDetailsScreen}
+        component={OnlinePaymentDetailsWithToast}
         options={{
           title: tr('Online Payment Details'),
           headerShown: false,
