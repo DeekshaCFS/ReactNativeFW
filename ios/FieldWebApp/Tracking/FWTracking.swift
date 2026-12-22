@@ -165,6 +165,9 @@ final class FWTracking: RCTEventEmitter, CLLocationManagerDelegate, UNUserNotifi
     running = true
 
     requestNotificationAuthorization()
+    // The first step query shows the Motion & Fitness prompt. Do it now, while the technician is
+    // in the app, rather than on a background tick where the prompt could never appear.
+    todaysSteps(until: Date()) { _ in }
     if manager.authorizationStatus == .notDetermined || manager.authorizationStatus == .authorizedWhenInUse {
       // Background tracking needs "Always". iOS shows the upgrade prompt when asked.
       manager.requestAlwaysAuthorization()

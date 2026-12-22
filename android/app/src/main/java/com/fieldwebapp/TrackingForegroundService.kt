@@ -56,10 +56,15 @@ class TrackingForegroundService : Service() {
     private var stepSensorRegistered = false
     /** Latest TYPE_STEP_COUNTER value (steps since the phone booted); -1 until the first reading. */
     private var latestStepCounter = -1f
+    private var stepBaseline = -1f
+    private var stepBaselineDay = ""
 
     private val stepListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
             latestStepCounter = event.values[0]
+            // The day's starting point is taken from the sensor's own first reading, not when a
+            // tick happens to read it, otherwise every step before that tick would be lost.
+            ensureStepBaseline(latestStepCounter)
         }
 
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
@@ -184,14 +189,23 @@ class TrackingForegroundService : Service() {
         registerStepCounter()
         val total = latestStepCounter
         if (total < 0f) return -1
+        ensureStepBaseline(total)
+        return (total - stepBaseline).toInt().coerceAtLeast(0)
+    }
+
+    /** Stores the first sensor reading of each day (or after a reboot) as that day's baseline. */
+    private fun ensureStepBaseline(total: Float) {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val today = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
-        var baseline = prefs.getFloat(KEY_STEP_BASELINE, -1f)
-        if (prefs.getString(KEY_STEP_DAY, "") != today || baseline < 0f || total < baseline) {
-            baseline = total
-            prefs.edit().putString(KEY_STEP_DAY, today).putFloat(KEY_STEP_BASELINE, baseline).apply()
+        if (stepBaselineDay.isEmpty()) {
+            stepBaselineDay = prefs.getString(KEY_STEP_DAY, "").orEmpty()
+            stepBaseline = prefs.getFloat(KEY_STEP_BASELINE, -1f)
         }
-        return (total - baseline).toInt()
+        if (stepBaselineDay != today || stepBaseline < 0f || total < stepBaseline) {
+            stepBaselineDay = today
+            stepBaseline = total
+            prefs.edit().putString(KEY_STEP_DAY, today).putFloat(KEY_STEP_BASELINE, total).apply()
+        }
     }
 
     private fun registerBatteryReceiver() {
