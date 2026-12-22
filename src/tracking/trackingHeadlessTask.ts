@@ -139,7 +139,7 @@ const postLocation = async (tick: TrackingTick): Promise<void> => {
       UpdatedBy: userId,
       UpdatedDate: '',
     }),
-    putLiveLocation(userId, latitude, longitude),
+    putLiveLocation(userId, latitude, longitude, tick.batteryPercent),
   ]);
 };
 
