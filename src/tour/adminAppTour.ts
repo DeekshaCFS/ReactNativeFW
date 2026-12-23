@@ -21,6 +21,7 @@ export const ADMIN_APP_TOUR_STEPS: TourStep[] = [
   },
   {
     key: 'fabFirstRow',
+    anyTapAdvances: true,
     titleKey: 'title_add_tech',
     descriptionKey: 'title_add_tech',
     radius: 62,

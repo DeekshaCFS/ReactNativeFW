@@ -20,7 +20,7 @@ const OUTER_COLOR = '#3d3b3d';
 const TEXT_SIDE_MARGIN = 40;
 
 export default function SpotlightOverlay() {
-  const {activeStep, activeMeasurement, advance} = useTour();
+  const {activeStep, activeMeasurement, advance, skippable, skipTour} = useTour();
   const {width: screenW, height: screenH} = useWindowDimensions();
   const {t} = useTranslation();
   // Real rendered height of the text block for the current step (see onLayout below).
@@ -87,7 +87,17 @@ export default function SpotlightOverlay() {
         <Circle cx={cx} cy={cy} r={outer} fill={OUTER_COLOR} fillOpacity={0.98} mask="url(#spotlight-mask)" />
       </Svg>
 
-      {/* Tap the spotlighted target to advance (cancelable(false)). */}
+      {/* Java TapTargetView: a cancelable target is dismissed by a tap outside the outer circle. */}
+      <Pressable
+        style={StyleSheet.absoluteFill}
+        onPress={e => {
+          const {locationX, locationY} = e.nativeEvent;
+          if (activeStep.anyTapAdvances) advance();
+          else if (skippable && Math.hypot(locationX - cx, locationY - cy) > outer) skipTour();
+        }}
+      />
+
+      {/* Tap the spotlighted target to advance. */}
       <Pressable
         onPress={advance}
         style={{

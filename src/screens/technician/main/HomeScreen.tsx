@@ -89,7 +89,7 @@ export default function HomeScreen({ navigation }: any) {
     if (await AsyncStorage.getItem(TECH_APP_TOUR_COMPLETED_KEY)) return;
     startTour(TECH_APP_TOUR_STEPS, completed => {
       if (completed) void AsyncStorage.setItem(TECH_APP_TOUR_COMPLETED_KEY, 'true');
-    });
+    }, {skippable: true});
   };
 
   // ── session ────────────────────────────────────────────────────────────────

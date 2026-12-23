@@ -29,6 +29,8 @@ export type TourStep = {
   fixed?: {x: number; y: number};
   /** Runs when the user taps this step's target (Java: the real click the target stands for). */
   onExit?: () => void;
+  /** A tap anywhere advances, not only on the target (Java's add-option sheet). */
+  anyTapAdvances?: boolean;
   /** Wait before measuring (lets a sheet/animation settle). */
   delayMs?: number;
 };
@@ -41,7 +43,15 @@ type TourContextValue = {
   /** True from startTour until the tour finishes or is abandoned. */
   tourActive: boolean;
   /** onFinish gets false when a target never appeared and the tour was abandoned. */
-  startTour: (steps: TourStep[], onFinish?: (completed: boolean) => void) => void;
+  startTour: (
+    steps: TourStep[],
+    onFinish?: (completed: boolean) => void,
+    options?: {skippable?: boolean},
+  ) => void;
+  /** True while the running tour may be dismissed with skipTour. */
+  skippable: boolean;
+  /** The user dismisses a skippable tour; it counts as completed. */
+  skipTour: () => void;
   /** Drops a running tour without calling onFinish. */
   cancelTour: () => void;
   advance: () => void;
@@ -64,6 +74,7 @@ export function TourProvider({children}: {children: React.ReactNode}) {
   const [activeStep, setActiveStep] = useState<TourStep | null>(null);
   const [activeMeasurement, setActiveMeasurement] = useState<TourMeasurement | null>(null);
   const [tourActive, setTourActive] = useState(false);
+  const [skippable, setSkippable] = useState(false);
 
   const registerMeasurer = useCallback((key: string, measurer: TourMeasurer) => {
     measurers.current.set(key, measurer);
@@ -102,7 +113,12 @@ export function TourProvider({children}: {children: React.ReactNode}) {
     });
   }, []);
 
-  const startTour = useCallback((newSteps: TourStep[], onFinish?: (completed: boolean) => void) => {
+  const startTour = useCallback((
+    newSteps: TourStep[],
+    onFinish?: (completed: boolean) => void,
+    options?: {skippable?: boolean},
+  ) => {
+    setSkippable(!!options?.skippable);
     onFinishRef.current = onFinish;
     tourToken.current += 1;
     setTourActive(true);
@@ -117,6 +133,12 @@ export function TourProvider({children}: {children: React.ReactNode}) {
     setActiveMeasurement(null);
     setTourActive(false);
   }, []);
+
+  const skipTour = useCallback(() => {
+    const done = onFinishRef.current;
+    cancelTour();
+    done?.(true);
+  }, [cancelTour]);
 
   const advance = useCallback(() => {
     steps.current[stepIndex.current]?.onExit?.();
@@ -136,7 +158,7 @@ export function TourProvider({children}: {children: React.ReactNode}) {
 
   return (
     <TourContext.Provider
-      value={{registerMeasurer, unregisterMeasurer, activeStep, activeMeasurement, tourActive, startTour, cancelTour, advance}}
+      value={{registerMeasurer, unregisterMeasurer, activeStep, activeMeasurement, tourActive, startTour, skippable, skipTour, cancelTour, advance}}
     >
       {children}
     </TourContext.Provider>

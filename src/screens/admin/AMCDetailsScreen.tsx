@@ -1,4 +1,3 @@
-import HelpVideoButton, {HELP_VIDEOS} from '../../components/HelpVideoButton';
 import {getCurrentUserId} from '../../state/session';
 import { numpadAccessoryId } from '../../components/NumpadDoneBar';
 // src/screens/admin/AMCDetailsScreen.tsx
@@ -1789,7 +1788,6 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
           <View style={styles.modalCard}>
             <View style={styles.modalHeaderRow}>
               <Text style={styles.modalTitle}>{t('rn_renew_amc')}</Text>
-              <HelpVideoButton videoId={HELP_VIDEOS.amc} color={COLORS.primary} />
               <Pressable onPress={() => setRenewModalVisible(false)} hitSlop={10}>
                 <Text style={styles.modalCloseIcon}>✕</Text>
               </Pressable>
@@ -1867,7 +1865,6 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
           <View style={styles.editModalPanel}>
             <View style={styles.editModalHeader}>
               <Text style={styles.editModalTitle}>{t('rn_update_amc')}</Text>
-              <HelpVideoButton videoId={HELP_VIDEOS.amc} />
               <Pressable
                 style={styles.editModalClose}
                 onPress={() => setEditModalVisible(false)}

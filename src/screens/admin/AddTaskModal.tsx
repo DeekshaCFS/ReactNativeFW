@@ -1,4 +1,3 @@
-import HelpVideoButton, {HELP_VIDEOS} from '../../components/HelpVideoButton';
 import { numpadAccessoryId } from '../../components/NumpadDoneBar';
 // src/screens/admin/AddTaskModal.tsx
 
@@ -89,6 +88,7 @@ import DecimalInput from '../../components/DecimalInput';
 import {useTranslation} from 'react-i18next';
 import {trf, tr} from '../../i18n/tr';
 import { toText } from '../../utils/toText';
+import HowToVideo from '../../components/HowToVideo';
 Sound.setCategory('Playback');
 
 const BORDER = COLORS.lightGray; // TextInputLayoutStyle boxStrokeColor
@@ -590,6 +590,8 @@ export const buildTaskFormValues = (
 };
 
 type AddTaskModalProps = {
+  /** Java dialog_add_task_from_quote shows the "How to add task ?" line; the other task forms hide it. */
+  showHowTo?: boolean;
   visible: boolean;
   onClose: () => void;
   ownerId: number;
@@ -1294,6 +1296,9 @@ const PickerPill = ({style, disabled, label, placeholder, onPress}: {
   </TouchableOpacity>
 );
 
+// "How to add task ?" walkthrough.
+const ADD_TASK_VIDEO_ID = 'RxgfEcZznXQ';
+
 type PrefillValues = NonNullable<AddTaskModalProps['initialValues']>;
 
 // A {id, label} dropdown value, or null when nothing is selected (id 0 / missing).
@@ -1324,6 +1329,7 @@ const getPrefillItemRows = (initialValues?: PrefillValues | null): TaskItemRow[]
 };
 
 const AddTaskModal: React.FC<AddTaskModalProps> = ({
+  showHowTo = false,
   visible,
   onClose,
   ownerId,
@@ -3011,7 +3017,6 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
           <View style={styles.modalSheet}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalHeaderTitle}>{formTitle}</Text>
-              <HelpVideoButton videoId={HELP_VIDEOS.addTask} />
               <TouchableOpacity onPress={onClose}>
                 <Ionicons name="close" style={styles.modalCloseIcon} />
               </TouchableOpacity>
@@ -3025,6 +3030,7 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
                 contentContainerStyle={styles.modalScrollContent}
                 keyboardShouldPersistTaps="handled"
               >
+                {showHowTo ? <HowToVideo label={t('haddtask')} videoId={ADD_TASK_VIDEO_ID} /> : null}
                 <View style={styles.fieldWrap}>
                   <OutlinedInput
                     style={[styles.pillInput, errBorder('title')]}

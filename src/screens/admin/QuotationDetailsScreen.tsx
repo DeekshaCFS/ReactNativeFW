@@ -501,6 +501,7 @@ const QuotationDetailsScreen = ({
         onClose={() => setAddTaskValues(null)}
         ownerId={ownerId}
         initialValues={addTaskValues}
+        showHowTo
       />
 
       {/* In-app PDF download overlay and viewer. */}

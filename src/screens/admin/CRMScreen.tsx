@@ -1,5 +1,5 @@
 import {stampPhotoOnIos} from '../../utils/photoStamp';
-import HelpVideoButton, {HELP_VIDEOS} from '../../components/HelpVideoButton';
+import HowToVideo from '../../components/HowToVideo';
 import { numpadAccessoryId } from '../../components/NumpadDoneBar';
 // src/screens/admin/CRMScreen.tsx
 
@@ -307,25 +307,15 @@ const customerListStyles = {
   },
 };
 
+// "How to add enquiry ?" walkthrough (create and assign a customer's enquiry).
+const ENQUIRY_VIDEO_ID = 'MwqZZtGqgfQ';
+
+// "How to share enquiry URL ?" walkthrough (Java YouTubeGetLinkActivity).
+const SHARE_LINK_VIDEO_ID = 'p3lM29vOg0E';
+
 const enquiryStyles = {
-  howToRow: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    marginBottom: ms(20),
-    marginLeft: ms(2),
-  },
-  howToPlayIcon: {
-    width: ms(20),
-    height: ms(20),
-    borderRadius: ms(10),
-    backgroundColor: COLORS.primary,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    marginRight: ms(12),
-  },
-  howToText: {
-    color: COLORS.primary,
-    fontSize: sp(14),
+  shareHowTo: {
+    alignSelf: 'stretch' as const,
   },
   // Java image slots: 20dp-corner outlined boxes with a gray camera glyph.
   photoRow: {
@@ -2060,7 +2050,6 @@ const CRMScreen = ({
               <Text style={eq.modalHeaderTitle}>
                 {editingEnquiryId ? tr('Edit Enquiry') : tr('Enquiry')}
               </Text>
-              <HelpVideoButton videoId={HELP_VIDEOS.enquiry} />
               <TouchableOpacity onPress={closeAddEnquiryModal}>
                 <Ionicons name="close" style={eq.modalCloseIcon} />
               </TouchableOpacity>
@@ -2074,12 +2063,7 @@ const CRMScreen = ({
                 contentContainerStyle={eq.modalScrollContent}
                 keyboardShouldPersistTaps="handled"
               >
-                <View style={enquiryStyles.howToRow}>
-                  <View style={enquiryStyles.howToPlayIcon}>
-                    <Ionicons name="play" size={ms(11)} color="#FFFFFF" />
-                  </View>
-                  <Text style={enquiryStyles.howToText}>{t('haddenquiry')}</Text>
-                </View>
+                <HowToVideo label={t('haddenquiry')} videoId={ENQUIRY_VIDEO_ID} />
 
                 <View style={[eq.fieldWrap, eq.customerFieldWrap]}>
                   <OutlinedInput
@@ -2482,10 +2466,7 @@ const CRMScreen = ({
       >
         <View style={styles.modalOverlay}>
           <View style={styles.shareModalSheet}>
-            <View style={styles.shareModalIconBadge}>
-              <Text style={styles.shareModalIconText}>▶</Text>
-            </View>
-            <Text style={styles.shareModalTitle}>{t('hgetlink')}</Text>
+            <HowToVideo label={t('hgetlink')} videoId={SHARE_LINK_VIDEO_ID} style={enquiryStyles.shareHowTo} />
             <Text style={styles.shareModalSubtitle}>
               {t('click_to_copy_share')}
             </Text>

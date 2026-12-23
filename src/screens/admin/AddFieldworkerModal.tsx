@@ -1,15 +1,15 @@
-import {HELP_VIDEOS, openHelpVideo} from '../../components/HelpVideoButton';
 import { numpadAccessoryId } from '../../components/NumpadDoneBar';
 // src/screens/admin/AddFieldworkerModal.tsx
 
 import React, {useMemo, useState} from 'react';
-import { ActivityIndicator, Platform, ScrollView, StatusBar, Text, TouchableOpacity, View, Pressable} from 'react-native';
+import { ActivityIndicator, Platform, ScrollView, StatusBar, Text, TouchableOpacity, View} from 'react-native';
 import Modal from '../../components/AppModal';
 import {addBulkFieldworkers} from '../../api/umEmployeeList/umEmployeeListService';
 import {isIndiaCountryDetailsId} from '../../state/session';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import OutlinedInput from '../../components/OutlinedInput';
+import HowToVideo from '../../components/HowToVideo';
 import {COLORS} from '../../theme/theme';
 import {HEADER_CONTENT_HEIGHT} from '../../components/AppHeader';
 import {scale, sp} from '../../utils/responsive';
@@ -18,6 +18,9 @@ import { showFailureMsg, showSuccessMsg } from '../../utils/toast';
 
 import {useTranslation} from 'react-i18next';
 import { tr } from '../../i18n/tr';
+// "How to add Fieldworker ?" walkthrough.
+const ADD_FIELDWORKER_VIDEO_ID = 'CGV7VyxRIDM';
+
 type FieldworkerBulkInsertItem = {
   AE_FW_Contact: string;
   AE_FW_Firstname: string;
@@ -271,24 +274,23 @@ const AddFieldworkerModal: React.FC<AddFieldworkerModalProps> = ({
         <ScrollView
           contentContainerStyle={scrollContentStyle}
           keyboardShouldPersistTaps="handled">
-          <View style={topRowStyle}>
-            <Pressable style={howToStyle} onPress={() => openHelpVideo(HELP_VIDEOS.addTechnician)}>
-              <View style={playIconStyle}>
-                <Ionicons name="play" size={scale(11)} color="#FFFFFF" />
-              </View>
-              <Text style={howToTextStyle}>{t('haddtech')}</Text>
-            </Pressable>
-            <TouchableOpacity
-              style={submitPillStyle}
-              onPress={handleSubmit}
-              disabled={isSubmitting}>
-              {isSubmitting ? (
-                <ActivityIndicator color="#FFFFFF" size="small" />
-              ) : (
-                <Text style={submitPillTextStyle}>{t('submit')}</Text>
-              )}
-            </TouchableOpacity>
-          </View>
+          <HowToVideo
+            label={t('haddtech')}
+            videoId={ADD_FIELDWORKER_VIDEO_ID}
+            style={howToStyle}
+            action={
+              <TouchableOpacity
+                style={submitPillStyle}
+                onPress={handleSubmit}
+                disabled={isSubmitting}>
+                {isSubmitting ? (
+                  <ActivityIndicator color="#FFFFFF" size="small" />
+                ) : (
+                  <Text style={submitPillTextStyle}>{t('submit')}</Text>
+                )}
+              </TouchableOpacity>
+            }
+          />
 
           {rows.map((row, index) => {
             const errors = rowErrors[index] ?? {};
@@ -399,34 +401,8 @@ const scrollContentStyle = {
 };
 
 // Java add_bulk_tech_fragment: how-to link left, 7/10-wide Submit pill right.
-const topRowStyle = {
-  flexDirection: 'row' as const,
-  alignItems: 'center' as const,
-  marginLeft: scale(10),
-  marginRight: scale(10),
-  marginBottom: scale(20),
-};
-
 const howToStyle = {
-  flex: 3,
-  flexDirection: 'row' as const,
-  alignItems: 'center' as const,
-};
-
-const playIconStyle = {
-  width: scale(20),
-  height: scale(20),
-  borderRadius: scale(10),
-  backgroundColor: COLORS.primary,
-  alignItems: 'center' as const,
-  justifyContent: 'center' as const,
-  marginRight: scale(8),
-};
-
-const howToTextStyle = {
-  color: COLORS.primary,
-  fontSize: sp(14),
-  flexShrink: 1,
+  marginHorizontal: scale(10),
 };
 
 const submitPillStyle = {

@@ -1,6 +1,5 @@
 // src/screens/admin/AddItemModal.tsx
 
-import HelpVideoButton, {HELP_VIDEOS} from '../../components/HelpVideoButton';
 import React, { useCallback, useEffect, useState } from 'react';
 import {ms, sp} from '../../utils/responsive';
 import {ensureSuccess} from '../../utils/apiResponse';
@@ -421,7 +420,6 @@ const AddItemModal: React.FC<AddItemModalProps> = ({
           <View style={styles.modalSheet}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalHeaderTitle}>{modalTitle}</Text>
-              {isEditMode ? null : <HelpVideoButton videoId={HELP_VIDEOS.addItem} />}
               <TouchableOpacity onPress={handleClose}>
                 <Ionicons name="close" style={styles.modalCloseIcon} />
               </TouchableOpacity>

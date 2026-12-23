@@ -1,4 +1,3 @@
-import {HELP_VIDEOS, openHelpVideo} from '../../components/HelpVideoButton';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {ms, sp} from '../../utils/responsive';
 import {ensureSuccess} from '../../utils/apiResponse';
@@ -22,9 +21,13 @@ import {
 import { getExpenseUserList, updateAddCredit, updateDeductBalance } from '../../api/expenditure/expenditureService';
 import { showFailureMsg, showSuccessMsg } from '../../utils/toast';
 import DecimalInput from '../../components/DecimalInput';
+import HowToVideo from '../../components/HowToVideo';
 
 import {useTranslation} from 'react-i18next';
 import {trf, tr} from '../../i18n/tr';
+
+// "How to add / deduct balance ?" walkthrough.
+const BALANCE_VIDEO_ID = 'QHxi2UqYsks';
 const GREEN_500 = '#4CAF50'; // @color/green_500
 
 const getCode = (response: {code?: string; Code?: string}) =>
@@ -240,12 +243,7 @@ const ManageBalanceModal = ({
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.panelContent}>
-            <Pressable style={styles.howToRow} onPress={() => openHelpVideo(HELP_VIDEOS.balance)}>
-              <View style={styles.howToPlayIcon}>
-                <Ionicons name="play" size={ms(11)} color="#FFFFFF" />
-              </View>
-              <Text style={styles.howToText}>{t('hadddecbal')}</Text>
-            </Pressable>
+            <HowToVideo label={t('hadddecbal')} videoId={BALANCE_VIDEO_ID} />
 
             <View style={styles.segmentGroup}>
               <Pressable
@@ -375,25 +373,6 @@ const styles = StyleSheet.create({
   },
   panelContent: {
     padding: ms(20),
-  },
-  howToRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: ms(20),
-    marginLeft: ms(2),
-  },
-  howToPlayIcon: {
-    width: ms(20),
-    height: ms(20),
-    borderRadius: ms(10),
-    backgroundColor: COLORS.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: ms(12),
-  },
-  howToText: {
-    color: COLORS.primary,
-    fontSize: sp(14),
   },
   segmentGroup: {
     flexDirection: 'row',

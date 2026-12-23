@@ -1,6 +1,5 @@
 // src/screens/admin/AssignItemModal.tsx
 
-import HelpVideoButton, {HELP_VIDEOS} from '../../components/HelpVideoButton';
 import React, { useCallback, useEffect, useState } from 'react';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import {ms, sp} from '../../utils/responsive';
@@ -21,9 +20,13 @@ import SearchPickerModal from '../../components/SearchPickerModal';
 import {COLORS} from '../../theme/theme';
 import { showFailureMsg, showSuccessMsg } from '../../utils/toast';
 import DecimalInput from '../../components/DecimalInput';
+import HowToVideo from '../../components/HowToVideo';
 
 import {useTranslation} from 'react-i18next';
 import { tr } from '../../i18n/tr';
+// "How to assign item ?" walkthrough, played inside the sheet.
+const ASSIGN_ITEM_VIDEO_ID = '02Vig0JUZxc';
+
 // Same Java dialog sheet / header / spinner metrics as the Add Task form.
 const styles = {...sharedStyles, ...taskStyles};
 
@@ -262,7 +265,6 @@ const AssignItemModal: React.FC<AssignItemModalProps> = ({
           <View style={styles.modalSheet}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalHeaderTitle}>{t('assign_item')}</Text>
-              <HelpVideoButton videoId={HELP_VIDEOS.addItem} />
               <TouchableOpacity onPress={handleClose}>
                 <Ionicons name="close" style={styles.modalCloseIcon} />
               </TouchableOpacity>
@@ -272,12 +274,7 @@ const AssignItemModal: React.FC<AssignItemModalProps> = ({
               contentContainerStyle={assignStyles.scrollContent}
               keyboardShouldPersistTaps="handled"
             >
-              <View style={assignStyles.howToRow}>
-                <View style={assignStyles.howToPlayIcon}>
-                  <Ionicons name="play" size={ms(11)} color="#FFFFFF" />
-                </View>
-                <Text style={assignStyles.howToText}>{t('hassignitem')}</Text>
-              </View>
+              <HowToVideo label={t('hassignitem')} videoId={ASSIGN_ITEM_VIDEO_ID} />
 
               {initialItem ? (
                 // Java: opened from a specific item, the name is a plain label (no spinner).
@@ -420,24 +417,6 @@ const assignStyles = {
     paddingHorizontal: ms(10),
     paddingTop: ms(20),
     paddingBottom: ms(10),
-  },
-  howToRow: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    marginBottom: ms(20),
-  },
-  howToPlayIcon: {
-    width: ms(20),
-    height: ms(20),
-    borderRadius: ms(10),
-    backgroundColor: COLORS.primary,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    marginRight: ms(10),
-  },
-  howToText: {
-    color: COLORS.primary,
-    fontSize: sp(14),
   },
   itemPill: {
     marginBottom: ms(3),

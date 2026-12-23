@@ -1372,19 +1372,6 @@ export const styles = StyleSheet.create({
     aspectRatio: 1,
     marginVertical: ms(16),
   },
-  shareModalIconBadge: {
-    width: ms(44),
-    height: ms(44),
-    borderRadius: ms(22),
-    backgroundColor: THEME_PRIMARY,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: ms(14),
-  },
-  shareModalIconText: {
-    color: '#FFFFFF',
-    fontSize: sp(16),
-  },
   shareModalTitle: {
     color: THEME_PRIMARY,
     fontSize: sp(15),

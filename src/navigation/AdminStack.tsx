@@ -198,7 +198,7 @@ export default function AdminStack() {
         void AsyncStorage.setItem(APP_TOUR_COMPLETED_KEY, 'true');
       }
       void checkFieldworkerCount();
-    });
+    }, { skippable: true });
   }, [startTour, checkFieldworkerCount]);
 
   /**

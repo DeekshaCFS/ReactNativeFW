@@ -1,4 +1,3 @@
-import HelpVideoButton, {HELP_VIDEOS} from '../../components/HelpVideoButton';
 import { numpadAccessoryId } from '../../components/NumpadDoneBar';
 // src/screens/admin/AMCDashboardScreen.tsx
 import React, {
@@ -1706,7 +1705,6 @@ const AMCDashboardScreen = ({
         <View style={styles.addModalPanel}>
           <View style={styles.addModalHeader}>
             <Text style={styles.addModalTitle}>{t('add_amc')}</Text>
-            <HelpVideoButton videoId={HELP_VIDEOS.amc} />
             <Pressable
               hitSlop={10}
               onPress={() => {
