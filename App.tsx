@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AppState, Keyboard, View } from 'react-native';
+import { AppState, Keyboard, TextInput, View, type GestureResponderEvent } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import RootNavigator from './src/navigation/RootNavigator';
 import AppContainer from './src/components/AppContainer';
@@ -15,11 +15,16 @@ import SplashScreen from './src/screens/SplashScreen';
 import { runLocationOnboarding } from './src/utils/launchPermissions';
 import 'react-native-gesture-handler';
 
-// Any tap anywhere in the app dismisses the keyboard, including on iPhone where
-// number keypads have no Done key. Returning false lets the tap still reach
-// buttons, links and inputs underneath, so nothing else changes.
-const dismissKeyboardOnTap = () => {
-  Keyboard.dismiss();
+// A tap outside a text field dismisses the keyboard, including on iPhone where
+// number keypads have no Done key. Taps on a text field are left alone, so the
+// keyboard stays up while moving the cursor or switching fields. Returning false
+// lets the tap still reach whatever is underneath.
+const dismissKeyboardOnTap = (event: GestureResponderEvent) => {
+  const target = event.target as unknown as {nodeName?: string} | null;
+  const onTextInput =
+    target === (TextInput.State.currentlyFocusedInput() as unknown) ||
+    !!target?.nodeName?.includes('TextInput');
+  if (!onTextInput) Keyboard.dismiss();
   return false;
 };
 
