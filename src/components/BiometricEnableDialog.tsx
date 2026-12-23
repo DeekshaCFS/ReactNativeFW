@@ -4,7 +4,7 @@ import { View, Text, Pressable, StyleSheet } from 'react-native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import AppModal from './AppModal';
 import { COLORS } from '../theme/theme';
-import { dp, sp } from '../utils/responsive';
+import { dp, sp, DIALOG_FIT } from '../utils/responsive';
 
 import { useTranslation } from 'react-i18next';
 type Props = { visible: boolean; onEnable: () => void; onNotNow: () => void };
@@ -34,7 +34,7 @@ export default function BiometricEnableDialog({ visible, onEnable, onNotNow }: P
 
 const styles = StyleSheet.create({
   backdrop:   { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', paddingHorizontal: dp(20) },
-  dialog:     { backgroundColor: '#fff', borderRadius: dp(20), padding: dp(20), alignItems: 'center' },
+  dialog:     { backgroundColor: '#fff', borderRadius: dp(20), padding: dp(20), alignItems: 'center', ...DIALOG_FIT },
   icon:       {
     width: dp(80), height: dp(80), borderRadius: dp(40), backgroundColor: '#FFEFF1',
     alignItems: 'center', justifyContent: 'center', marginBottom: dp(16),

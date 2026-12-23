@@ -7,6 +7,7 @@ import TechnicianStack from './TechStack';
 import CustomDrawerContent from './CustomDrawerContent';
 import AdminStack from './AdminStack';
 import { usesAdminShell } from '../utils/userRole';
+import { isTablet } from '../utils/responsive';
 
 const Drawer = createDrawerNavigator();
 
@@ -26,7 +27,7 @@ export default function DrawerNavigator({
 
   return (
     <Drawer.Navigator
-      screenOptions={{ headerShown: false, drawerStyle: { width: Math.min(280, width * 0.8) } }}
+      screenOptions={{ headerShown: false, drawerStyle: { width: Math.min(isTablet ? 340 : 280, width * 0.8) } }}
       drawerContent={(props) => <CustomDrawerContent {...props} />}
     >
       {isAdmin ? (

@@ -7,7 +7,7 @@ import React from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Modal from './AppModal';
 import { COLORS } from '../theme/theme';
-import { ms, sp } from '../utils/responsive';
+import { ms, sp, SHEET_FIT } from '../utils/responsive';
 import { ClosePopupIcon } from './TaskTrackingSheet';
 
 type Props = {
@@ -62,6 +62,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: ms(30),
     maxHeight: '92%',
     overflow: 'hidden',
+    ...SHEET_FIT,
   },
   closeBtn: { position: 'absolute', top: 0, right: 0, width: ms(50), height: ms(50), alignItems: 'center', zIndex: 2 },
   errorDot: {

@@ -25,7 +25,7 @@ import {
 } from '../../api/taskList/taskListService';
 import {getAllChkpointInputformData} from '../../api/fsrManagement/fsrManagementService';
 import {formatAmount} from '../../utils/decimal';
-import {ms, sp, vs} from '../../utils/responsive';
+import {ms, sp, vs, DIALOG_FIT } from '../../utils/responsive';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import {COLORS} from '../../theme/theme';
 import {showToast} from '../../utils/toast';
@@ -544,7 +544,7 @@ const styles = StyleSheet.create({
   cellAmt: {flex: 1, fontSize: sp(13), color: '#20283A', textAlign: 'center'},
   bold: {fontWeight: '700', color: '#20283A'},
   backdrop: {flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', padding: ms(20)},
-  dialog: {backgroundColor: '#fff', borderRadius: ms(12), padding: ms(16), maxHeight: '80%'},
+  dialog: {backgroundColor: '#fff', borderRadius: ms(12), padding: ms(16), maxHeight: '80%', ...DIALOG_FIT },
   dialogTitle: {fontSize: sp(15), fontWeight: '700', color: '#20283A', marginBottom: vs(8)},
   docRow: {paddingVertical: vs(4)},
   qrScan: {marginTop: vs(8)},

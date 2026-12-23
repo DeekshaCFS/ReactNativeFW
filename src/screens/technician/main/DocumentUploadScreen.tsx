@@ -21,7 +21,7 @@ import { pick, isErrorWithCode, errorCodes, types as pickerTypes } from '@react-
 import RNFS from 'react-native-fs';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { COLORS } from '../../../theme/theme';
-import { scale, vs, sp, ms } from '../../../utils/responsive';
+import { scale, vs, sp, ms, DIALOG_FIT } from '../../../utils/responsive';
 import { HEADER_CONTENT_HEIGHT } from '../../../components/AppHeader';
 import { getNetworkQuality, isPostable } from '../../../offline/networkQuality';
 import { savePendingTask } from '../../../offline/offlineStore';
@@ -567,7 +567,7 @@ const styles = StyleSheet.create({
   footerText: { color: '#fff', fontSize: sp(20), fontWeight: '500' },
 
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', padding: scale(24) },
-  modalCard: { backgroundColor: '#fff', borderRadius: scale(16), padding: scale(16), maxHeight: '60%' },
+  modalCard: { backgroundColor: '#fff', borderRadius: scale(16), padding: scale(16), maxHeight: '60%', ...DIALOG_FIT },
   modalTitle: { fontSize: sp(18), marginBottom: vs(8), color: COLORS.textPrimary },
   typeRow: { paddingVertical: vs(12), borderBottomWidth: 1, borderBottomColor: '#f0f0f0' },
   typeRowText: { fontSize: sp(16), color: COLORS.textPrimary },

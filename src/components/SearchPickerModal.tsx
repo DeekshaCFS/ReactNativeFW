@@ -226,8 +226,8 @@ const styles = StyleSheet.create({
   },
   // Java sets these dialogs to a 800x1000px window with the white content pinned to its top: the
   // box is as tall as its content while the list is empty and fills the window once it has rows.
-  window: { width: '74%', height: vs(381), justifyContent: 'flex-start' },
-  windowAuto: { width: '74%' },
+  window: { width: '74%', maxWidth: ms(480), height: vs(381), justifyContent: 'flex-start' },
+  windowAuto: { width: '74%', maxWidth: ms(480) },
   boxInWindow: { width: '100%', maxHeight: '100%' },
   boxCompact: { height: undefined, maxHeight: vs(315) },
   titleRow: { justifyContent: 'center' },

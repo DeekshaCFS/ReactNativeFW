@@ -17,7 +17,7 @@ import Ionicons from 'react-native-vector-icons/Ionicons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { launchImageLibrary } from 'react-native-image-picker';
 import { COLORS } from '../../theme/theme';
-import { scale, vs, sp } from '../../utils/responsive';
+import { scale, vs, sp, SHEET_FIT } from '../../utils/responsive';
 import SearchPickerModal, { PickerOption } from '../../components/SearchPickerModal';
 import { OutlinedInput, OutlinedSelect } from '../../components/OutlinedInput';
 import PlaceSearchModal from '../../components/PlaceSearchModal';
@@ -546,11 +546,11 @@ const styles = StyleSheet.create({
   },
   sheet: {
     backgroundColor: COLORS.background,
-    width: '100%',
     maxHeight: '94%',
     overflow: 'hidden',
     borderTopLeftRadius: scale(25),
     borderTopRightRadius: scale(25),
+    ...SHEET_FIT,
   },
   // Java gradient_addtask header: #353935, 20dp corners, 60dp tall, 22sp title.
   header: {

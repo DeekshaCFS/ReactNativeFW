@@ -10,7 +10,7 @@ import Modal from '../../../components/AppModal';
 import SearchPickerModal from '../../../components/SearchPickerModal';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { COLORS } from '../../../theme/theme';
-import { ms, sp, scale } from '../../../utils/responsive';
+import { ms, sp, scale, SHEET_FIT } from '../../../utils/responsive';
 import { getFsrBindList } from '../../../api/fsrManagement/fsrManagementService';
 import type { FSRBindListDTOResultData, RoutineServiceCustomerListDTOResultData } from '../../../api/fsrManagement/fsrManagement.types';
 import { addTaskRoutineService, updateTaskStatus } from '../../../api/task/taskService';
@@ -418,7 +418,7 @@ const styles = StyleSheet.create({
   taskNameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 0 },
   taskNameInput: { flex: 1, height: '100%', fontSize: sp(15), color: '#111', padding: 0 },
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
-  sheet: { backgroundColor: '#fff', borderTopLeftRadius: ms(24), borderTopRightRadius: ms(24), padding: ms(20) },
+  sheet: { backgroundColor: '#fff', borderTopLeftRadius: ms(24), borderTopRightRadius: ms(24), padding: ms(20), ...SHEET_FIT },
   header: { alignItems: 'center', marginBottom: ms(12) },
   title: { fontSize: sp(22), fontWeight: '500', color: COLORS.primary, textAlign: 'center' },
   closeButton: { position: 'absolute', top: ms(8), right: ms(8) },

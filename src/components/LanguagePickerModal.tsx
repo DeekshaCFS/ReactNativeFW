@@ -8,7 +8,7 @@ import {Modal, View, StyleSheet, Text, Pressable, ScrollView} from 'react-native
 import {useTranslation} from 'react-i18next';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import {COLORS} from '../theme/theme';
-import {ms, sp} from '../utils/responsive';
+import {ms, sp, SHEET_FIT } from '../utils/responsive';
 import {LANGUAGES, type LanguageCode} from '../i18n/languages';
 
 type Props = {
@@ -68,6 +68,7 @@ const styles = StyleSheet.create({
     paddingTop: ms(20),
     paddingBottom: ms(20),
     maxHeight: '75%',
+    ...SHEET_FIT,
   },
   title: {
     fontSize: sp(20),

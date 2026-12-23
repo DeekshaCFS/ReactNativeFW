@@ -204,7 +204,9 @@ const styles = StyleSheet.create({
   overlay: {flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-start'},
   card: {
     flex: 1,
-    marginHorizontal: ms(5),
+    width: '97%',
+    maxWidth: ms(700),
+    alignSelf: 'center',
     marginTop: ms(50),
     marginBottom: ms(10),
     backgroundColor: '#FFFFFF',

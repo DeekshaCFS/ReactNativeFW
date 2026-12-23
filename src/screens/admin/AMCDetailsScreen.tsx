@@ -4,7 +4,7 @@ import { numpadAccessoryId } from '../../components/NumpadDoneBar';
 
 import ConfirmDeleteDialog from '../../components/ConfirmDeleteDialog';
 import React, { useEffect, useState, useMemo } from 'react';
-import {ms, sp, vs} from '../../utils/responsive';
+import {ms, sp, vs, DIALOG_FIT } from '../../utils/responsive';
 import {ensureSuccess} from '../../utils/apiResponse';
 import {formatAmount, sanitizeDecimalInput} from '../../utils/decimal';
 import {
@@ -447,6 +447,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: ms(12),
     padding: ms(16),
+    ...DIALOG_FIT,
   },
   modalHeaderRow: {
     flexDirection: 'row',

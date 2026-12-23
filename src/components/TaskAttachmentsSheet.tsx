@@ -8,7 +8,7 @@ import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import Modal from './AppModal';
 import { COLORS } from '../theme/theme';
-import { ms, sp } from '../utils/responsive';
+import { ms, sp, SHEET_FIT } from '../utils/responsive';
 import type { GetPostedTaskDocFile } from '../api/taskList/taskList.types';
 
 import {useTranslation} from 'react-i18next';
@@ -83,6 +83,7 @@ const styles = StyleSheet.create({
     paddingTop: ms(10),
     paddingBottom: ms(20),
     maxHeight: '70%',
+    ...SHEET_FIT,
   },
   close: { position: 'absolute', top: ms(8), right: ms(8), zIndex: 2 },
   title: { margin: ms(5), paddingTop: ms(10), fontSize: sp(22), textAlign: 'center', color: COLORS.ink, marginHorizontal: ms(40) },

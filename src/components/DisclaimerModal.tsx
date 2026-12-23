@@ -5,7 +5,7 @@ import { View, Text, ScrollView, Pressable, StyleSheet, ActivityIndicator } from
 import Modal from './AppModal';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { COLORS } from '../theme/theme';
-import { ms, sp, scale } from '../utils/responsive';
+import { ms, sp, scale, SHEET_FIT } from '../utils/responsive';
 import { htmlToText } from '../utils/htmlToText';
 import { showFailureMsg } from '../utils/toast';
 
@@ -76,14 +76,16 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.5)',
     justifyContent: 'flex-end',
+    paddingHorizontal: ms(10),
   },
   card: {
     backgroundColor: COLORS.white,
     borderRadius: ms(30),
-    margin: ms(10),
+    marginTop: ms(10),
     marginBottom: ms(30),
     maxHeight: '95%',
     padding: ms(16),
+    ...SHEET_FIT,
   },
   title: {
     fontSize: sp(22),

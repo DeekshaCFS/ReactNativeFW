@@ -6,7 +6,7 @@
 // welcome_activity.xml); dp values go through dp(), sp values through sp().
 import { StyleSheet } from 'react-native';
 import { COLORS } from '../theme/theme';
-import { ms, dp, sp } from '../utils/responsive';
+import { ms, dp, sp, DIALOG_FIT } from '../utils/responsive';
 
 export const GlobalStyles = StyleSheet.create({
   /* ===== Layout ===== */
@@ -188,6 +188,7 @@ export const GlobalStyles = StyleSheet.create({
     borderRadius: dp(30),
     padding: dp(10),
     overflow: 'hidden',
+    ...DIALOG_FIT,
   },
 
   modalItem: {

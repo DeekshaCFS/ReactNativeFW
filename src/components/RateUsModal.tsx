@@ -11,7 +11,7 @@ import {Modal, View, StyleSheet, Text, Pressable, Image, Platform, Linking} from
 import {useTranslation} from 'react-i18next';
 import DeviceInfo from 'react-native-device-info';
 import {COLORS} from '../theme/theme';
-import {ms, sp} from '../utils/responsive';
+import {ms, sp, SHEET_FIT } from '../utils/responsive';
 
 type Props = {
   visible: boolean;
@@ -71,6 +71,7 @@ const styles = StyleSheet.create({
     paddingTop: ms(20),
     paddingBottom: ms(20),
     alignItems: 'center',
+    ...SHEET_FIT,
   },
   logo: {
     width: ms(50),

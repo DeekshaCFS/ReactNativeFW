@@ -63,6 +63,7 @@ const styles = StyleSheet.create({
   },
   dialog: {
     width: '87%',
+    maxWidth: ms(420),
     height: ms(100),
     backgroundColor: '#fff',
     borderRadius: ms(3),

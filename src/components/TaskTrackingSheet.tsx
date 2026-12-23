@@ -15,7 +15,7 @@ import { COLORS } from '../theme/theme';
 import type { TasksListResultData as Task } from '../api/task/task.types';
 import { useTaskStatus } from '../hooks/useTaskStatus';
 import { startTaskTracking } from '../tracking/trackingController';
-import { scale, vs, sp, ms } from '../utils/responsive';
+import { scale, vs, sp, ms, SHEET_FIT } from '../utils/responsive';
 import { showFailureMsg, showToast } from '../utils/toast';
 
 import {useTranslation} from 'react-i18next';
@@ -565,6 +565,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: ms(30),
     maxHeight: '88%',
     overflow: 'hidden',
+    ...SHEET_FIT,
   },
   content: { paddingHorizontal: ms(20) },
   // imageView_cancel: 50dp square pinned top|end, icon 40dp (10dp bottom padding).

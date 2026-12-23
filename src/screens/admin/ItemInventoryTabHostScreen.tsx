@@ -1,6 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useConfirmDelete} from '../../components/ConfirmDeleteDialog';
-import {ms, sp} from '../../utils/responsive';
+import {ms, sp, DIALOG_FIT} from '../../utils/responsive';
 import {
   ActivityIndicator,
   BackHandler,
@@ -1468,7 +1468,7 @@ const ItemInventoryTabHostScreen = ({
       animationType="fade"
       onRequestClose={() => setReturningRow(null)}>
       <View style={{flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: ms(24)}}>
-        <View style={{backgroundColor: '#FFFFFF', borderRadius: ms(12), padding: ms(16)}}>
+        <View style={{backgroundColor: '#FFFFFF', borderRadius: ms(12), padding: ms(16), ...DIALOG_FIT}}>
           <Text style={{fontSize: sp(16), fontWeight: '700', marginBottom: ms(10)}}>{t('rn_return_item')}</Text>
           <Text style={{marginBottom: ms(4)}}>{selectedItem ? getItemName(selectedItem) : ''}</Text>
           <Text style={{color: '#6B7280', marginBottom: ms(10)}}>

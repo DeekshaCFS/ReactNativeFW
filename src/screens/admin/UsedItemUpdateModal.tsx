@@ -21,7 +21,7 @@ import {addUsedItem, deductUsedItem} from '../../api/item/itemService';
 import type {GetUsedItemListResultData} from '../../api/item/item.types';
 import {AddBalDialogIcon, DecBalDialogIcon} from '../../components/JavaIcons';
 import {COLORS} from '../../theme/theme';
-import {ms, sp} from '../../utils/responsive';
+import {ms, sp, SHEET_FIT } from '../../utils/responsive';
 import {showFailureMsg} from '../../utils/toast';
 import DecimalInput from '../../components/DecimalInput';
 
@@ -208,6 +208,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: ms(30),
     maxHeight: '90%',
     overflow: 'hidden',
+    ...SHEET_FIT,
   },
   content: {paddingHorizontal: ms(10), paddingBottom: ms(4)},
   // name at the left, id at a fixed 100dp offset, red close X at the right

@@ -62,6 +62,10 @@ export const vs = (size: number): number =>
 export const ms = (size: number, factor = 0.5): number =>
   size + (size * widthRatio - size) * factor;
 
+/** Widest a bottom sheet / dialog gets; phones are narrower than both. */
+export const SHEET_FIT = {width: '100%', maxWidth: ms(560), alignSelf: 'center'} as const;
+export const DIALOG_FIT = {width: '100%', maxWidth: ms(420), alignSelf: 'center'} as const;
+
 /** Scalable font size that respects user font size preferences */
 export const sp = (size: number): number =>
   ms(size) / PixelRatio.getFontScale();

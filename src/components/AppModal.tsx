@@ -1,16 +1,12 @@
 // src/components/AppModal.tsx
 import React, { useEffect, useRef } from 'react';
 import { Modal as RNModal, ModalProps, Platform, View, StyleSheet } from 'react-native';
-import { isTablet } from '../utils/responsive';
-import { APP_MAX_WIDTH } from './AppContainer';
 import ToastHost from './ToastHost';
 import { HOST_PRIORITY } from '../utils/toast';
 import { newModalId, setModalOpen, setPortalEntry, useOpenModals, usePortalEntries } from './modalPortal';
 
-// Drop-in replacement for react-native's Modal. A Modal is drawn above the app,
-// outside AppContainer, so on tablets it would fill the full screen width.
-// Here its content is kept in the same centered, width-capped column as the
-// rest of the app; phones render exactly like a plain Modal.
+// Drop-in replacement for react-native's Modal: it adds iOS modal stacking and
+// draws the toast banner inside the modal's window.
 const IS_IOS = Platform.OS === 'ios';
 
 const AppModal: React.FC<ModalProps> = ({ children, visible, ...props }) => {
@@ -76,13 +72,7 @@ const AppModal: React.FC<ModalProps> = ({ children, visible, ...props }) => {
 
   return (
     <RNModal visible={visible && !stacked} {...props}>
-      {isTablet ? (
-        <View style={[styles.gutter, !props.transparent && styles.gutterSolid]}>
-          <View style={styles.column}>{children}</View>
-        </View>
-      ) : (
-        children
-      )}
+      {children}
       {isTop && portals.size > 0 ? (
         <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
           {Array.from(portals.entries()).map(([key, node]) => (
@@ -99,8 +89,5 @@ const AppModal: React.FC<ModalProps> = ({ children, visible, ...props }) => {
 export default AppModal;
 
 const styles = StyleSheet.create({
-  gutter: { flex: 1, alignItems: 'center' },
-  gutterSolid: { backgroundColor: '#E5E7EB' },
-  column: { flex: 1, width: '100%', maxWidth: APP_MAX_WIDTH },
   stackedSolid: { backgroundColor: '#fff' },
 });

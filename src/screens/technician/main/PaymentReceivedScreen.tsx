@@ -854,8 +854,9 @@ const styles = StyleSheet.create({
   pickerModal: {
     position: 'absolute',
     top: '30%',
-    left: scale(24),
-    right: scale(24),
+    alignSelf: 'center',
+    width: '88%',
+    maxWidth: ms(420),
     backgroundColor: COLORS.white,
     borderRadius: scale(8),
     paddingVertical: scale(6),

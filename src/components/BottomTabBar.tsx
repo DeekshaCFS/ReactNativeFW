@@ -10,7 +10,7 @@ import { tr } from '../i18n/tr';
 import { FabIcon, isFabIcon } from './FabIcons';
 import { setPassbookTabOrder } from '../state/passbookTabOrder';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
-import { ms, sp, scale } from '../utils/responsive';
+import { ms, sp, scale, SHEET_FIT } from '../utils/responsive';
 import TourTarget from '../tour/TourTarget';
 import RippleTouchable from './RippleTouchable';
 
@@ -284,7 +284,7 @@ const styles = StyleSheet.create({
   bottomSheet: {
     position: 'absolute',
     bottom: 0,
-    width: '100%',
+    ...SHEET_FIT,
     backgroundColor: COLORS.white,
     borderRadius: scale(30),
     padding: scale(20),

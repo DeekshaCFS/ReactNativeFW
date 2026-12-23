@@ -2,7 +2,7 @@
 
 import {useConfirmDelete} from '../../components/ConfirmDeleteDialog';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {ms, sp, useAppHeaderHeight} from '../../utils/responsive';
+import {ms, sp, useAppHeaderHeight, SHEET_FIT } from '../../utils/responsive';
 import {
   ActivityIndicator,
   FlatList,
@@ -826,6 +826,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: ms(30),
     padding: ms(20),
     paddingTop: ms(30),
+    ...SHEET_FIT,
   },
   linkMessage: {
     textAlign: 'center',

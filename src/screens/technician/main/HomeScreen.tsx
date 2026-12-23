@@ -385,7 +385,7 @@ export default function HomeScreen({ navigation }: any) {
 
   // tech_home_fragment_new.xml: chart column is 0.6 of the width inside 14dp margins, with
   // 10dp padding, and FitChart strokeSize is 14dp.
-  const ARC_SIZE   = Math.round((wps(100) - ms(28)) * 0.6 - ms(20));
+  const ARC_SIZE   = Math.min(Math.round((wps(100) - ms(28)) * 0.6 - ms(20)), ms(260));
   const ARC_STROKE = ms(14);
   const ARC_CX     = ARC_SIZE / 2;
   const ARC_CY     = ARC_SIZE / 2;

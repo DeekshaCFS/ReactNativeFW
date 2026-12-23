@@ -5,7 +5,7 @@ import Ionicons from 'react-native-vector-icons/Ionicons';
 import Modal from '../AppModal';
 import type {ChecklistTemplate} from '../../api/checklist/checklistService';
 import {COLORS} from '../../theme/theme';
-import {ms, sp} from '../../utils/responsive';
+import {ms, sp, DIALOG_FIT } from '../../utils/responsive';
 import {tr} from '../../i18n/tr';
 
 type Props = {
@@ -67,7 +67,7 @@ export default ChecklistPickerModal;
 
 const styles = StyleSheet.create({
   overlay: {flex: 1, justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.5)', padding: ms(24)},
-  box: {backgroundColor: COLORS.white, borderRadius: ms(14), padding: ms(18), maxHeight: '80%'},
+  box: {backgroundColor: COLORS.white, borderRadius: ms(14), padding: ms(18), maxHeight: '80%', ...DIALOG_FIT },
   title: {fontSize: sp(17), fontWeight: '600', color: '#111827', marginBottom: ms(10)},
   list: {flexGrow: 0},
   row: {flexDirection: 'row', alignItems: 'center', gap: ms(10), paddingVertical: ms(10)},
