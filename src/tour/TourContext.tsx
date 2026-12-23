@@ -40,7 +40,10 @@ type TourContextValue = {
   activeMeasurement: TourMeasurement | null;
   /** True from startTour until the tour finishes or is abandoned. */
   tourActive: boolean;
-  startTour: (steps: TourStep[], onFinish?: () => void) => void;
+  /** onFinish gets false when a target never appeared and the tour was abandoned. */
+  startTour: (steps: TourStep[], onFinish?: (completed: boolean) => void) => void;
+  /** Drops a running tour without calling onFinish. */
+  cancelTour: () => void;
   advance: () => void;
 };
 
@@ -53,7 +56,7 @@ export function TourProvider({children}: {children: React.ReactNode}) {
   const measurers = useRef<Map<string, TourMeasurer>>(new Map());
   const steps = useRef<TourStep[]>([]);
   const stepIndex = useRef(0);
-  const onFinishRef = useRef<(() => void) | undefined>(undefined);
+  const onFinishRef = useRef<((completed: boolean) => void) | undefined>(undefined);
   // Guards against a stale retry loop (from an abandoned/superseded tour)
   // resolving after a newer one has already started.
   const tourToken = useRef(0);
@@ -92,17 +95,28 @@ export function TourProvider({children}: {children: React.ReactNode}) {
         setActiveStep(null);
         setActiveMeasurement(null);
         setTourActive(false);
+        const done = onFinishRef.current;
+        onFinishRef.current = undefined;
+        done?.(false);
       }
     });
   }, []);
 
-  const startTour = useCallback((newSteps: TourStep[], onFinish?: () => void) => {
+  const startTour = useCallback((newSteps: TourStep[], onFinish?: (completed: boolean) => void) => {
     onFinishRef.current = onFinish;
     tourToken.current += 1;
     setTourActive(true);
     steps.current = newSteps;
     setTimeout(() => resolveStep(tourToken.current, 0, MAX_RETRIES), newSteps[0]?.delayMs ?? 0);
   }, [resolveStep]);
+
+  const cancelTour = useCallback(() => {
+    tourToken.current += 1;
+    onFinishRef.current = undefined;
+    setActiveStep(null);
+    setActiveMeasurement(null);
+    setTourActive(false);
+  }, []);
 
   const advance = useCallback(() => {
     steps.current[stepIndex.current]?.onExit?.();
@@ -113,7 +127,7 @@ export function TourProvider({children}: {children: React.ReactNode}) {
       setTourActive(false);
       const done = onFinishRef.current;
       onFinishRef.current = undefined;
-      done?.();
+      done?.(true);
       return;
     }
     const token = tourToken.current;
@@ -122,7 +136,7 @@ export function TourProvider({children}: {children: React.ReactNode}) {
 
   return (
     <TourContext.Provider
-      value={{registerMeasurer, unregisterMeasurer, activeStep, activeMeasurement, tourActive, startTour, advance}}
+      value={{registerMeasurer, unregisterMeasurer, activeStep, activeMeasurement, tourActive, startTour, cancelTour, advance}}
     >
       {children}
     </TourContext.Provider>

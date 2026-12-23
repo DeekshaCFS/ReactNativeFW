@@ -28,6 +28,8 @@ import DisclaimerModal from '../components/DisclaimerModal';
 import AddFirstFieldworkerSheet from '../screens/admin/AddFirstFWSheet';
 
 import CheckInGate from '../components/CheckInGate';
+import { useTour } from '../tour/TourContext';
+import { ADMIN_APP_TOUR_STEPS, APP_TOUR_COMPLETED_KEY } from '../tour/adminAppTour';
 import { isSubAdmin } from '../utils/userRole';
 
 import { getAllUsersList } from '../api/users/usersService';
@@ -176,11 +178,34 @@ export default function AdminStack() {
     }
   }, []);
 
+  const { startTour, cancelTour } = useTour();
+
+  // Don't leave the tour over the login screen if the session ends mid-tour.
+  useEffect(() => cancelTour, [cancelTour]);
+
+  /**
+   * Java HomeActivityNew: the app tour runs once per login, and the "add first
+   * fieldworker" sheet opens after it.
+   */
+  const startTourThenCheckFieldworkers = useCallback(async () => {
+    if (await AsyncStorage.getItem(APP_TOUR_COMPLETED_KEY)) {
+      await checkFieldworkerCount();
+      return;
+    }
+
+    startTour(ADMIN_APP_TOUR_STEPS, completed => {
+      if (completed) {
+        void AsyncStorage.setItem(APP_TOUR_COMPLETED_KEY, 'true');
+      }
+      void checkFieldworkerCount();
+    });
+  }, [startTour, checkFieldworkerCount]);
+
   /**
    * Check the disclaimer status.
    *
-   * The first-fieldworker sheet is only checked after
-   * the disclaimer has already been accepted.
+   * The app tour and first-fieldworker sheet only follow
+   * once the disclaimer has been accepted.
    */
   const checkDisclaimer = useCallback(async () => {
     try {
@@ -195,7 +220,7 @@ export default function AdminStack() {
       if (isDisclaimerAcceptedResponse(response)) {
         setDisclaimerHtml(null);
 
-        await checkFieldworkerCount();
+        await startTourThenCheckFieldworkers();
         return;
       }
 
@@ -214,7 +239,7 @@ export default function AdminStack() {
         error,
       );
     }
-  }, [checkFieldworkerCount]);
+  }, [startTourThenCheckFieldworkers]);
 
   // Runs for every role, sub-admin included (Java HomeActivityNew.checkDisclaimer).
   useEffect(() => {
@@ -244,7 +269,7 @@ export default function AdminStack() {
       if (isDisclaimerAcceptedResponse(response)) {
         setDisclaimerHtml(null);
 
-        await checkFieldworkerCount();
+        await startTourThenCheckFieldworkers();
       } else {
         await checkDisclaimer();
       }

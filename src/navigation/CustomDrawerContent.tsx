@@ -33,6 +33,7 @@ import { showFailureMsg, showSuccessMsg } from '../utils/toast';
 
 import {useTranslation} from 'react-i18next';
 import { tr } from '../i18n/tr';
+import { APP_TOUR_COMPLETED_KEY } from '../tour/adminAppTour';
 
 const requestLocationPermission = async (): Promise<boolean> => {
   if (Platform.OS !== 'android') return true;
@@ -156,7 +157,7 @@ export default function CustomDrawerContent({ navigation }: DrawerContentCompone
       // clears user group, zone, disclaimer flag, health-safety flags, app-tour flag, permission
       // flag, and country code/symbol — if any of those are tracked in AsyncStorage elsewhere in
       // this app (vs. Redux/context), they should be cleared here too under their real key names.
-      await AsyncStorage.multiRemove(['token', 'uid', 'owner_id', 'name', 'username', 'role', 'group_id']);
+      await AsyncStorage.multiRemove(['token', 'uid', 'owner_id', 'name', 'username', 'role', 'group_id', APP_TOUR_COMPLETED_KEY]);
       authEvents.emit(AUTH_CHANGED);
     } catch (err) {
       console.log('Logout error:', err);

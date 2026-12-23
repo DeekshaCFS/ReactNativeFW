@@ -2,6 +2,8 @@
 import axios, { AxiosInstance, AxiosResponse, InternalAxiosRequestConfig } from "axios";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { API_BASE_URL } from "../config/env";
+import { APP_TOUR_COMPLETED_KEY } from "../tour/adminAppTour";
+import { TECH_APP_TOUR_COMPLETED_KEY } from "../tour/techAppTour";
 
 export const BASE_URL = API_BASE_URL;
 
@@ -93,7 +95,7 @@ apiClient.interceptors.response.use(
       }
 
       // Re-login failed — clear session
-      await AsyncStorage.multiRemove(["token", "uid", "owner_id"]);
+      await AsyncStorage.multiRemove(["token", "uid", "owner_id", APP_TOUR_COMPLETED_KEY, TECH_APP_TOUR_COMPLETED_KEY]);
       throw new Error("Session expired. Please login again.");
     }
 

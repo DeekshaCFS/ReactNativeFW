@@ -28,6 +28,7 @@ import { useOpenTask } from '../../../hooks/useOpenTask';
 import DisclaimerModal from '../../../components/DisclaimerModal';
 import TourTarget from '../../../tour/TourTarget';
 import {useTour} from '../../../tour/TourContext';
+import {TECH_APP_TOUR_STEPS, TECH_APP_TOUR_COMPLETED_KEY} from '../../../tour/techAppTour';
 import {
   getUserDisclaimer,
   acceptDisclaimer,
@@ -69,7 +70,7 @@ export default function HomeScreen({ navigation }: any) {
 
   const [profilePercent, setProfilePercent] = useState(0);
   // Java hides the profile details at 100%, but the app tour spotlights this card, so keep them until it ends.
-  const {tourActive} = useTour();
+  const {tourActive, startTour, cancelTour} = useTour();
   const showProfileDetail = profilePercent !== 100 || tourActive;
 
   // Disclaimer the technician must accept before using the app (Java: checkDisclaimer /
@@ -79,6 +80,17 @@ export default function HomeScreen({ navigation }: any) {
   const [acceptingDisclaimer, setAcceptingDisclaimer] = useState(false);
 
   useDoubleBackExit();
+
+  // Don't leave the tour over the login screen if the session ends mid-tour.
+  useEffect(() => cancelTour, [cancelTour]);
+
+  // Java TechDashboardFragmentNew: the app tour runs by itself until it has been completed.
+  const startTourIfNeeded = async () => {
+    if (await AsyncStorage.getItem(TECH_APP_TOUR_COMPLETED_KEY)) return;
+    startTour(TECH_APP_TOUR_STEPS, completed => {
+      if (completed) void AsyncStorage.setItem(TECH_APP_TOUR_COMPLETED_KEY, 'true');
+    });
+  };
 
   // ── session ────────────────────────────────────────────────────────────────
 
@@ -142,6 +154,7 @@ export default function HomeScreen({ navigation }: any) {
 
       if (isDisclaimerAcceptedResponse(response)) {
         setDisclaimerHtml(null);
+        await startTourIfNeeded();
         return;
       }
       if (response?.ResultData) {
@@ -161,6 +174,7 @@ export default function HomeScreen({ navigation }: any) {
       const response = await acceptDisclaimer({ UserId: userId, DCN: disclaimerDcn });
       if (isDisclaimerAcceptedResponse(response)) {
         setDisclaimerHtml(null);
+        await startTourIfNeeded();
       } else {
         // Java: "Unable to Accept Disclaimer" -> check again so the modal reflects the server.
         await checkDisclaimer();

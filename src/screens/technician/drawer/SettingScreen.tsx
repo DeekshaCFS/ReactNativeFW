@@ -15,15 +15,7 @@ import LanguagePickerModal from '../../../components/LanguagePickerModal';
 import RateUsModal from '../../../components/RateUsModal';
 import {setAppLanguage, type LanguageCode} from '../../../i18n';
 import {useTour} from '../../../tour/TourContext';
-
-// Java OnDemandTechAppTour + HomeActivityNew.OnDemandAppGuideForTech: profile
-// completion card, then the Task tab, then the header menu button (which
-// holds Issued Items/Expenditure in its drawer).
-const TECH_APP_TOUR_STEPS = [
-  {key: 'profileCompletion', titleKey: 'tourProfileTitle', descriptionKey: 'tourProfileDesc'},
-  {key: 'taskTab', titleKey: 'tourTaskTitle', descriptionKey: 'tourTaskDesc'},
-  {key: 'headerMenu', titleKey: 'tourMenuTitle', descriptionKey: 'tourMenuDesc'},
-];
+import {TECH_APP_TOUR_STEPS} from '../../../tour/techAppTour';
 
 export default function SettingScreen() {
   const navigation = useNavigation<any>();
