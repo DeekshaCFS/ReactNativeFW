@@ -111,10 +111,10 @@ const SearchPickerModal: React.FC<Props> = ({
     [],
   );
 
-  const shown = useMemo(
-    () => (onSearch ? options : filterByPrefix(options, query)),
-    [onSearch, options, query],
-  );
+  const shown = useMemo(() => {
+    if (onSearch) return options;
+    return query.trim().length < minChars ? [] : filterByPrefix(options, query);
+  }, [onSearch, options, query, minChars]);
 
   const dismiss = () => {
     const typed = query.trim();

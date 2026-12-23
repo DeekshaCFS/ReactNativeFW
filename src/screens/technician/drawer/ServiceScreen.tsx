@@ -56,7 +56,7 @@ const lookupRoutineCustomer = async (isAsset: boolean, value: string) => {
   return result && (result.CustomerName || result.Address) ? result : null;
 };
 
-// "Customer No." dropdown trigger: spinner while the owner's customers load, else the picked label / hint.
+// "Customer No." search trigger: spinner while the owner's customers load, else the picked label / hint.
 function CustomerPickerTrigger({ loading, hasPicked, label, onPress }: {
   loading: boolean;
   hasPicked: boolean;
@@ -75,7 +75,7 @@ function CustomerPickerTrigger({ loading, hasPicked, label, onPress }: {
           {label}
         </Text>
       )}
-      <Ionicons name="chevron-down" size={scale(20)} color="#000" />
+      <Ionicons name="search" size={scale(20)} color="#000" />
     </Pressable>
   );
 }
@@ -247,6 +247,8 @@ export default function ServiceScreen({ navigation }: any) {
         visible={customerPickerOpen}
         title={t('rn_select_customer')}
         searchHint="Search by number or name"
+        // Search only: no customer is listed until the technician types.
+        minChars={1}
         options={customerOptions}
         loading={customersLoading}
         onSelect={option => {
