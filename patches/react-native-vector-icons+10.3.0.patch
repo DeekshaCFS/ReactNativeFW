@@ -1,0 +1,14 @@
+diff --git a/node_modules/react-native-vector-icons/RNVectorIcons.podspec b/node_modules/react-native-vector-icons/RNVectorIcons.podspec
+index 907066a..6751732 100644
+--- a/node_modules/react-native-vector-icons/RNVectorIcons.podspec
++++ b/node_modules/react-native-vector-icons/RNVectorIcons.podspec
+@@ -13,7 +13,8 @@ Pod::Spec.new do |s|
+   s.source         = { :git => package["repository"]["url"], :tag => "v#{s.version}" }
+ 
+   s.source_files   = 'RNVectorIconsManager/**/*.{h,m,mm,swift}'
+-  s.resources      = "Fonts/*.ttf"
++  # Only the icon sets the app imports, to keep the ipa small.
++  s.resources      = "Fonts/{Ionicons,MaterialIcons}.ttf"
+   s.preserve_paths = "**/*.js"
+   # React Native Core dependency
+   if defined? install_modules_dependencies

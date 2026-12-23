@@ -59,7 +59,7 @@ react {
 /**
  * Set this to true to Run Proguard on Release builds to minify the Java bytecode.
  */
-def enableProguardInReleaseBuilds = false
+def enableProguardInReleaseBuilds = true
 
 /**
  * The preferred build flavor of JavaScriptCore (JSC)
@@ -115,7 +115,23 @@ android {
             // see https://reactnative.dev/docs/signed-apk-android.
             signingConfig signingConfigs.debug
             minifyEnabled enableProguardInReleaseBuilds
-            proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
+            shrinkResources enableProguardInReleaseBuilds
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+        }
+    }
+}
+
+// Release builds ship ARM code only: x86/x86_64 are for emulators. To run a release
+// build on an emulator, pass -PreleaseWithX86=true
+// The React Native plugin puts every reactNativeArchitectures entry in defaultConfig,
+// which build types can only add to, so move the list down to the build types.
+androidComponents {
+    finalizeDsl { android ->
+        if (project.hasProperty("releaseWithX86")) return
+        def allAbis = android.defaultConfig.ndk.abiFilters.toList()
+        android.defaultConfig.ndk.abiFilters.clear()
+        android.buildTypes.each { type ->
+            type.ndk.abiFilters.addAll(type.name == "release" ? allAbis.findAll { it.startsWith("arm") } : allAbis)
         }
     }
 }
@@ -133,6 +149,8 @@ dependencies {
     }
 }
 
+// Bundle only the icon fonts the app imports. Add a name here before using another icon set.
+project.ext.vectoricons = [iconFontNames: ["Ionicons.ttf", "MaterialIcons.ttf"]]
 apply from: file("../../node_modules/react-native-vector-icons/fonts.gradle")
 
 // react-native-config: copies .env (or $ENVFILE) into BuildConfig so JS Config.* is populated.
