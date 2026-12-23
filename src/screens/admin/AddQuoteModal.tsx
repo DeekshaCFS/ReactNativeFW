@@ -1819,9 +1819,9 @@ const styles = StyleSheet.create({
   },
   phoneContactButton: {
     position: 'absolute',
-    right: ms(40),
-    top: 0,
-    bottom: 0,
+    right: ms(20),
+    top: 5,
+    bottom: 30,
     justifyContent: 'center',
   },
   termInput: {
