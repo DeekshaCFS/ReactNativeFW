@@ -298,6 +298,13 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
 
   const q = search.trim().toLowerCase();
 
+  // Java ServiceCategoryFragment: only the built-in "Other Category", when it heads the list,
+  // is read-only. Any other first category can be edited and deleted like the rest.
+  const defaultCategoryId =
+    tree[0]?.ServiceTypeCategoryName === 'Other Category' ? tree[0].ServiceTypeCategoryId : null;
+  const isDefaultCategory = (c: ServiceCategoryListDTOResultData) =>
+    defaultCategoryId != null && c.ServiceTypeCategoryId === defaultCategoryId;
+
   // Java servicecategory_list_row / servicecategory_first_list_row / servicetype_list_row:
   // 100dp card, 70dp circular default image, bold name + blue [id], edit / delete / arrow.
   const renderRow = ({
@@ -414,15 +421,15 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
             keyExtractor={(item, index) => `${item.ServiceTypeCategoryId ?? index}`}
             contentContainerStyle={styles.listContent}
             ListEmptyComponent={noResult}
-            renderItem={({item, index}) =>
+            renderItem={({item}) =>
               renderRow({
                 imageUri: item.ServiceTypeCategoryImage,
                 title: item.ServiceTypeCategoryName ?? '',
                 id: item.ServiceTypeCategoryId,
                 showArrow: true,
-                // Java's first row (Other Category) is the arrow-only layout.
+                // Java's "Other Category" row is the arrow-only layout.
                 onEdit:
-                  index === 0 && !q
+                  isDefaultCategory(item)
                     ? undefined
                     : () =>
                         setGroupModal({
@@ -434,7 +441,7 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
                             image: item.ServiceTypeCategoryImage,
                           },
                         }),
-                onDelete: index === 0 && !q ? undefined : () => handleDeleteCategory(item),
+                onDelete: isDefaultCategory(item) ? undefined : () => handleDeleteCategory(item),
                 onPress: () => setView({level: 'subcategory', category: item}),
               })
             }
@@ -458,8 +465,8 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
   }
 
   if (view.level === 'subcategory') {
-    // Java: the first category ("Other Category") opens the FirstElement variant -- no add/edit/delete.
-    const isFirstCategory = tree[0]?.ServiceTypeCategoryId === view.category.ServiceTypeCategoryId;
+    // Java: "Other Category" opens the FirstElement variant -- no add/edit/delete.
+    const isReadOnly = isDefaultCategory(view.category);
     const subcategories = fetchedSubs ?? view.category.lstServiceTypeSubcategories ?? [];
     const filtered = subcategories.filter(s =>
       String(s.ServiceTypeSubCategoryName ?? '').toLowerCase().includes(q),
@@ -470,7 +477,7 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
       <View style={styles.root}>
         <View style={styles.sheet}>
           {renderBreadcrumb('Category', view.category.ServiceTypeCategoryName ?? '')}
-          {isFirstCategory ? (
+          {isReadOnly ? (
             <View style={styles.titleBar}>
               <Text style={styles.titleText}>{t('rn_service_sub_category')}</Text>
             </View>
@@ -484,14 +491,14 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
             keyExtractor={(item, index) => `${item.ServiceTypeSubCategoryId ?? index}`}
             contentContainerStyle={styles.listContent}
             ListEmptyComponent={noResult}
-            renderItem={({item, index}) =>
+            renderItem={({item}) =>
               renderRow({
                 imageUri: item.ServiceTypeSubCategoryImage,
                 title: item.ServiceTypeSubCategoryName ?? '',
                 id: item.ServiceTypeSubCategoryId,
                 showArrow: true,
                 onEdit:
-                  isFirstCategory
+                  isReadOnly
                     ? undefined
                     : () =>
                         setGroupModal({
@@ -503,7 +510,7 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
                             image: item.ServiceTypeSubCategoryImage,
                           },
                         }),
-                onDelete: isFirstCategory ? undefined : () => handleDeleteSubCategory(view.category, item),
+                onDelete: isReadOnly ? undefined : () => handleDeleteSubCategory(view.category, item),
                 onPress: () => setView({level: 'service', category: view.category, subcategory: item}),
               })
             }
@@ -619,7 +626,7 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
         {renderBreadcrumb('Sub Category', view.subcategory.ServiceTypeSubCategoryName ?? '')}
         <View style={styles.searchRow}>
           <UnderlineSearch value={search} onChangeText={setSearch} placeholder={t('service_name')} style={styles.searchFlex} />
-          {tree[0]?.ServiceTypeCategoryId === view.category.ServiceTypeCategoryId ? null : (
+          {isDefaultCategory(view.category) ? null : (
             <Pressable style={styles.addPill} onPress={() => setServiceModal({editing: null})}>
               <Text style={styles.addPillText}>{t('rn_service')}</Text>
             </Pressable>
