@@ -11,6 +11,9 @@ const config = {
       /[\\/]ios[\\/]build[\\/].*/,
       /[\\/]ios[\\/]Pods[\\/].*/,
       /[\\/]converted_assets[\\/].*/,
+      // Temporary copy of the project used for checks. It gets deleted while
+      // Metro is watching, which crashes the watcher on Windows.
+      /(^|[\\/])\.verify([\\/]|$)/,
     ],
   },
   transformer: {
