@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, Platform, Keyboard, DeviceEventEmitter } from 'react-native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
+import { EmployeeTabIcon } from './JavaIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '../theme/theme';
 import { useTranslation } from 'react-i18next';
@@ -106,11 +107,16 @@ const BottomTabBar = ({ state, navigation, quickActions = [], visibleTabs, activ
         accessibilityRole="button"
         accessibilityLabel={name}
       >
-        <Ionicons
-          name={icon}
-          size={scale(24)}
-          color={active ? COLORS.primary : '#484a4e'}
-        />
+        {name === 'Employee' ? (
+          // Java ic_tech: a worker in a helmet.
+          <EmployeeTabIcon size={scale(24)} color={active ? COLORS.primary : '#484a4e'} />
+        ) : (
+          <Ionicons
+            name={icon}
+            size={scale(24)}
+            color={active ? COLORS.primary : '#484a4e'}
+          />
+        )}
         <Text
           style={[styles.label, { color: active ? COLORS.primary : '#484a4e' }]}
           numberOfLines={1}

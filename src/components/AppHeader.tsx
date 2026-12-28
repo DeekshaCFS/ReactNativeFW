@@ -3,6 +3,7 @@
 import React, { useEffect } from 'react';
 
 import {
+  Image,
   View,
   Text,
   StyleSheet,
@@ -13,6 +14,7 @@ import {
 import { refreshUnreadCount, useUnreadCount } from '../state/notificationBadge';
 
 import Ionicons from 'react-native-vector-icons/Ionicons';
+import {HeadsetIcon} from './JavaIcons';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -104,7 +106,11 @@ const AppHeader: React.FC<AppHeaderProps> = ({
             hitSlop={10}
             style={styles.sideBtn}
           >
-            <Ionicons name={back ? 'arrow-back' : 'menu-outline'} size={ms(26)} color="#fff" />
+            {back ? (
+              <Ionicons name="arrow-back" size={ms(26)} color="#fff" />
+            ) : (
+              <Image source={require('../../assets/images/hamburger.png')} style={styles.menuIcon} resizeMode="contain" />
+            )}
           </Pressable>
         </TourTarget>
 
@@ -129,7 +135,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
 
           <TourTarget tourKey="headerHelp">
             <Pressable onPress={() => navigation.navigate('help')} hitSlop={10} style={styles.iconBtn}>
-              <Ionicons name="headset-outline" size={ms(22)} color="#fff" />
+              <HeadsetIcon size={ms(24)} color="#fff" />
             </Pressable>
 
 
@@ -205,6 +211,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 
+  menuIcon: {width: ms(22), height: ms(22), tintColor: '#fff'},
   headerIcons: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import Modal from '../../components/AppModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import {getUserDetails} from '../../api/users/usersService';
+import {getUserDetails, getProfileDetails} from '../../api/users/usersService';
 import type {UserDetails, UserDetailsResultData} from '../../api/users/users.types';
 import {getCountrySymbol} from '../../api/countryDetails/countryDetailsService';
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
@@ -183,6 +183,8 @@ const AdminHomeScreen = ({ onCreateTask }: AdminHomeScreenProps) => {
   const [isDashboardFilterOpen, setIsDashboardFilterOpen] = useState(false);
 
   const ownerId = getCurrentUserId();
+  // Only here so the dashboard re-renders once the session has the symbol.
+  const [, setCurrencySymbol] = useState('');
 
   const toolbarTitle = useMemo(
     () => {
@@ -220,36 +222,6 @@ const AdminHomeScreen = ({ onCreateTask }: AdminHomeScreenProps) => {
     return false;
   });
 
-  const isFieldWorkerUser = useMemo(() => {
-    const roleDetails = userDetails as
-      | (UserDetailsResultData & {
-          userGroupCodeId?: number | null;
-          userGroupId?: number | null;
-          userGroupName?: string | null;
-          UserGroupCodeId?: number | null;
-          UserGroupId?: number | null;
-          UserGroupName?: string | null;
-        })
-      | null;
-    const userGroupName = String(
-      roleDetails?.userGroupName ?? roleDetails?.UserGroupName ?? '',
-    )
-      .trim()
-      .toLowerCase();
-    const userGroupId = Number(
-      roleDetails?.userGroupId ??
-        roleDetails?.UserGroupId ??
-        roleDetails?.userGroupCodeId ??
-        roleDetails?.UserGroupCodeId,
-    );
-
-    return (
-      userGroupName.includes('field') ||
-      userGroupName.includes('technician') ||
-      userGroupId === 4
-    );
-  }, [userDetails]);
-
   const fullName = useMemo(() => {
     return buildFullName(userDetails) || 'User';
   }, [userDetails]);
@@ -260,16 +232,28 @@ const AdminHomeScreen = ({ onCreateTask }: AdminHomeScreenProps) => {
     );
   }, [fullName, userDetails]);
 
-  // Java: mUserDetails.getProgressBarPercentage() (owner_home_fragment_new's profileCompletion bar).
-  const profileCompletionPercent = useMemo(() => {
-    const raw = userDetails?.ProgressBarPercentage;
-    const parsed = raw != null ? parseFloat(String(raw)) : NaN;
-    return Number.isFinite(parsed) ? parsed : 0;
-  }, [userDetails]);
+  // Java OwnerDashboardFragment.getProfileDetails(): the percentage is filled in by
+  // Users/GetProfileDetails (GetUsersByUserId returns 0).
+  const [profileCompletionPercent, setProfileCompletionPercent] = useState<number | null>(null);
+  useFocusEffect(useCallback(() => {
+    let isMounted = true;
+    getProfileDetails({UserId: ownerId})
+      .then(response => {
+        const percent = parseFloat(String(response?.ResultData?.ProgressBarPercentage ?? ''));
+        if (isMounted && Number.isFinite(percent)) {
+          setProfileCompletionPercent(percent);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      isMounted = false;
+    };
+  }, [ownerId]));
 
   // Java hides the profile bar at 100%, but the app tour spotlights it, so keep it visible until the tour ends.
   const {tourActive} = useTour();
-  const showProfileCompletion = (profileCompletionPercent > 0 && profileCompletionPercent < 100) || tourActive;
+  const showProfileCompletion =
+    (profileCompletionPercent !== null && profileCompletionPercent < 100) || tourActive;
 
   const greetingText = useMemo(() => {
     return `${i18n.t('rn_hello')}, ${firstName}`;
@@ -347,6 +331,7 @@ const AdminHomeScreen = ({ onCreateTask }: AdminHomeScreenProps) => {
         }
 
         setCurrentCountryDetails(resultData.CountryCode, resultData.CurrencySymbol);
+        setCurrencySymbol(resultData.CurrencySymbol ?? '');
       } catch {
         // Non-critical: phone/currency formatting just falls back to raw
         // values if this fails, same as the rest of this bootstrap effect.
@@ -372,7 +357,6 @@ const AdminHomeScreen = ({ onCreateTask }: AdminHomeScreenProps) => {
         <ItemInventoryTabHost
           key={drawerVisit}
           ownerId={ownerId}
-          isFieldWorker={isFieldWorkerUser}
         />
       );
     }
@@ -424,7 +408,7 @@ const AdminHomeScreen = ({ onCreateTask }: AdminHomeScreenProps) => {
         ownerId={ownerId}
         filter={dashboardFilter}
         onCreateTask={onCreateTask}
-        profileCompletionPercent={profileCompletionPercent}
+        profileCompletionPercent={profileCompletionPercent ?? 0}
         showProfileCompletion={showProfileCompletion}
         onProfilePress={() => (navigation as any).navigate('Profile')}
         // Matches Java's Earnings tap -> HomePassbookFragmentNew: jump to
@@ -472,7 +456,7 @@ const AdminHomeScreen = ({ onCreateTask }: AdminHomeScreenProps) => {
               style={styles.headerFilterControl}
               onPress={() => setIsDashboardFilterOpen(true)}
             >
-              <Text style={styles.headerFilterLabel}>{dashboardFilter}</Text>
+              <Text style={styles.headerFilterLabel}>{i18n.t(dashboardFilter.toLowerCase())}</Text>
               <Ionicons name="chevron-down" style={styles.headerFilterArrow} />
             </Pressable>
           </View>
@@ -535,7 +519,7 @@ const AdminHomeScreen = ({ onCreateTask }: AdminHomeScreenProps) => {
                       selected ? styles.dashboardFilterItemTextSelected : null,
                     ]}
                   >
-                    {option}
+                    {i18n.t(option.toLowerCase())}
                   </Text>
                 </Pressable>
               );

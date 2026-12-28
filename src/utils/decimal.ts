@@ -57,3 +57,6 @@ export const formatAmount = (
   const num = typeof value === 'number' ? value : Number(value);
   return (Number.isFinite(num) ? num : 0).toFixed(decimals);
 };
+
+/** Java's Float.toString for the values shown on the dashboard: "4.0", "4.25". */
+export const javaFloat = (value: number) => (Number.isInteger(value) ? value.toFixed(1) : String(value));
