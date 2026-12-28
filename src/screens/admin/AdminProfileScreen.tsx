@@ -9,6 +9,7 @@ import Ionicons from 'react-native-vector-icons/Ionicons';
 import { COLORS } from '../../theme/theme';
 import { launchImageLibrary } from 'react-native-image-picker';
 import AppDateTimePicker from '../../components/AppDateTimePicker';
+import HoloDatePickerDialog from '../../components/HoloDatePickerDialog';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   getProfileDetails,
@@ -31,6 +32,8 @@ import { showFailureMsg, showSuccessMsg } from '../../utils/toast';
 import {useTranslation} from 'react-i18next';
 import ImageSourceDialog from '../../components/ImageSourceDialog';
 import { tr } from '../../i18n/tr';
+import { formatAadhar } from '../../utils/aadhaar';
+import { getCurrentPermissions } from '../../utils/userRole';
 type UserResultData = UserDetailsResultData;
 
 // ─── Field Component (identical to TechProfileScreen's) ─────────────────────
@@ -55,17 +58,21 @@ interface FieldProps {
 const Field: React.FC<FieldProps> = ({
   label, value, keyboard = 'default', showEditIcon = false, editable = true,
   onChange, onEditIconPress, onPress, maxLength, prefix,
-}) => (
-  <View style={fieldStyles.wrapper}>
-    <Text style={fieldStyles.floatingLabel}>{label}</Text>
+}) => {
+  // Java's TextInputLayout keeps the hint inside an empty field and floats it once filled.
+  const { subAdminProfile } = getCurrentPermissions();
+  const hint = subAdminProfile && !value ? label : undefined;
+  return (
+  <View style={[fieldStyles.wrapper, subAdminProfile && fieldStyles.wrapperRoomy]}>
+    {!hint && <Text style={fieldStyles.floatingLabel}>{label}</Text>}
     {onPress ? (
       <Pressable style={fieldStyles.inputBox} onPress={onPress}>
         <Text style={[fieldStyles.input, !value && { color: COLORS.lightGray }]} numberOfLines={1}>
-          {value || ''}
+          {value || hint || ''}
         </Text>
       </Pressable>
     ) : (
-      <View style={fieldStyles.inputBox}>
+      <View style={[fieldStyles.inputBox, subAdminProfile && !editable && showEditIcon && fieldStyles.inputBoxDisabled]}>
         <View style={fieldStyles.inputRow}>
           {!!prefix && (
             <>
@@ -79,6 +86,8 @@ const Field: React.FC<FieldProps> = ({
             keyboardType={keyboard}
             inputAccessoryViewID={numpadAccessoryId(keyboard)}
             onChangeText={onChange}
+            placeholder={hint}
+            placeholderTextColor={COLORS.lightGray}
             editable={editable}
             maxLength={maxLength}
             cursorColor={COLORS.primary}
@@ -92,7 +101,8 @@ const Field: React.FC<FieldProps> = ({
       </Pressable>
     )}
   </View>
-);
+  );
+};
 
 // ─── Validation helpers (ported from ProfileFragmentNew's mButtonSave checks) ─
 
@@ -143,6 +153,8 @@ const CONTACT_COUNTRY_CODE = '+91';
 
 const fieldStyles = StyleSheet.create({
   wrapper:        { marginBottom: ms(16) },
+  wrapperRoomy:   { marginBottom: ms(24) },
+  inputBoxDisabled: { borderColor: '#E0E0E0' },
   floatingLabel:  {
     position: 'absolute', left: ms(22), top: -ms(8),
     backgroundColor: '#fff', paddingHorizontal: ms(4),
@@ -188,10 +200,13 @@ const invalidWhenFilled = (value: string, isValid: (v: string) => boolean, messa
 
 const DEFAULT_AVATAR = require('../../../assets/images/image.png');
 
+// SubAdminProfileFragmnt's placeholder (drawable/profile_icon).
+const GREY_AVATAR = require('../../../assets/images/profile_icon.png');
+
 const getAvatarSource = (pickedBase64: string | null | undefined, photo: string | null | undefined, loadFailed: boolean) => {
   if (pickedBase64) return { uri: `data:image/jpeg;base64,${pickedBase64}` };
   if (photo && !loadFailed) return { uri: encodeImageUrl(photo) };
-  return DEFAULT_AVATAR;
+  return getCurrentPermissions().subAdminProfile ? GREY_AVATAR : DEFAULT_AVATAR;
 };
 
 const hasCompanyLogo = (pickedBase64: string | null | undefined, logo: string | null | undefined, removed: boolean, loadFailed: boolean) =>
@@ -207,6 +222,7 @@ export default function AdminProfileScreen() {
   const {t} = useTranslation();
   const navigation = useNavigation<any>();
   const headerHeight = useAppHeaderHeight();
+  const { companyProfile, employeeCountField, aadhaarField, subAdminProfile } = getCurrentPermissions();
 
   const [userId, setUserId] = useState<string | null>(null);
   const [profile, setProfile] = useState<UserResultData | null>(null);
@@ -316,12 +332,17 @@ export default function AdminProfileScreen() {
       // Java opens this screen with the HomeActivityNew.getUSerDetails result
       // (Users/GetUsersByUserId), and that response carries CRMLoginURL while
       // GetProfileDetails returns it as null -- patch it in for the "Link" field.
-      if (user && !user.CRMLoginURL) {
+      if (user && (!user.CRMLoginURL || !user.CountryDetailsId)) {
         getUserDetails({ UserId: Number(userId) })
           .then(res => {
             const crmLoginUrl = res?.ResultData?.CRMLoginURL;
-            if (crmLoginUrl) {
-              setProfile(prev => (prev ? { ...prev, CRMLoginURL: crmLoginUrl } : prev));
+            const countryId = res?.ResultData?.CountryDetailsId;
+            if (crmLoginUrl || countryId) {
+              setProfile(prev => prev ? {
+                ...prev,
+                CRMLoginURL: prev.CRMLoginURL || crmLoginUrl,
+                CountryDetailsId: prev.CountryDetailsId || countryId,
+              } : prev);
             }
           })
           .catch(() => {});
@@ -473,24 +494,35 @@ export default function AdminProfileScreen() {
     closeOtpFlow();
   };
 
+  // Java's sub-admin profile has a phone field only for accounts in India (country 1).
+  const countryDetailsId = Number(profile?.CountryDetailsId) || 0;
+  const contactField = !subAdminProfile || countryDetailsId === 0 || countryDetailsId === 1;
+
   // ─── Update ───────────────────────────────────────────────────────────────
-  // Mirrors mButtonSave's validation chain (Owner branch) in ProfileFragmentNew.
+  // Mirrors mButtonSave's validation chain in ProfileFragmentNew. Fields a role can't see
+  // are not validated; their loaded values are sent back unchanged.
   const validate = (): string | null => {
     const nameError =
       validateNameField(profile?.FirstName, 'Please enter first name') ??
       validateNameField(profile?.LastName, 'Please enter last name');
     if (nameError) return nameError;
 
-    if (!profile?.ContactNo) return 'Please enter contact number';
-    if (!isValidPhone(profile.ContactNo)) return 'Please enter a valid 10-digit contact number';
-    if (profile.Email && !isValidEmailFormat(profile.Email)) return 'Please enter a valid email id';
+    if (contactField) {
+      if (!profile?.ContactNo) return 'Please enter contact number';
+      if (!isValidPhone(profile.ContactNo)) return 'Please enter a valid 10-digit contact number';
+    }
+    if (profile?.Email && !isValidEmailFormat(profile.Email)) return 'Please enter a valid email id';
+    const employeeCountError = employeeCountField
+      ? invalidWhenFilled(noOfEmployees, isValidEmployeeCount, 'No. of employees should be between 1 and 100')
+      : null;
+    if (!companyProfile) return employeeCountError;
     if (!companyName.trim()) return 'Company name is required';
 
     return (
       invalidWhenFilled(gstOrPan, isValidGstOrPan, 'Please enter a valid GST / PAN number') ??
       invalidWhenFilled(companyContactNo, isValidPhone, 'Please enter a valid company contact number') ??
       invalidWhenFilled(companyWebsite, isValidWebsite, 'Please enter a valid website') ??
-      invalidWhenFilled(noOfEmployees, isValidEmployeeCount, 'No. of employees should be between 1 and 100')
+      employeeCountError
     );
   };
 
@@ -542,6 +574,11 @@ export default function AdminProfileScreen() {
         payload.NoOfUsers = noOfEmployees;
       }
 
+      // Java's staff profiles send the Aadhar number when there is one.
+      if (!companyProfile && profile.AadharCardNo?.trim()) {
+        payload.AadharCardNo = profile.AadharCardNo;
+      }
+
       // Profile photo — only sent if the user picked a new one this session.
       if (profileImageBase64) {
         payload.File = profileImageBase64;
@@ -567,6 +604,7 @@ export default function AdminProfileScreen() {
         // It is optional: skip the call when it is blank and was already blank, so an empty
         // value never reaches the server validation.
         const registrationChanged =
+          companyProfile &&
           companyRegistrationNo.trim() !== String(companyDetailsRecord?.RegistrationNo ?? '').trim();
         if (registrationChanged) {
           const companyRes = await changeCompanyDetails({
@@ -605,7 +643,11 @@ export default function AdminProfileScreen() {
   }
 
   const AVATAR = ms(120);
-  const dobText = formatDob(profile?.DOB);
+  // Java's sub-admin profile writes the date of birth as MM-dd-yyyy.
+  const dayMonthYear = formatDob(profile?.DOB);
+  const dobText = subAdminProfile && dayMonthYear
+    ? dayMonthYear.replace(/^(\d{2})-(\d{2})/, '$2-$1')
+    : dayMonthYear;
   const dobDate = profile?.DOB ? new Date(profile.DOB) : new Date();
   const isMobileOtp = otpModal.from === 'MOBILE';
   const otpKeyboard = isMobileOtp ? 'phone-pad' : 'email-address';
@@ -627,14 +669,14 @@ export default function AdminProfileScreen() {
 
   // Java SegmentedGroup (No red / Yes green when checked).
   const renderYesNo = (value: boolean, onChange: (v: boolean) => void) => (
-    <View style={styles.segmented}>
+    <View style={[styles.segmented, subAdminProfile && styles.segmentedSubAdmin]}>
       <Pressable
         style={[styles.segment, styles.segmentLeft, !value && { backgroundColor: COLORS.primary }]}
         onPress={() => onChange(false)}>
         <Text style={[styles.segmentText, !value && styles.segmentTextOn]}>{t('no')}</Text>
       </Pressable>
       <Pressable
-        style={[styles.segment, styles.segmentRight, value && { backgroundColor: COLORS.green500 }]}
+        style={[styles.segment, styles.segmentRight, subAdminProfile && styles.segmentDividerSubAdmin, value && { backgroundColor: COLORS.green500 }]}
         onPress={() => onChange(true)}>
         <Text style={[styles.segmentText, value && styles.segmentTextOn]}>{t('yes')}</Text>
       </Pressable>
@@ -644,10 +686,11 @@ export default function AdminProfileScreen() {
   return (
     <View style={styles.root}>
       <ScrollView
-        style={[styles.whiteSheet, { marginTop: headerHeight }]}
+        style={[styles.whiteSheet, { marginTop: headerHeight + (subAdminProfile ? ms(10) : 0) }]}
         contentContainerStyle={[styles.content, { paddingBottom: ms(40) }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
       >
         {/* Avatar */}
         <View style={styles.avatarWrapper}>
@@ -667,7 +710,7 @@ export default function AdminProfileScreen() {
           onChange={(v) => setProfile(prev => prev ? { ...prev, LastName: v.replaceAll(/[^A-Za-z]/g, '') } : prev)} />
 
         {/* Contact No — read-only once set, edit via OTP (imageView_editMobile) */}
-        <Field
+        {contactField && <Field
           label={t('contact_no_hint')}
           value={profile?.ContactNo}
           keyboard="phone-pad"
@@ -677,7 +720,7 @@ export default function AdminProfileScreen() {
           showEditIcon={!!profile?.ContactNo}
           onChange={(v) => setProfile(prev => prev ? { ...prev, ContactNo: v } : prev)}
           onEditIconPress={() => openOtpFlow('MOBILE')}
-        />
+        />}
 
         {/* Address — read-only, opens the Google Places search (Java's AutocompleteActivity) */}
         <Field label={t('address')} value={profile?.Address}
@@ -693,26 +736,47 @@ export default function AdminProfileScreen() {
           onEditIconPress={() => openOtpFlow('EMAIL')}
         />
 
-        <View style={fieldStyles.wrapper}>
-          <Text style={fieldStyles.floatingLabel}>{t('date_of_birth')}</Text>
-          <Pressable style={fieldStyles.inputBox} onPress={() => setShowDobPicker(true)}>
-            <Text style={{ fontSize: sp(16), color: dobText ? COLORS.textBlack : COLORS.lightGray }}>
-              {dobText ?? tr('Select...')}
-            </Text>
-          </Pressable>
-        </View>
+        {subAdminProfile ? (
+          <>
+            <Field label={t('date_of_birth')} value={dobText ?? undefined} onPress={() => setShowDobPicker(true)} />
+            <HoloDatePickerDialog
+              visible={showDobPicker}
+              value={dobDate}
+              maximumDate={new Date()}
+              onConfirm={handleDobChange}
+              onCancel={() => setShowDobPicker(false)}
+            />
+          </>
+        ) : (
+          <>
+            <View style={fieldStyles.wrapper}>
+              <Text style={fieldStyles.floatingLabel}>{t('date_of_birth')}</Text>
+              <Pressable style={fieldStyles.inputBox} onPress={() => setShowDobPicker(true)}>
+                <Text style={{ fontSize: sp(16), color: dobText ? COLORS.textBlack : COLORS.lightGray }}>
+                  {dobText ?? tr('Select...')}
+                </Text>
+              </Pressable>
+            </View>
+            <AppDateTimePicker
+              visible={showDobPicker}
+              mode="date"
+              value={dobDate}
+              maximumDate={new Date()}
+              onConfirm={handleDobChange}
+              onCancel={() => setShowDobPicker(false)}
+            />
+          </>
+        )}
 
-        <AppDateTimePicker
-          visible={showDobPicker}
-          mode="date"
-          value={dobDate}
-          maximumDate={new Date()}
-          onConfirm={handleDobChange}
-          onCancel={() => setShowDobPicker(false)}
-        />
+        {/* SubAdminProfileFragmnt: Aadhar card, after the date of birth. */}
+        {aadhaarField && (
+          <Field label={t('aadhar_card')} value={formatAadhar(profile?.AadharCardNo ?? '')} keyboard="number-pad" maxLength={14}
+            onChange={(v) => setProfile(prev => prev ? { ...prev, AadharCardNo: formatAadhar(v) } : prev)} />
+        )}
 
-        {/* Owner-only block of ProfileFragmentNew (company name … number of employees). The
-            Reporting Manager row, Aadhar card and KYC section are technician-only in Java. */}
+        {/* Company name … service type are owner-only. The Reporting Manager row and KYC
+            section are technician-only in Java. */}
+        {companyProfile && (<>
         <Field label={t('company_name')} value={companyName} maxLength={40} onChange={setCompanyName} />
         <Field label={t('company_disp_name')} value={companyDisplayName} maxLength={4}
           onChange={setCompanyDisplayName} />
@@ -727,10 +791,15 @@ export default function AdminProfileScreen() {
           <Ionicons name="chevron-down" size={scale(18)} color={COLORS.textBlack} />
         </Pressable>
 
-        <Field label={t('number_of_emp')} keyboard="number-pad" maxLength={3}
-          value={noOfEmployees} onChange={setNoOfEmployees} />
+        </>)}
 
-        {/* linear_company_details */}
+        {employeeCountField && (
+          <Field label={t('number_of_emp')} keyboard="number-pad" maxLength={3}
+            value={noOfEmployees} onChange={setNoOfEmployees} />
+        )}
+
+        {/* linear_company_details and linear_trigger */}
+        {companyProfile && (<>
         <Text style={styles.sectionTitle}>{t('title_change_company_name')}</Text>
 
         <View style={styles.logoBox}>
@@ -779,7 +848,10 @@ export default function AdminProfileScreen() {
           </Pressable>
         </View>
 
-        {/* linear_trigger / trigger.xml */}
+        </>)}
+
+        {/* linear_trigger / trigger.xml: owner and sub-admin */}
+        {(companyProfile || subAdminProfile) && (<>
         <Text style={styles.sectionTitle}>{t('rn_triggers')}</Text>
         <View style={styles.triggerRow}>
           <Text style={styles.triggerLabel}>{t('rn_activate_response_code')}</Text>
@@ -817,9 +889,11 @@ export default function AdminProfileScreen() {
           ))}
         </View>
 
+        </>)}
+
         {/* Update */}
         <Pressable
-          style={[styles.updateBtn, updating && { opacity: 0.7 }]}
+          style={[styles.updateBtn, subAdminProfile && styles.updateBtnSubAdmin, updating && { opacity: 0.7 }]}
           onPress={handleUpdate}
           disabled={updating}
         >
@@ -1035,6 +1109,15 @@ const styles = StyleSheet.create({
     color: '#1d2536',
     paddingRight: ms(20),
   },
+  // Java's SegmentedGroup on the sub-admin profile: green outline, flat.
+  segmentedSubAdmin: {
+    borderColor: COLORS.green500,
+    elevation: 0,
+    shadowOpacity: 0,
+  },
+  segmentDividerSubAdmin: {
+    borderLeftColor: COLORS.green500,
+  },
   segmented: {
     flexDirection: 'row',
     height: ms(40),
@@ -1099,6 +1182,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: ms(10),
     elevation: 3,
+  },
+  updateBtnSubAdmin: {
+    backgroundColor: COLORS.primary,
   },
   updateText: {
     color: '#fff',

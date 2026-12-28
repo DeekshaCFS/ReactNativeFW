@@ -65,6 +65,8 @@ export const getRolePermissions = (role?: string | null, groupId?: number | stri
     companyProfile: !staff,
     employeeCountField: !isSubAdmin(role, groupId),
     aadhaarField: isSubAdmin(role, groupId),
+    // Java SubAdminProfileFragmnt: its own look, and the Triggers section.
+    subAdminProfile: isSubAdmin(role, groupId),
   };
 };
 
