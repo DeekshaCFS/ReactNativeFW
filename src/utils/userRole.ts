@@ -20,6 +20,16 @@ export const isSubAdmin = (role?: string | null, groupId?: number | string | nul
 export const isOwnerOrAdmin = (role?: string | null, groupId?: number | string | null) =>
   Number(groupId) === USER_GROUP_ID.OWNER || ['admin', 'owner'].includes(normalise(role));
 
+export const isZoneHead = (role?: string | null, groupId?: number | string | null) =>
+  Number(groupId) === USER_GROUP_ID.ZONEHEAD || normalise(role) === 'zonehead';
+
+export const isManager = (role?: string | null, groupId?: number | string | null) =>
+  Number(groupId) === USER_GROUP_ID.MANAGER || normalise(role) === 'manager';
+
+// Office staff who work in the admin screens but are not the owner.
+export const isStaffAdmin = (role?: string | null, groupId?: number | string | null) =>
+  isSubAdmin(role, groupId) || isManager(role, groupId) || isZoneHead(role, groupId);
+
 // Roles that use the admin navigation shell (AdminStack / AdminTabs).
 export const usesAdminShell = (role?: string | null, groupId?: number | string | null) =>
   isOwnerOrAdmin(role, groupId) || isSubAdmin(role, groupId);
@@ -28,3 +38,42 @@ export const usesAdminShell = (role?: string | null, groupId?: number | string |
 // sub-admin is one of them, owner/admin is not.
 export const needsCheckIn = (role?: string | null, groupId?: number | string | null) =>
   isSubAdmin(role, groupId);
+
+// What differs between the roles that share the admin screens.
+export const getRolePermissions = (role?: string | null, groupId?: number | string | null) => {
+  const staff = isStaffAdmin(role, groupId);
+  const managerTier = isManager(role, groupId) || isZoneHead(role, groupId);
+  return {
+    // Java LeadManagementFragment / LeadDetailsFragment: form link, update status, delete.
+    manageLeads: !managerTier,
+    // Java EmployeeListFragment: zone filter.
+    filterByZone: !managerTier,
+    // Java SettingsFragment cardView_bank (the "Accounts" row).
+    accountsSettings: !staff,
+    // Java HomeActivityNew: the tour starts by itself for everyone here except a zone head.
+    autoAppTour: !isZoneHead(role, groupId),
+    addFirstFieldworker: !staff,
+    // Java OwnerDashboardFragment: the attendance card opens the user's own attendance.
+    ownAttendanceFromDashboard: managerTier,
+    // Java EmployeeLeaveList: everyone applies for and sees their own leaves, except
+    // owner and sub-admin, who get a read-only list of all employees' leaves.
+    personalLeaves: !(isOwnerOrAdmin(role, groupId) || isSubAdmin(role, groupId)),
+    // Java PersonalLeaveTabHost: the second tab is "Personal Leaves" for these two.
+    personalLeavesLabel: managerTier,
+    // Java ProfileFragmentNew (owner) vs SubAdminProfileFragmnt / ManagerProfileFragmnt:
+    // only the owner sees the company details, service type and triggers.
+    companyProfile: !staff,
+    employeeCountField: !isSubAdmin(role, groupId),
+    aadhaarField: isSubAdmin(role, groupId),
+  };
+};
+
+// The signed-in role, set by RootNavigator before it renders the app, so screens can
+// read their permissions without waiting on storage.
+let currentPermissions = getRolePermissions();
+
+export const setCurrentRole = (role?: string | null, groupId?: number | string | null) => {
+  currentPermissions = getRolePermissions(role, groupId);
+};
+
+export const getCurrentPermissions = () => currentPermissions;

@@ -46,6 +46,7 @@ import {showFailureMsg, showToast} from '../../utils/toast';
 import {usePdfDownload} from '../../hooks/usePdfDownload';
 import {useTranslation} from 'react-i18next';
 import { tr } from '../../i18n/tr';
+import { getCurrentPermissions } from '../../utils/userRole';
 import { toText } from '../../utils/toText';
 
 type EmployeeManagementScreenProps = {
@@ -1029,14 +1030,16 @@ const EmployeeManagementScreen = ({
             </Text>
             <Ionicons name="chevron-down" style={styles.filterChevron} />
           </Pressable>
-          <Pressable
-            style={[styles.filterButton, {flex: 1}]}
-            onPress={() => setFilterModal('zone')}>
-            <Text numberOfLines={1} style={styles.filterText}>
-              {tr(selectedZone.label)}
-            </Text>
-            <Ionicons name="chevron-down" style={styles.filterChevron} />
-          </Pressable>
+          {getCurrentPermissions().filterByZone && (
+            <Pressable
+              style={[styles.filterButton, {flex: 1}]}
+              onPress={() => setFilterModal('zone')}>
+              <Text numberOfLines={1} style={styles.filterText}>
+                {tr(selectedZone.label)}
+              </Text>
+              <Ionicons name="chevron-down" style={styles.filterChevron} />
+            </Pressable>
+          )}
           <Pressable
             style={[styles.filterButton, {flex: 0.85}]}
             onPress={() => setFilterModal('status')}>
