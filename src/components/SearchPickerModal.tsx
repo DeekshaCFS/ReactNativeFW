@@ -46,6 +46,8 @@ type Props = {
   onDismissText?: (text: string) => void;
   /** Java dialog_searchable_spinner: window pinned to the top, box only as tall as its rows. */
   wrapContent?: boolean;
+  /** Title in Java's default grey TextView colour instead of black. */
+  mutedTitle?: boolean;
 };
 
 let pickerCount = 0;
@@ -92,6 +94,7 @@ const SearchPickerModal: React.FC<Props> = ({
   okRight = 80,
   onDismissText,
   wrapContent = false,
+  mutedTitle = false,
 }) => {
   const [query, setQuery] = useState('');
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -151,7 +154,7 @@ const SearchPickerModal: React.FC<Props> = ({
           onPress={() => {}}
         >
           <View style={styles.titleRow}>
-            <Text style={styles.title}>{title}</Text>
+            <Text style={[styles.title, mutedTitle && styles.titleMuted]}>{title}</Text>
             {showOk ? (
               <Pressable style={[styles.ok, { right: ms(okRight) }]} onPress={dismiss} hitSlop={8}>
                 <Ionicons name="checkmark-circle" size={ms(24)} color={COLORS.primary} />
@@ -232,6 +235,7 @@ const styles = StyleSheet.create({
   boxCompact: { height: undefined, maxHeight: vs(315) },
   titleRow: { justifyContent: 'center' },
   title: { fontSize: sp(20), fontWeight: '700', color: COLORS.textBlack },
+  titleMuted: { color: '#757575' },
   ok: { position: 'absolute' },
   searchWrap: {
     marginTop: vs(8),

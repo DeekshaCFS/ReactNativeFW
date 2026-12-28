@@ -5,6 +5,7 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import {ms, sp} from '../../utils/responsive';
 import {
+  Platform,
   ActivityIndicator,
   FlatList,
   Image,
@@ -96,6 +97,15 @@ const LEAVE_STATUS_OPTIONS: FilterOption[] = [
   {id: 2, label: 'Approved'},
   {id: 3, label: 'Declined'},
   {id: 1, label: 'Pending'},
+];
+
+// Java's EmployeeListFragment spinStatus list and the status ids it sends.
+const EMPLOYEE_STATUS_OPTIONS: FilterOption[] = [
+  {id: 0, label: 'View all'},
+  {id: 2, label: 'Present'},
+  {id: 3, label: 'Absent'},
+  {id: 5, label: 'Idle'},
+  {id: 6, label: 'On-Leave'},
 ];
 
 const getResultData = <T,>(response: {
@@ -258,7 +268,6 @@ const EmployeeManagementScreen = ({
   const [selectedLeave, setSelectedLeave] = useState<LeaveListItem | null>(null);
   const [employeeTypes, setEmployeeTypes] = useState<FilterOption[]>([]);
   const [zones, setZones] = useState<FilterOption[]>([]);
-  const [statuses, setStatuses] = useState<FilterOption[]>([]);
   const [searchText, setSearchText] = useState('');
   const [submittedSearch, setSubmittedSearch] = useState('');
   const [selectedType, setSelectedType] = useState<FilterOption>({
@@ -306,6 +315,7 @@ const EmployeeManagementScreen = ({
     null,
   );
   const [editingEmployee, setEditingEmployee] = useState<EmployeeListItem | null>(null);
+  const pendingEdit = useRef<EmployeeListItem | null>(null);
   const [selectedEmployee, setSelectedEmployee] = useState<EmployeeListItem | null>(
     null,
   );
@@ -343,7 +353,7 @@ const EmployeeManagementScreen = ({
 
     return {
       title: t('status'),
-      options: statuses,
+      options: EMPLOYEE_STATUS_OPTIONS,
       selectedId: selectedStatus.id,
     };
   }, [
@@ -352,7 +362,6 @@ const EmployeeManagementScreen = ({
     selectedStatus.id,
     selectedType.id,
     selectedZone.id,
-    statuses,
     zones,
   ]);
   const leaveYearOptions = useMemo(() => {
@@ -387,18 +396,9 @@ const EmployeeManagementScreen = ({
           })),
         ),
       );
-      setStatuses(
-        uniqueOptions(
-          result.map(item => ({
-            id: Number(item.AttendenceTypeId ?? 0),
-            label: String(item.AttendenceTypeName ?? '').trim(),
-          })),
-        ),
-      );
     } catch {
       setEmployeeTypes([]);
       setZones([]);
-      setStatuses([]);
     }
   }, [ownerId]);
 
@@ -709,7 +709,22 @@ const EmployeeManagementScreen = ({
       showToast(t('rn_employee_id_is_not_available'));
       return;
     }
-    setEditingEmployee(item);
+    // Java dismisses the details dialog before opening the Edit Profile card. iOS freezes if
+    // one modal is presented while another is closing, so there the card waits for onDismiss.
+    const waitForDetailsToClose = Platform.OS === 'ios' && selectedEmployee !== null;
+    setSelectedEmployee(null);
+    if (waitForDetailsToClose) {
+      pendingEdit.current = item;
+    } else {
+      setEditingEmployee(item);
+    }
+  };
+
+  const handleDetailsDismissed = () => {
+    if (pendingEdit.current) {
+      setEditingEmployee(pendingEdit.current);
+      pendingEdit.current = null;
+    }
   };
 
   // EmployeeListFragment.getDownloadTechList: the server builds the file and
@@ -1023,7 +1038,7 @@ const EmployeeManagementScreen = ({
             <Ionicons name="chevron-down" style={styles.filterChevron} />
           </Pressable>
           <Pressable
-            style={[styles.filterButton, {flex: 0.7}]}
+            style={[styles.filterButton, {flex: 0.85}]}
             onPress={() => setFilterModal('status')}>
             <Text numberOfLines={1} style={styles.filterText}>
               {tr(selectedStatus.label)}
@@ -1202,6 +1217,9 @@ const EmployeeManagementScreen = ({
         visible={filterModal !== null}
         title={modalConfig.title}
         options={modalConfig.options}
+        // dialog_searchable_emp_status: grey title, white box only as tall as its rows.
+        wrapContent={filterModal === 'status'}
+        mutedTitle={filterModal === 'status'}
         onSelect={selectFilter}
         onClose={() => setFilterModal(null)}
       />
@@ -1301,6 +1319,7 @@ const EmployeeManagementScreen = ({
         visible={selectedEmployee !== null}
         transparent
         animationType="slide"
+        onDismiss={handleDetailsDismissed}
         onRequestClose={() => setSelectedEmployee(null)}>
         {/* dialog_employee_details.xml: Java sets setCancelable(false), so tapping outside
             the sheet does not dismiss it -- only Cancel / the action icons do. */}
@@ -1536,7 +1555,7 @@ const styles = StyleSheet.create({
     color: THEME_PRIMARY,
     fontSize: sp(20),
     lineHeight: sp(20),
-    marginLeft: ms(15),
+    marginLeft: ms(4),
   },
   loadingOverlay: {
     paddingVertical: ms(16),
