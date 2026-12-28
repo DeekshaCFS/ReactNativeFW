@@ -964,7 +964,7 @@ export const styles = StyleSheet.create({
     backgroundColor: COLORS.textBlack,
     paddingHorizontal: ms(14),
     height: ms(30),
-    borderRadius: ms(15),
+    borderRadius: ms(10),
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -979,10 +979,21 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  linkIconText: {
-    fontSize: ms(25),
-    color: COLORS.primary,
+  linkIcon: {
+    width: ms(25),
+    height: ms(25),
+    tintColor: COLORS.primary,
   },
+  searchCollapsed: {
+    flex: 1,
+    height: ms(40),
+    justifyContent: 'center',
+    alignItems: 'flex-start',
+    paddingHorizontal: ms(8),
+  },
+  enquiryList: {backgroundColor: '#FFFFFF'},
+  listFill: {flexGrow: 1},
+  emptyImage: {width: ms(200), height: ms(200)},
   listContent: {
     padding: ms(2),
     paddingBottom: ms(24),

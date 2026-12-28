@@ -21,6 +21,7 @@ import {
   View,
 } from 'react-native';
 import Modal from '../../components/AppModal';
+import RippleTouchable from '../../components/RippleTouchable';
 import {
   type EnquiryListItem,
   type TaskListItem,
@@ -275,6 +276,18 @@ const CustomerDetailsScreen = ({
   const [taskError, setTaskError] = useState('');
   const [selectedStatus, setSelectedStatus] = useState(STATUS_OPTIONS[0]);
   const [statusModalVisible, setStatusModalVisible] = useState(false);
+  const statusMenuOpen = statusModalVisible && activeTab === 'task';
+  // The menu is drawn in place, so Android's back button has to close it here.
+  useEffect(() => {
+    if (!statusMenuOpen) {
+      return;
+    }
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      setStatusModalVisible(false);
+      return true;
+    });
+    return () => subscription.remove();
+  }, [statusMenuOpen]);
   const now = useMemo(() => new Date(), []);
   const [monthYear, setMonthYear] = useState({
     month: now.getMonth() + 1,
@@ -865,7 +878,7 @@ const CustomerDetailsScreen = ({
           {TABS.map(tab => {
             const selected = activeTab === tab.key;
             return (
-              <Pressable
+              <RippleTouchable
                 key={tab.key}
                 style={[styles.tabButton, selected ? styles.tabButtonActive : null]}
                 onPress={() => setActiveTab(tab.key)}
@@ -873,12 +886,13 @@ const CustomerDetailsScreen = ({
                 <Text style={[styles.tabButtonText, selected ? styles.tabButtonTextActive : null]}>
                   {tr(tab.label)}
                 </Text>
-              </Pressable>
+              </RippleTouchable>
             );
           })}
         </ScrollView>
       </View>
 
+      <View style={styles.tabBody}>
       {activeTab === 'task' ? (
         <View style={styles.filterRow}>
           <Pressable
@@ -900,35 +914,25 @@ const CustomerDetailsScreen = ({
 
       {renderTabContent()}
 
-      <Modal
-        visible={statusModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setStatusModalVisible(false)}
-      >
-        <Pressable
-          style={styles.modalBackdrop}
-          onPress={() => setStatusModalVisible(false)}
-        >
-          <Pressable style={styles.modalPanel}>
-            <Text style={styles.modalTitle}>{t('select_status')}</Text>
-            <ScrollView>
-              {STATUS_OPTIONS.map(option => (
-                <TouchableOpacity
-                  key={option.id}
-                  style={styles.modalItem}
-                  onPress={() => {
-                    setSelectedStatus(option);
-                    setStatusModalVisible(false);
-                  }}
-                >
-                  <Text style={styles.modalItemText}>{tr(option.label)}</Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          </Pressable>
-        </Pressable>
-      </Modal>
+      {statusMenuOpen ? (
+        <>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setStatusModalVisible(false)} />
+          <View style={styles.statusMenu}>
+            {STATUS_OPTIONS.map(option => (
+              <RippleTouchable
+                key={option.id}
+                style={styles.statusMenuItem}
+                onPress={() => {
+                  setSelectedStatus(option);
+                  setStatusModalVisible(false);
+                }}>
+                <Text style={styles.statusMenuText}>{tr(option.label)}</Text>
+              </RippleTouchable>
+            ))}
+          </View>
+        </>
+      ) : null}
+      </View>
 
       <Modal
         visible={monthModalVisible}
@@ -1151,6 +1155,22 @@ const styles = StyleSheet.create({
   tabButtonTextActive: {
     color: COLORS.primary,
   },
+  tabBody: {flex: 1},
+  statusMenu: {
+    position: 'absolute',
+    top: ms(2),
+    left: ms(10),
+    width: ms(153),
+    backgroundColor: '#FAFAFA',
+    borderRadius: ms(2),
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    shadowOffset: {width: 0, height: 4},
+  },
+  statusMenuItem: {height: ms(48), justifyContent: 'center', paddingHorizontal: ms(8)},
+  statusMenuText: {fontSize: sp(16), color: COLORS.textBlack},
   filterRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',

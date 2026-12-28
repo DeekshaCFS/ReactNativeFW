@@ -642,6 +642,7 @@ const CRMScreen = ({
   const [isLoadingCustomerTags, setIsLoadingCustomerTags] = useState(false);
 
   const [searchText, setSearchText] = useState('');
+  const [enquirySearchOpen, setEnquirySearchOpen] = useState(false);
 
   const [isAddEnquiryModalOpen, setIsAddEnquiryModalOpen] = useState(false);
   const [isSubmittingEnquiry, setIsSubmittingEnquiry] = useState(false);
@@ -1852,7 +1853,8 @@ const CRMScreen = ({
               String(getEnquiryId(item) || index)
             }
             renderItem={renderEnquiryCard}
-            contentContainerStyle={styles.listContent}
+            style={styles.enquiryList}
+            contentContainerStyle={[styles.listContent, styles.listFill]}
             refreshControl={
               <RefreshControl
                 refreshing={isRefreshingEnquiries}
@@ -1862,7 +1864,12 @@ const CRMScreen = ({
             }
             ListEmptyComponent={
               <View style={styles.centerBox}>
-                <Text style={styles.emptyText}>{t('rn_no_enquiries_found')}</Text>
+                <Image
+                  source={require('../../../assets/images/noresultfound.png')}
+                  style={styles.emptyImage}
+                  resizeMode="contain"
+                  accessibilityLabel={t('rn_no_enquiries_found')}
+                />
               </View>
             }
           />
@@ -1966,23 +1973,40 @@ const CRMScreen = ({
       </View>
 
       <View style={styles.searchRow}>
-        <View style={styles.searchInputWrap}>
-          <Ionicons name="search" style={styles.searchIcon} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder={
-              activeTab === 'enquiries'
-                ? tr('Search by Enq no., Customer name...')
-                : tr('Search by Customer name...')
-            }
-            placeholderTextColor={COLORS.lightGray}
-            value={searchText}
-            onChangeText={setSearchText}
-          />
-          <TouchableOpacity onPress={() => setSearchText('')}>
-            <Ionicons name="close" style={styles.searchClearIcon} />
-          </TouchableOpacity>
-        </View>
+        {activeTab === 'enquiries' && !enquirySearchOpen && !searchText ? (
+          <View style={styles.searchCollapsed}>
+            <TouchableOpacity
+              onPress={() => setEnquirySearchOpen(true)}
+              hitSlop={12}
+              accessibilityRole="button"
+              accessibilityLabel={tr('Search by Enq no., Customer name...')}>
+              <Ionicons name="search" style={styles.searchIcon} />
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <View style={styles.searchInputWrap}>
+            <Ionicons name="search" style={styles.searchIcon} />
+            <TextInput
+              style={styles.searchInput}
+              placeholder={
+                activeTab === 'enquiries'
+                  ? tr('Search by Enq no., Customer name...')
+                  : tr('Search by Customer name...')
+              }
+              placeholderTextColor={COLORS.lightGray}
+              value={searchText}
+              onChangeText={setSearchText}
+              autoFocus={activeTab === 'enquiries'}
+            />
+            <TouchableOpacity
+              onPress={() => {
+                setSearchText('');
+                setEnquirySearchOpen(false);
+              }}>
+              <Ionicons name="close" style={styles.searchClearIcon} />
+            </TouchableOpacity>
+          </View>
+        )}
         {activeTab === 'enquiries' ? (
           <>
             <TouchableOpacity
@@ -1995,7 +2019,7 @@ const CRMScreen = ({
               style={styles.linkIconButton}
               onPress={openShareEnquiryModal}
             >
-              <Ionicons name="link" style={styles.linkIconText} />
+              <Image source={require('../../../assets/images/ic_get_link.png')} style={styles.linkIcon} />
             </TouchableOpacity>
           </>
         ) : (
