@@ -130,6 +130,8 @@ const AddItemModal: React.FC<AddItemModalProps> = ({
 
   const [itemImage, setItemImage] = useState<PickedImage | null>(null);
   const [itemImageBase64, setItemImageBase64] = useState('');
+  // The photo already saved on the server, shown until a new one is picked.
+  const [savedImageUrl, setSavedImageUrl] = useState('');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -166,6 +168,9 @@ const AddItemModal: React.FC<AddItemModalProps> = ({
     setPurchasePrice(String(getNumberField(record, ['purchasePrice', 'PurchasePrice'])));
     setSalesPrice(String(getNumberField(record, ['salesPrice', 'SalesPrice'])));
     setDescription(getStringField(record, ['description', 'Description']));
+    // File names can contain spaces, which React Native's Image cannot load unencoded.
+    const imagePath = getStringField(record, ['itemImagePath', 'ItemImagePath']).trim();
+    setSavedImageUrl(/^https?:\/\//i.test(imagePath) ? imagePath.replaceAll(' ', '%20') : '');
     setItemImage(null);
     setItemImageBase64('');
   }, [visible, item]);
@@ -181,6 +186,7 @@ const AddItemModal: React.FC<AddItemModalProps> = ({
     setPurchasePrice('');
     setSalesPrice('');
     setDescription('');
+    setSavedImageUrl('');
     setItemImage(null);
     setItemImageBase64('');
   };
@@ -579,10 +585,12 @@ const AddItemModal: React.FC<AddItemModalProps> = ({
                   style={itemStyles.imageBox}
                   onPress={handleImageBoxPress}
                 >
-                  {itemImage ? (
+                  {itemImage || savedImageUrl ? (
                     <Image
-                      source={{uri: itemImage.uri}}
+                      source={{uri: itemImage?.uri ?? savedImageUrl}}
                       style={styles.photoPreview}
+                      resizeMode="contain"
+                      onError={() => setSavedImageUrl('')}
                     />
                   ) : (
                     <>
