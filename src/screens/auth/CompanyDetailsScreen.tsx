@@ -63,7 +63,7 @@ export default function CompanyDetailsScreen() {
       await addBiometricAccount(sess.mobile);
       showSuccessMsg(t('rn_biometric_login_enabled'));
     }
-    await completeLogin(sess);
+    await completeLogin(sess, {welcome: true});
   };
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -137,7 +137,7 @@ export default function CompanyDetailsScreen() {
         setPendingSession(session);
         return;
       }
-      await completeLogin(session);
+      await completeLogin(session, {welcome: true});
     } catch (err: any) {
       showFailureMsg(err?.message || 'Something went wrong');
     } finally {

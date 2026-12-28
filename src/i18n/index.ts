@@ -38,6 +38,11 @@ void i18n.use(initReactI18next).init({
   interpolation: {escapeValue: false},
 });
 
+// Java SharedPrefManager.isFirstTimeChangeLang: false until a language has been picked.
+export async function hasChosenLanguage(): Promise<boolean> {
+  return (await AsyncStorage.getItem(STORAGE_KEY)) !== null;
+}
+
 export async function loadStoredLanguage(): Promise<void> {
   const stored = (await AsyncStorage.getItem(STORAGE_KEY)) as LanguageCode | null;
   const code = stored && LANGUAGES.some(l => l.code === stored) ? stored : 'en';

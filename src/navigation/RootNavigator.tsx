@@ -8,6 +8,8 @@ import AuthStack from './AuthStack';
 import DrawerNavigator from './DrawerNavigator';
 import { authEvents, AUTH_CHANGED } from '../utils/authEvents';
 import { restoreSavedSession } from '../state/session';
+import WelcomeSliderScreen from '../screens/auth/WelcomeSliderScreen';
+import { isWelcomePending } from '../utils/welcome';
 
 const Stack = createNativeStackNavigator();
 
@@ -16,6 +18,7 @@ export default function RootNavigator() {
   const [role, setRole] = useState<string | null>(null);
   const [groupId, setGroupId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [welcome, setWelcome] = useState(false);
 
   const loadToken = async () => {
     // Read together instead of a separate round-trip here plus another one
@@ -34,6 +37,7 @@ export default function RootNavigator() {
     setToken(storedToken);
     setRole(storedRole);
     setGroupId(storedGroupId);
+    setWelcome(isWelcomePending());
     setLoading(false);
   };
 
@@ -79,7 +83,9 @@ export default function RootNavigator() {
       screenOptions={{ headerShown: false }}
       key={token ? 'app' : 'auth'}
     >
-      {token ? (
+      {token && welcome ? (
+        <Stack.Screen name="Welcome" component={WelcomeSliderScreen} />
+      ) : token ? (
         <Stack.Screen name="MainApp">{renderDrawer}</Stack.Screen>
       ) : (
         <Stack.Screen name="Auth" component={AuthStack} />

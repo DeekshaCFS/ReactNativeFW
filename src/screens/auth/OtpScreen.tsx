@@ -69,7 +69,7 @@ export default function OtpScreen() {
       await addBiometricAccount(sess.mobile);
       showSuccessMsg(t('rn_biometric_login_enabled'));
     }
-    await completeLogin(sess);
+    await completeLogin(sess, {welcome: true});
   };
 
   const inputRefs = useRef<Array<TextInput | null>>(new Array(OTP_LENGTH).fill(null));
@@ -129,7 +129,7 @@ export default function OtpScreen() {
         setPendingSession(session);
         return;
       }
-      await completeLogin(session);
+      await completeLogin(session, {welcome: true});
     } catch (err: any) {
       showFailureMsg(err?.message || 'Something went wrong');
     } finally {

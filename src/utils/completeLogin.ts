@@ -4,6 +4,7 @@
 // persists the session, loads the profile name/contact, and tells RootNavigator to swap to the app.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { authEvents, AUTH_CHANGED } from './authEvents';
+import { setWelcomeDue } from './welcome';
 import { getProfileDetails } from '../api/users/usersService';
 import { biometricLogin } from '../api/auth/loginService';
 import { getAndroidId } from './deviceId';
@@ -18,7 +19,9 @@ export type LoginSession = {
   mobile: string;
 };
 
-export const completeLogin = async (s: LoginSession) => {
+// `welcome`: show the welcome slides first (OTP login and signup, owner and sub-admin).
+export const completeLogin = async (s: LoginSession, {welcome = false} = {}) => {
+  setWelcomeDue(welcome, s.role, s.groupId);
   setCurrentUserId(s.userId);
   await persistLoggedInUserId(s.userId);
   await AsyncStorage.multiSet([
