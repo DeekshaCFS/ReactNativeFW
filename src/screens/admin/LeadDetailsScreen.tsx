@@ -7,6 +7,7 @@ import {ensureSuccess} from '../../utils/apiResponse';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import {COLORS} from '../../theme/theme';
 import {InvoiceIcon, DeleteIcon, EnquiryIcon} from '../../components/FabIcons';
+import {getCurrentPermissions} from '../../utils/userRole';
 import SearchPickerModal from '../../components/SearchPickerModal';
 import {OutlinedInput, OutlinedSelect} from '../../components/OutlinedInput';
 import {getCurrentCountryCode, getCurrentUserId, getCurrentUserProfile} from '../../state/session';
@@ -21,7 +22,8 @@ import {BASE_URL} from '../../api/apiClient';
 import {useTranslation} from 'react-i18next';
 import MapView, {Marker} from 'react-native-maps';
 import { withKeys } from '../../utils/listKeys';
-import { toText } from '../../utils/toText';
+import { toText } from '../../utils/toText';
+import {formatPhoneDisplay as formatPhoneCodeBar, phoneWithCountryDigits} from '../../utils/phone';
 type LeadDetailsScreenProps = {
   /** Technician view: no Update Status / delete (Java LeadDetailsFragment). */
   technician?: boolean;
@@ -93,6 +95,7 @@ const LeadDetailsScreen = ({
     return () => setHeaderBack(null);
   }, [onBack]);
   const {t} = useTranslation();
+  const canManage = !technician && getCurrentPermissions().manageLeads;
   const [lead, setLead] = useState<LeadListItem | null>(null);
   // Java: the terms icon opens Add Task prefilled from the lead (TaskDialogNew.addTaskFromLeadDetailsTech).
   const [addTaskValues, setAddTaskValues] = useState<AddTaskInitialValues | null>(null);
@@ -606,7 +609,7 @@ const LeadDetailsScreen = ({
   if (masked || (technician && !phone)) {
     numberLabel = `+${countryCode} XXXXXXXXXX`;
   } else if (phone) {
-    numberLabel = `+${countryCode} ${phone}`;
+    numberLabel = formatPhoneCodeBar(phone, countryCode);
   }
   const photoPaths = [
     getStringValue(lead, ['PhotoPath', 'photopath', 'photoPath']),
@@ -655,7 +658,7 @@ const LeadDetailsScreen = ({
           <View style={styles.statusRow}>
             <Text style={[styles.statusLabel, {color: getStatusColor(status)}]}>{status}</Text>
             <View style={styles.actionRow}>
-              {!technician && (
+              {canManage && (
                 <TouchableOpacity style={styles.updateStatusBtn} onPress={() => setStatusModalVisible(true)}>
                   <Text style={styles.updateStatusBtnText}>{t('rn_update_status')}</Text>
                 </TouchableOpacity>
@@ -666,7 +669,7 @@ const LeadDetailsScreen = ({
               <TouchableOpacity style={styles.iconBtn} onPress={() => openCall(phone)}>
                 <Image source={require('../../../assets/images/ic_phone.png')} style={styles.phoneIcon} />
               </TouchableOpacity>
-              {!technician && (
+              {canManage && (
                 <TouchableOpacity style={styles.iconBtn} onPress={() => onDelete?.(lead)}>
                   <DeleteIcon size={ms(20)} color={COLORS.primary} />
                 </TouchableOpacity>

@@ -28,6 +28,7 @@ import {
   type LeadStatusResponse,
 } from './adminLegacyApiTypes';
 import { getLeadstatusList, getAllLEADList, deleteLeadDetails } from '../../api/lead/leadService';
+import { getCurrentPermissions } from '../../utils/userRole';
 import LeadDetailsScreen from './LeadDetailsScreen';
 import AddLeadModal from './AddLeadModal';
 import { showFailureMsg, showSuccessMsg, showToast } from '../../utils/toast';
@@ -706,7 +707,7 @@ const LeadListScreen = ({userId, technician = false}: LeadListScreenProps) => {
             <Text style={styles.addButtonText}>{t('rn_lead')}</Text>
           </Pressable>
 
-          {!technician && (
+          {!technician && getCurrentPermissions().manageLeads && (
             <Pressable hitSlop={10} onPress={() => setIsLinkSheetOpen(true)}>
               <Ionicons name="link-outline" size={ms(26)} color={THEME_PRIMARY} />
             </Pressable>
