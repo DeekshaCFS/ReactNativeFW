@@ -33,6 +33,7 @@ import {
 } from '../../api/quotation/quotationService';
 import type {QuotationDetailsDTOResultData} from '../../api/quotation/quotation.types';
 import {sp, ms} from '../../utils/responsive';
+import {getCurrentCurrencySymbol} from '../../state/session';
 import {getCurrentCountryCode} from '../../state/session';
 import {ensureSuccess} from '../../utils/apiResponse';
 import {formatAmount} from '../../utils/decimal';
@@ -293,6 +294,9 @@ const QuotationDetailsScreen = ({
   const serviceList = details?.QuoteServiceList ?? [];
   const taxList = details?.QuoteTaxList ?? [];
   const taxInfo = taxList?.[0];
+  // Java: cached country symbol; "Rs." or empty shows the rupee sign.
+  const backendSymbol = getCurrentCurrencySymbol();
+  const currencySymbol = !backendSymbol || backendSymbol === 'Rs.' ? '₹' : backendSymbol;
 
   // Java: taxname TextView shows TaxName as-is (blank when ""), "Tax" only when null / "null".
   const taxNameRaw = (taxInfo as any)?.TaxName;
@@ -375,8 +379,8 @@ const QuotationDetailsScreen = ({
                     {line.ItemName ?? ''}
                   </Text>
                   <Text style={[styles.rowCell, styles.eq]}>{line.Quantity ?? 0}</Text>
-                  <Text style={[styles.rowCell, styles.eq]}>₹ {formatAmount(line.UnitPrice)}</Text>
-                  <Text style={[styles.rowCell, styles.eq]}>₹ {formatAmount(line.TotalPrice)}</Text>
+                  <Text style={[styles.rowCell, styles.eq]}>{currencySymbol} {formatAmount(line.UnitPrice)}</Text>
+                  <Text style={[styles.rowCell, styles.eq]}>{currencySymbol} {formatAmount(line.TotalPrice)}</Text>
                 </View>
               ))}
 
@@ -395,7 +399,7 @@ const QuotationDetailsScreen = ({
                   <Text style={[styles.rowCell, {flex: 0.3, textAlign: 'left'}]}>
                     {line.Quantity ?? 0}
                   </Text>
-                  <Text style={[styles.rowCell, {flex: 0.28}]}>₹ {formatAmount(line.Price)}</Text>
+                  <Text style={[styles.rowCell, {flex: 0.28}]}>{currencySymbol} {formatAmount(line.Price)}</Text>
                 </View>
               ))}
 
@@ -408,26 +412,26 @@ const QuotationDetailsScreen = ({
                 <Text
                   style={[styles.rowCell, {flex: 0.4, textAlign: 'left', color: DETAIL_LIGHT}]}
                   numberOfLines={1}>
-                  ₹ {formatAmount(extraAmount)}
+                  {currencySymbol} {formatAmount(extraAmount)}
                 </Text>
               </View>
 
               <SectionTitle>{t('rn_tax_discounts_quote_amount')}</SectionTitle>
-              <DetailRow first label={t('rn_total_amount')} value={`₹ ${formatAmount(details?.TotalAmount)}`} />
+              <DetailRow first label={t('rn_total_amount')} value={`${currencySymbol} ${formatAmount(details?.TotalAmount)}`} />
               <DetailRow
                 label={t('discount')}
-                value={`₹ ${javaDouble(taxInfo?.DiscountAmounnt)}(${javaDouble(taxInfo?.Discount)}%)`}
+                value={`${currencySymbol} ${javaDouble(taxInfo?.DiscountAmounnt)}(${javaDouble(taxInfo?.Discount)}%)`}
               />
               <DetailRow
                 label={taxLabel}
-                value={`₹ ${javaDouble(taxInfo?.TaxAmount)}(${javaDouble(taxInfo?.Tax)}%)`}
+                value={`${currencySymbol} ${javaDouble(taxInfo?.TaxAmount)}(${javaDouble(taxInfo?.Tax)}%)`}
               />
               <View style={[styles.rowPlain, {marginTop: ms(10), marginBottom: ms(12)}]}>
                 <Text style={{flex: 0.4, fontSize: sp(14), color: DETAIL_DARK}}>
                   {t('rn_grand_total_amount')}
                 </Text>
                 <Text style={{flex: 0.6, fontSize: sp(14), color: DETAIL_GREEN, fontWeight: '700'}}>
-                  ₹ {formatAmount(details?.GrandTotalAmount)}
+                  {currencySymbol} {formatAmount(details?.GrandTotalAmount)}
                 </Text>
               </View>
 
