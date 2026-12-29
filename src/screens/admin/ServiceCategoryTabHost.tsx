@@ -86,6 +86,28 @@ const SLIDER_RATIO = (() => {
   return src.width / src.height;
 })();
 
+// Header picture: the item's own photo from the backend (Java: Picasso into the header ImageView),
+// the fixed default illustration while it is missing or fails to load.
+const ServiceBanner = ({uri}: {uri?: string | null}) => {
+  const [failed, setFailed] = useState(false);
+  const [ratio, setRatio] = useState(0.75);
+  const remote = !!uri && !failed;
+  return remote ? (
+    <Image
+      source={{uri: encodeURI(decodeURI(uri!))}}
+      style={[styles.banner, {width: ms(130) * ratio}]}
+      resizeMode="cover"
+      onLoad={e => {
+        const {width, height} = e.nativeEvent.source;
+        if (width && height) setRatio(width / height);
+      }}
+      onError={() => setFailed(true)}
+    />
+  ) : (
+    <Image source={SLIDER_IMAGE} style={[styles.banner, {width: ms(130) * SLIDER_RATIO}]} />
+  );
+};
+
 const ServiceThumb = ({uri, style, fallback}: {uri?: string | null; style: StyleProp<ImageStyle>; fallback?: any}) => {
   const [failed, setFailed] = useState(false);
   return (
@@ -379,14 +401,14 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
     </View>
   );
 
-  const renderBreadcrumb = (label: string, name: string) => (
+  const renderBreadcrumb = (label: string, name: string, imageUri?: string | null) => (
     <>
       <Pressable hitSlop={10} onPress={goBack}>
         <Text style={styles.breadcrumb} numberOfLines={1}>
           {label} / {name}
         </Text>
       </Pressable>
-      <Image source={SLIDER_IMAGE} style={[styles.banner, {width: ms(130) * SLIDER_RATIO}]} />
+      <ServiceBanner key={imageUri ?? 'default'} uri={imageUri} />
     </>
   );
 
@@ -477,7 +499,7 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
       {deleteDialog}
       <View style={styles.root}>
         <View style={styles.sheet}>
-          {renderBreadcrumb('Category', view.category.ServiceTypeCategoryName ?? '')}
+          {renderBreadcrumb('Category', view.category.ServiceTypeCategoryName ?? '', view.category.ServiceTypeCategoryImage)}
           {isReadOnly ? (
             <View style={styles.titleBar}>
               <Text style={styles.titleText}>{t('rn_service_sub_category')}</Text>
@@ -624,7 +646,7 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
       {deleteDialog}
     <View style={styles.root}>
       <View style={styles.sheet}>
-        {renderBreadcrumb('Sub Category', view.subcategory.ServiceTypeSubCategoryName ?? '')}
+        {renderBreadcrumb('Sub Category', view.subcategory.ServiceTypeSubCategoryName ?? '', view.subcategory.ServiceTypeSubCategoryImage)}
         <View style={styles.searchRow}>
           <UnderlineSearch value={search} onChangeText={setSearch} placeholder={t('service_name')} style={styles.searchFlex} />
           {isDefaultCategory(view.category) ? null : (
