@@ -1,7 +1,7 @@
 // src/utils/phone.ts
 //
 // One place for phone numbers: the country code and the number are kept apart, the number
-// is digits only, and it is shown as "+91 | 9898909090" wherever the app displays one.
+// is digits only, and it is shown as "+91 9898909090" in detail sheets (and "+91 |" in front of the number inside form fields).
 import {getCurrentCountryCode} from '../state/session';
 
 export const MAX_PHONE_DIGITS = 12;
@@ -34,13 +34,13 @@ export const splitPhone = (
 export const sanitizePhoneInput = (value: string, maxLength = MAX_PHONE_DIGITS): string =>
   digitsOnly(value).slice(0, maxLength);
 
-/** "+91 | 9898909090", or the text unchanged when it holds no digits ("NA", empty). */
+/** "+91 9898909090", or the text unchanged when it holds no digits ("NA", empty). */
 export const formatPhoneDisplay = (raw: unknown, countryCode?: string | null): string => {
   const {code, number} = splitPhone(raw, countryCode);
   if (!number) {
     return String(raw ?? '').trim();
   }
-  return `+${code} | ${number}`;
+  return `+${code} ${number}`;
 };
 
 /** Digits for wa.me and tel: links: country code followed by the number. */
