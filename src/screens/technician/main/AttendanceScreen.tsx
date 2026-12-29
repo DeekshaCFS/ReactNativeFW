@@ -2,6 +2,7 @@
 import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { useState, useCallback, useEffect } from 'react';
 import { COLORS } from '../../../theme/theme';
+import { getCurrentPermissions } from '../../../utils/userRole';
 import { scale, vs, sp, ms, useAppHeaderHeight } from '../../../utils/responsive';
 import { useNavigation, useFocusEffect, CompositeNavigationProp } from '@react-navigation/native';
 import { TechnicianTabParamList } from '../../../navigation/TechnicianTabs';
@@ -21,7 +22,7 @@ type NavigationProp = CompositeNavigationProp<
 
 const DAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
-// onSwitchTab: set when hosted inside the admin shell (sub-admin Attendance), where the
+// onSwitchTab: set when hosted inside the admin shell (staff Attendance), where the
 // Leave pill switches the host's tab instead of navigating the technician tab navigator.
 export default function AttendanceScreen({ onSwitchTab }: { onSwitchTab?: () => void } = {}) {
   const { t } = useTranslation();
@@ -157,12 +158,12 @@ export default function AttendanceScreen({ onSwitchTab }: { onSwitchTab?: () => 
     <View style={styles.root}>
       <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: vs(40) }}>
         {/* Tab Row */}
-        <View style={[styles.tabRow, { paddingTop: headerHeight + vs(4) }]}>
+        <View style={[styles.tabRow, { paddingTop: onSwitchTab ? 0 : headerHeight }]}>
           <Pressable style={styles.activeTab}>
             <Text style={styles.activeTabText}>{t('attendance').toUpperCase()}</Text>
           </Pressable>
           <Pressable style={styles.inactiveTab} onPress={() => (onSwitchTab ? onSwitchTab() : navigation.navigate('Leave'))}>
-            <Text style={styles.inactiveTabText}>{t('rn_leaves')}</Text>
+            <Text style={styles.inactiveTabText}>{t(getCurrentPermissions().personalLeavesLabel ? 'rn_personal_leaves' : 'rn_leaves')}</Text>
           </Pressable>
         </View>
 

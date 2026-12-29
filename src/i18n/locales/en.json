@@ -1421,6 +1421,7 @@
   "rn_select_document": "Select Document",
   "rn_otp": "OTP",
   "rn_leaves": "LEAVES",
+  "rn_personal_leaves": "PERSONAL LEAVES",
   "rn_checkin": "CheckIn :",
   "rn_error_selecting_file": "Error selecting file",
   "rn_could_not_load_the_photo": "Could not load the photo",

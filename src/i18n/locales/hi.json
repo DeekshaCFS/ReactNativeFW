@@ -1265,6 +1265,7 @@
   "rn_select_document": "दस्तावेज़ चुनें",
   "rn_otp": "OTP",
   "rn_leaves": "छुट्टियाँ",
+  "rn_personal_leaves": "व्यक्तिगत छुट्टियाँ",
   "rn_checkin": "चेक-इन :",
   "rn_error_selecting_file": "फ़ाइल चुनने में त्रुटि",
   "rn_could_not_load_the_photo": "फ़ोटो लोड नहीं हो सकी",

@@ -1263,6 +1263,7 @@
   "rn_select_document": "दस्तऐवज निवडा",
   "rn_otp": "OTP",
   "rn_leaves": "रजा",
+  "rn_personal_leaves": "वैयक्तिक रजा",
   "rn_checkin": "चेक-इन :",
   "rn_error_selecting_file": "फाइल निवडताना त्रुटी",
   "rn_could_not_load_the_photo": "फोटो लोड करता आला नाही",

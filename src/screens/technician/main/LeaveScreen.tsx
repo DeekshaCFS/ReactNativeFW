@@ -24,6 +24,7 @@ import { showFailureMsg } from '../../../utils/toast';
 import {useTranslation} from 'react-i18next';
 import { tr } from '../../../i18n/tr';
 import { withKeys } from '../../../utils/listKeys';
+import { getCurrentPermissions } from '../../../utils/userRole';
 // ── Screen-local UI helpers (not Java DTOs — kept inline) ──────────────────
 const LeaveStatusId = { PENDING: 1, APPROVED: 2, DECLINED: 3 } as const;
 const LEAVE_STATUS_OPTIONS = ['Status', 'Approved', 'Declined', 'Pending'] as const;
@@ -111,13 +112,14 @@ const STATUS_FILTER_IDS: Partial<Record<LeaveStatusOption, number>> = {
   Pending: LeaveStatusId.PENDING,
 };
 
-// onSwitchTab: set when hosted inside the admin shell (sub-admin Attendance), where the
+// onSwitchTab: set when hosted inside the admin shell (staff Attendance), where the
 // Attendance pill switches the host's tab instead of navigating the technician tab navigator.
 export default function LeaveScreen({ onSwitchTab }: { onSwitchTab?: () => void } = {}) {
   const {t} = useTranslation();
   const {askDelete, deleteDialog} = useConfirmDelete();
   const navigation = useNavigation<NavigationProp>();
   const headerHeight = useAppHeaderHeight();
+  const { personalLeaves, personalLeavesLabel } = getCurrentPermissions();
 
   const [userId, setUserId] = useState<number | null>(null);
 
@@ -215,7 +217,7 @@ export default function LeaveScreen({ onSwitchTab }: { onSwitchTab?: () => void 
         PageNumber: pageNumber,
         PageSize: PAGE_SIZE,
         LeaveStatusId: statusIdParam,
-        IsPersonal: true,
+        IsPersonal: personalLeaves,
         IsExportData: false,
         MonthYear: monthYearParam,
         SearchParams: '',
@@ -390,7 +392,7 @@ export default function LeaveScreen({ onSwitchTab }: { onSwitchTab?: () => void 
     const typeColor = LEAVE_TYPE_COLORS[item.LeaveTypeId ?? -1] ?? COLORS.textPrimary;
 
     return (
-      <Pressable style={styles.card} onPress={() => openUpdateSheet(item)}>
+      <Pressable style={styles.card} disabled={!personalLeaves} onPress={() => openUpdateSheet(item)}>
         <View style={styles.cardTopRow}>
           <View style={[styles.statusPill, { backgroundColor: statusBg[statusName] ?? COLORS.lightGray }]}>
             <Text style={styles.statusPillText}>{statusName}</Text>
@@ -417,12 +419,12 @@ export default function LeaveScreen({ onSwitchTab }: { onSwitchTab?: () => void 
   const listHeader = (
     <>
       {/* Tabs */}
-      <View style={[styles.tabRow, { paddingTop: headerHeight + vs(4) }]}>
+      <View style={[styles.tabRow, { paddingTop: onSwitchTab ? 0 : headerHeight + vs(4) }]}>
         <Pressable style={styles.inactiveTab} onPress={() => (onSwitchTab ? onSwitchTab() : navigation.navigate('Attendance'))}>
           <Text style={styles.inactiveTabText}>{t('attendance').toUpperCase()}</Text>
         </Pressable>
         <Pressable style={styles.activeTab}>
-          <Text style={styles.activeTabText}>{t('rn_leaves')}</Text>
+          <Text style={styles.activeTabText}>{t(personalLeavesLabel ? 'rn_personal_leaves' : 'rn_leaves')}</Text>
         </Pressable>
       </View>
 
@@ -439,9 +441,11 @@ export default function LeaveScreen({ onSwitchTab }: { onSwitchTab?: () => void 
             <Ionicons name="chevron-down" size={scale(16)} color={COLORS.primary} />
           </Pressable>
 
-          <Pressable style={styles.leaveBtn} onPress={openRequestSheet}>
-            <Text style={styles.leaveText}>{t('onleave')}</Text>
-          </Pressable>
+          {personalLeaves && (
+            <Pressable style={styles.leaveBtn} onPress={openRequestSheet}>
+              <Text style={styles.leaveText}>{t('onleave')}</Text>
+            </Pressable>
+          )}
         </View>
       </View>
     </>

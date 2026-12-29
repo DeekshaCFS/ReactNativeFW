@@ -378,7 +378,7 @@ const OwnerDashboardScreen = ({
                   cx={RING_SIZE / 2}
                   cy={RING_SIZE / 2}
                   r={RING_RADIUS}
-                  stroke={ringArcs.length ? 'transparent' : '#E5E7EB'}
+                  stroke={ringArcs.length ? 'transparent' : COLORS.tagBlue}
                   strokeWidth={RING_THICKNESS}
                   fill="none"
                 />

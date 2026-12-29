@@ -1266,6 +1266,7 @@
   "rn_select_document": "নথি নির্বাচন করুন",
   "rn_otp": "OTP",
   "rn_leaves": "ছুটি",
+  "rn_personal_leaves": "ব্যক্তিগত ছুটি",
   "rn_checkin": "চেক-ইন :",
   "rn_error_selecting_file": "ফাইল নির্বাচনে ত্রুটি",
   "rn_could_not_load_the_photo": "ছবি লোড করা যায়নি",

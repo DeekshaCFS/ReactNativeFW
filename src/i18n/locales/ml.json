@@ -1263,6 +1263,7 @@
   "rn_select_document": "രേഖ തിരഞ്ഞെടുക്കുക",
   "rn_otp": "OTP",
   "rn_leaves": "അവധികൾ",
+  "rn_personal_leaves": "വ്യക്തിഗത അവധികൾ",
   "rn_checkin": "ചെക്ക്-ഇൻ :",
   "rn_error_selecting_file": "ഫയൽ തിരഞ്ഞെടുക്കുന്നതിൽ പിശക്",
   "rn_could_not_load_the_photo": "ഫോട്ടോ ലോഡ് ചെയ്യാൻ കഴിഞ്ഞില്ല",
