@@ -4,6 +4,8 @@ import { numpadAccessoryId } from '../../components/NumpadDoneBar';
 
 import ConfirmDeleteDialog from '../../components/ConfirmDeleteDialog';
 import React, { useEffect, useState, useMemo } from 'react';
+import ContactBookButton from '../../components/ContactBookButton';
+import { useContactPicker } from '../../hooks/useContactPicker';
 import {ms, sp, vs, DIALOG_FIT } from '../../utils/responsive';
 import {ensureSuccess} from '../../utils/apiResponse';
 import {formatAmount, sanitizeDecimalInput} from '../../utils/decimal';
@@ -348,6 +350,14 @@ const styles = StyleSheet.create({
     fontSize: sp(12),
     fontWeight: '700',
     marginBottom: ms(6),
+  },
+  // Phone-book icon inside the field, at its right edge (Java: 25dp, 15dp from the edge).
+  editTrailing: {
+    position: 'absolute',
+    right: ms(15),
+    top: 0,
+    height: ms(41),
+    justifyContent: 'center',
   },
   editInput: {
     borderColor: COLORS.lightGray,
@@ -1015,6 +1025,15 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
     reminderId: getNumberFromPaths(data, REMINDER_ID_PATHS),
   });
 
+  // Java's edit form: the customer number has a phone-book icon that fills the number (and name if empty).
+  const { openContacts, contactPickerModal } = useContactPicker(contact => {
+    setEditFormData(current =>
+      current
+        ? { ...current, customerNumber: contact.phone.replaceAll(/\D/g, '').slice(0, 12), customerName: current.customerName.trim() ? current.customerName : contact.name }
+        : current,
+    );
+  });
+
   const updateEditField = <K extends keyof EditFormData>(
     key: K,
     value: EditFormData[K],
@@ -1420,7 +1439,7 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
     label: string,
     value: string,
     onChangeText: (value: string) => void,
-    options?: { keyboardType?: 'default' | 'numeric' | 'decimal-pad' | 'phone-pad' | 'email-address'; multiline?: boolean; half?: boolean; editable?: boolean; maxTotalDigits?: number },
+    options?: { keyboardType?: 'default' | 'numeric' | 'decimal-pad' | 'phone-pad' | 'email-address'; multiline?: boolean; half?: boolean; editable?: boolean; maxTotalDigits?: number; maxLength?: number; trailing?: React.ReactNode },
   ) => (
     <View style={options?.half ? styles.editFieldHalf : styles.editField}>
       {options?.keyboardType === 'decimal-pad' ? (
@@ -1436,8 +1455,10 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
           inputAccessoryViewID={numpadAccessoryId(options?.keyboardType || 'default')}
           multiline={options?.multiline}
           editable={options?.editable}
+          maxLength={options?.maxLength}
         />
       )}
+      {options?.trailing ? <View style={styles.editTrailing}>{options.trailing}</View> : null}
       {value || options?.keyboardType === 'decimal-pad' ? <Text style={styles.editFloatLabel}>{label}</Text> : null}
     </View>
   );
@@ -1557,7 +1578,7 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
                 {/* Same field order as dialog_add_amc_new.xml (AMCDialog.editAMC). */}
                 {renderEditInput('AMC Name *', editFormData.amcName, value => updateEditField('amcName', value))}
                 {renderEditInput('Customer Name *', editFormData.customerName, value => updateEditField('customerName', value))}
-                {renderEditInput('Customer Number *', editFormData.customerNumber, value => updateEditField('customerNumber', value), { keyboardType: 'phone-pad' })}
+                {renderEditInput('Customer Number *', editFormData.customerNumber, value => updateEditField('customerNumber', value.replaceAll(/\D/g, '')), { keyboardType: 'phone-pad', maxLength: 12, trailing: <ContactBookButton onPress={openContacts} /> })}
                 {renderEditInput('Email ID', editFormData.customerEmail, value => updateEditField('customerEmail', value), { keyboardType: 'email-address' })}
                 {/* Java: address is not focusable -- tapping opens Google Places search. */}
                 <Pressable onPress={() => setPlaceSearchOpen(true)}>
@@ -1876,6 +1897,7 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
             </View>
 
             {renderEditForm()}
+            {contactPickerModal}
             <PlaceSearchModal
               visible={placeSearchOpen}
               onClose={() => setPlaceSearchOpen(false)}
