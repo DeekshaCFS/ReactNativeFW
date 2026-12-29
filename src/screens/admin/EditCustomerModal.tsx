@@ -57,6 +57,8 @@ import {showFailureMsg, showSuccessMsg} from '../../utils/toast';
 import {useTranslation} from 'react-i18next';
 import {tr} from '../../i18n/tr';
 import { toText } from '../../utils/toText';
+import {PhonePrefixOverlay, phonePrefixPadding} from '../../components/PhonePrefix';
+import {sanitizePhoneInput, splitPhone} from '../../utils/phone';
 
 const STATE_KEYS = ['state', 'State', 'stateName', 'StateName'];
 const CITY_KEYS = ['city', 'City', 'cityName', 'CityName'];
@@ -353,15 +355,15 @@ const EditCustomerModal = ({
       city: getStringField(record, CITY_KEYS),
       pinCode: getStringField(record, PINCODE_KEYS),
       description: getStringField(record, DESCRIPTION_KEYS),
-      mobileNumber: getStringField(record, CUSTOMER_PHONE_KEYS),
+      mobileNumber: splitPhone(getStringField(record, CUSTOMER_PHONE_KEYS)).number,
       telephoneNumber: '',
       emailId: getStringField(record, EMAIL_KEYS),
       representativeName: getStringField(record, REPRESENTATIVE_NAME_KEYS),
-      representativeNumber: getStringField(record, REPRESENTATIVE_NUMBER_KEYS),
+      representativeNumber: splitPhone(getStringField(record, REPRESENTATIVE_NUMBER_KEYS)).number,
       instructions: getStringField(record, INSTRUCTIONS_KEYS),
       secondaryAddress: getStringField(record, SECONDARY_ADDRESS_KEYS),
       secondaryDescription: getStringField(record, SECONDARY_DESCRIPTION_KEYS),
-      secondaryMobileNumber: getStringField(record, SECONDARY_MOBILE_KEYS),
+      secondaryMobileNumber: splitPhone(getStringField(record, SECONDARY_MOBILE_KEYS)).number,
       secondaryEmailId: getStringField(record, SECONDARY_EMAIL_KEYS),
       secondaryInstructions: getStringField(record, SECONDARY_INSTRUCTIONS_KEYS),
       brandName: getStringField(record, BRAND_KEYS),
@@ -688,7 +690,7 @@ const EditCustomerModal = ({
                     required
                     half
                     value={form.mobileNumber}
-                    keyboardType="phone-pad"
+                    phone
                     icon="👤"
                     maxLength={12}
                     onIconPress={() => openContactsFor('mobile')}
@@ -713,7 +715,7 @@ const EditCustomerModal = ({
                       label={t('tele_number')}
                       half
                       value={form.telephoneNumber}
-                      keyboardType="phone-pad"
+                      keyboardType="number-pad"
                       maxLength={15}
                       onChangeText={text =>
                         setField('telephoneNumber', text.replace(/\D/g, '').slice(0, 15))
@@ -770,7 +772,7 @@ const EditCustomerModal = ({
                     label={t('representative_number')}
                     half
                     value={form.representativeNumber}
-                    keyboardType="phone-pad"
+                    phone
                     onChangeText={text => setField('representativeNumber', text)}
                   />
                 </View>
@@ -805,7 +807,7 @@ const EditCustomerModal = ({
                     label={t('phone_number')}
                     half
                     value={form.secondaryMobileNumber}
-                    keyboardType="phone-pad"
+                    phone
                     icon="👤"
                     onIconPress={() => openContactsFor('secondary')}
                     onChangeText={text => setField('secondaryMobileNumber', text)}
@@ -931,6 +933,8 @@ type LabeledFieldProps = {
   icon?: string;
   keyboardType?: 'default' | 'number-pad' | 'phone-pad' | 'email-address';
   maxLength?: number;
+  /** Mobile number: digits only, with the country code shown in front of it. */
+  phone?: boolean;
   onFocus?: () => void;
   // When set the field is read-only and tapping it calls this (Google Places address search).
   onPress?: () => void;
@@ -947,6 +951,7 @@ const LabeledField = ({
   onIconPress,
   keyboardType,
   maxLength,
+  phone,
   onFocus,
   onPress,
 }: LabeledFieldProps) => {
@@ -954,17 +959,18 @@ const LabeledField = ({
   return (
     <View style={half ? undefined : styles.fieldFull}>
       <OutlinedInput
-        style={[taskStyles.pillInput, {paddingHorizontal: ms(14)}, icon ? {paddingRight: ms(52)} : null]}
+        style={[taskStyles.pillInput, {paddingHorizontal: ms(14)}, phone ? {paddingLeft: phonePrefixPadding(ms(14))} : null, icon ? {paddingRight: ms(52)} : null]}
         placeholder={labelText}
         placeholderTextColor={COLORS.lightGray}
         value={value}
-        onChangeText={onChangeText}
-        keyboardType={keyboardType}
-        inputAccessoryViewID={numpadAccessoryId(keyboardType)}
-        maxLength={maxLength}
+        onChangeText={phone ? (text: string) => onChangeText(sanitizePhoneInput(text, maxLength ?? 12)) : onChangeText}
+        keyboardType={phone ? 'number-pad' : keyboardType}
+        inputAccessoryViewID={numpadAccessoryId(phone ? 'number-pad' : keyboardType)}
+        maxLength={phone ? maxLength ?? 12 : maxLength}
         onFocus={onFocus}
         editable={onPress ? false : undefined}
       />
+      {phone ? <PhonePrefixOverlay left={ms(14)} /> : null}
       {onPress ? (
         <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onPress} />
       ) : null}

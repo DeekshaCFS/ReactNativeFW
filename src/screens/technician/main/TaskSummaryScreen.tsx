@@ -29,6 +29,7 @@ import { syncPendingTask } from '../../../offline/offlineSync';
 import {useTranslation} from 'react-i18next';
 import { tr } from '../../../i18n/tr';
 import { withKeys } from '../../../utils/listKeys';
+import {formatPhoneDisplay as formatPhoneCodeBar, phoneWithCountryDigits} from '../../../utils/phone';
 interface SignaturePath {
   points: { x: number; y: number }[];
 }
@@ -465,7 +466,7 @@ export default function TaskSummaryScreen({ navigation, route }: any) {
               </Text>
               <Text style={styles.greyText}>
                 {t('mobile_no_title')}  <Text style={styles.mobileText}>
-                  {preview.customerNumber ? `+${countryCode} ${preview.customerNumber}` : tr('NA')}
+                  {preview.customerNumber ? formatPhoneCodeBar(preview.customerNumber, countryCode) : tr('NA')}
                 </Text>
               </Text>
               <View style={styles.ratingRow}>

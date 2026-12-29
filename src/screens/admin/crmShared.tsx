@@ -13,6 +13,7 @@ import type {ServiceTypeListDTOResultData} from '../../api/services/services.typ
 import type {TagListResultData} from '../../api/task/task.types';
 import {BASE_URL} from '../../api/apiClient';
 import {getCurrentCountryCode} from '../../state/session';
+import {formatPhoneDisplay as formatPhoneCodeBar, phoneWithCountryDigits} from '../../utils/phone';
 
 type CustomerLookupItem = CustomerListResultData & Record<string, unknown>;
 type EnquiryListItem = EnquiryListResultData;
@@ -175,8 +176,7 @@ export const formatPhoneWithCountryCode = (rawPhone: string) => {
   if (!trimmed) {
     return '';
   }
-  const countryCode = getCurrentCountryCode();
-  return countryCode ? `+${countryCode} ${trimmed}` : trimmed;
+  return formatPhoneCodeBar(trimmed);
 };
 
 export const USER_ID_DIGIT_CODES: Record<string, string> = {

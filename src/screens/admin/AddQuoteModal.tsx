@@ -49,6 +49,9 @@ import { tr } from '../../i18n/tr';
 import { uniqueId } from '../../utils/uniqueId';
 
 import { withKeys } from '../../utils/listKeys';
+import {PhonePrefixOverlay, phonePrefixPadding} from '../../components/PhonePrefix';
+import {sanitizePhoneInput} from '../../utils/phone';
+import {splitPhone} from '../../utils/phone';
 type LeadServiceTypeItem = EnquiryServiceTypeDTOResultData;
 type ItemInventoryListItem = ItemsListResultData;
 type SaveQuotationServiceRequest = SaveQuotationDTOQuoteServiceList;
@@ -1093,7 +1096,7 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
   const pickCustomer = (c: CustomerListResultData) => {
     setCustomerId(Number(c.CustomerDetailsid) || 0);
     setCustomerName(c.CustomerName ?? '');
-    setPhoneNumber(c.MobileNumber ?? '');
+    setPhoneNumber(splitPhone(c.MobileNumber).number);
     setAddress(c.Address ?? '');
     setBuildingFlatNumber(c.BuildingNumber ?? '');
     setLandmark(c.Description ?? '');
@@ -1205,7 +1208,7 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
   const errMark = (field: string) => (isErr(field) ? <ErrorMark /> : null);
 
   const {openContacts, contactPickerModal} = useContactPicker(contact => {
-    setPhoneNumber(contact.phone);
+    setPhoneNumber(splitPhone(contact.phone).number);
     if (!customerName.trim()) {
       setCustomerName(contact.name);
     }
@@ -1341,20 +1344,21 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
                 </View>
                                 <View style={styles.halfInput}>
                   <OutlinedInput
-                    style={[styles.pillInput, errStyle('phone'), {paddingRight: ms(68)}]}
+                    style={[styles.pillInput, errStyle('phone'), {paddingRight: ms(68), paddingLeft: phonePrefixPadding(ms(14))}]}
                     placeholder={t('star_phone_number')}
                     placeholderTextColor={COLORS.lightGray}
-                    keyboardType="phone-pad"
-                    inputAccessoryViewID={numpadAccessoryId("phone-pad")}
+                    keyboardType="number-pad"
+                    inputAccessoryViewID={numpadAccessoryId("number-pad")}
                     maxLength={12}
                     value={phoneNumber}
                     onChangeText={text => {
-                      setPhoneNumber(technician ? text.replace(/\D/g, '') : text);
+                      setPhoneNumber(sanitizePhoneInput(text));
                       setSuggestFor('phone');
                       clearError('phone');
                       setCustomerId(0);
                     }}
                   />
+                  <PhonePrefixOverlay left={ms(14)} />
                   <ContactBookButton onPress={openContacts} style={styles.phoneContactButton} />
                   {errMark('phone')}
                 </View>

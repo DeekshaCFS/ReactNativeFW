@@ -34,6 +34,7 @@ import ImageSourceDialog from '../../components/ImageSourceDialog';
 import { tr } from '../../i18n/tr';
 import { formatAadhar } from '../../utils/aadhaar';
 import { getCurrentPermissions } from '../../utils/userRole';
+import {getCountryCodeDigits, sanitizePhoneInput, splitPhone} from '../../utils/phone';
 type UserResultData = UserDetailsResultData;
 
 // ─── Field Component (identical to TechProfileScreen's) ─────────────────────
@@ -76,7 +77,7 @@ const Field: React.FC<FieldProps> = ({
         <View style={fieldStyles.inputRow}>
           {!!prefix && (
             <>
-              <Text style={fieldStyles.prefixText}>{prefix}</Text>
+              <Text style={fieldStyles.prefixText}>{`+${getCountryCodeDigits(prefix)}`}</Text>
               <Text style={fieldStyles.prefixDivider}>|</Text>
             </>
           )}
@@ -484,7 +485,7 @@ export default function AdminProfileScreen() {
     }
 
     if (from === 'MOBILE') {
-      setProfile(prev => prev ? { ...prev, ContactNo: newValue } : prev);
+      setProfile(prev => prev ? { ...prev, ContactNo: splitPhone(newValue).number } : prev);
       setIsMobileNoUpdate(true);
     } else {
       setProfile(prev => prev ? { ...prev, Email: newValue } : prev);
@@ -712,13 +713,13 @@ export default function AdminProfileScreen() {
         {/* Contact No — read-only once set, edit via OTP (imageView_editMobile) */}
         {contactField && <Field
           label={t('contact_no_hint')}
-          value={profile?.ContactNo}
-          keyboard="phone-pad"
+          value={splitPhone(profile?.ContactNo).number}
+          keyboard="number-pad"
           prefix={profile?.CountryCode ?? CONTACT_COUNTRY_CODE}
           maxLength={12}
           editable={!profile?.ContactNo}
           showEditIcon={!!profile?.ContactNo}
-          onChange={(v) => setProfile(prev => prev ? { ...prev, ContactNo: v } : prev)}
+          onChange={(v) => setProfile(prev => prev ? { ...prev, ContactNo: sanitizePhoneInput(v) } : prev)}
           onEditIconPress={() => openOtpFlow('MOBILE')}
         />}
 

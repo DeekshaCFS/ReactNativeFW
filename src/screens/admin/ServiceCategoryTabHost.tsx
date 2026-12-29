@@ -57,6 +57,7 @@ import { useTranslation } from 'react-i18next';
 import {tr} from '../../i18n/tr';
 import {setHeaderBack} from '../../state/headerBack';
 import { withKeys } from '../../utils/listKeys';
+import {formatPhoneDisplay as formatPhoneCodeBar, phoneWithCountryDigits} from '../../utils/phone';
 type Props = {
   ownerId: number;
 };
@@ -584,7 +585,7 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
             ['Service Name', svc.ServiceName],
             ['Service Price', `${currencySymbol} ${formatAmount(svc.Price)}`],
             ['Service SAC Code', svc.SACCode],
-            ['Service Contact', svc.ContactNo ? `+${countryCode} ${svc.ContactNo}` : 'NA'],
+            ['Service Contact', svc.ContactNo ? formatPhoneCodeBar(svc.ContactNo, countryCode) : 'NA'],
           ].map(([label, value]) => (
             <View key={label as string} style={styles.detailRow}>
               <Text style={styles.detailLabel}>{label}</Text>

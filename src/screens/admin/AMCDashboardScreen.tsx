@@ -11,6 +11,8 @@ import {ms, sp} from '../../utils/responsive';
 import {COLORS} from '../../theme/theme';
 import {AmcIcon} from '../../components/FabIcons';
 import ContactBookButton from '../../components/ContactBookButton';
+import PhonePrefix from '../../components/PhonePrefix';
+import {sanitizePhoneInput, splitPhone} from '../../utils/phone';
 import {useContactPicker} from '../../hooks/useContactPicker';
 import {ensureSuccess} from '../../utils/apiResponse';
 import {sanitizeDecimalInput} from '../../utils/decimal';
@@ -829,7 +831,7 @@ const AMCDashboardScreen = ({
   const latestCustomerRequestId = useRef(0);
 
   const {openContacts, contactPickerModal} = useContactPicker(contact => {
-    setCustomerNumber(contact.phone);
+    setCustomerNumber(splitPhone(contact.phone).number);
     setShowNumberSuggestions(false);
     if (!customerName.trim()) {
       setCustomerName(contact.name);
@@ -1215,7 +1217,7 @@ const AMCDashboardScreen = ({
         // (paid AMC, so the amount fields show), activation date / time = the quote's created date.
         setAmcName(addAmcPrefill.name);
         setCustomerName(addAmcPrefill.customerName);
-        setCustomerNumber(addAmcPrefill.customerNumber);
+        setCustomerNumber(splitPhone(addAmcPrefill.customerNumber).number);
         setCustomerAddress(addAmcPrefill.address);
         setCustomerLandmark(addAmcPrefill.landmark);
         setCustomerLat(addAmcPrefill.latitude);
@@ -1406,6 +1408,7 @@ const AMCDashboardScreen = ({
       maxTotalDigits?: number;
       maxLength?: number;
       autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
+      phone?: boolean;
     } = {},
   ) => (
     <View
@@ -1421,12 +1424,14 @@ const AMCDashboardScreen = ({
           onFocus={options.onFocus}
         />
       ) : (
+        <>
+        {options.phone ? <PhonePrefix /> : null}
         <TextInput
           style={styles.formInput}
           placeholder={placeholder}
           placeholderTextColor={COLORS.lightGray}
           value={options.value}
-          onChangeText={options.onChangeText}
+          onChangeText={options.phone && options.onChangeText ? (text: string) => options.onChangeText!(sanitizePhoneInput(text, options.maxLength)) : options.onChangeText}
           onFocus={options.onFocus}
           editable={options.editable}
           keyboardType={options.keyboardType ?? 'default'}
@@ -1434,6 +1439,7 @@ const AMCDashboardScreen = ({
           maxLength={options.maxLength}
           autoCapitalize={options.autoCapitalize ?? 'sentences'}
         />
+        </>
       )}
       {options.trailing ? (
         <View style={styles.formTrailing}>{options.trailing}</View>
@@ -1530,7 +1536,7 @@ const AMCDashboardScreen = ({
   const handleCustomerSelect = (customer: CustomerOption) => {
     setSelectedCustomerId(customer.id);
     setCustomerName(customer.name);
-    setCustomerNumber(customer.phone);
+    setCustomerNumber(splitPhone(customer.phone).number);
     setCustomerEmail(customer.email);
     setCustomerAddress(customer.address);
     setCustomerLat('');
@@ -1790,7 +1796,9 @@ const AMCDashboardScreen = ({
                   setShowCustomerSuggestions(false);
                   void preloadCustomers();
                 },
-                keyboardType: 'phone-pad',
+                keyboardType: 'number-pad',
+                phone: true,
+                maxLength: 12,
                 trailing: <ContactBookButton onPress={openContacts} />,
               })}
               {renderNumberSuggestions()}

@@ -47,6 +47,7 @@ import { toUserMessage } from '../../utils/userErrorMessage';
 
 import { withKeys } from '../../utils/listKeys';
 import { toText } from '../../utils/toText';
+import {formatPhoneDisplay as formatPhoneCodeBar, phoneWithCountryDigits} from '../../utils/phone';
 type TaskDetailsTask = TasksListResultData | TaskListItem;
 
 type TaskDetailsScreenProps = {
@@ -273,7 +274,7 @@ const pickItemDetails = (
 
 const formatPhoneDisplay = (phone: string, countryCode: string): string => {
   if (!phone) return '';
-  return countryCode ? `+${countryCode} ${phone}` : phone;
+  return formatPhoneCodeBar(phone, countryCode);
 };
 
 // Java shows both Response Code and Satisfaction Code as "NA" together if *either* one is 0;
@@ -534,7 +535,7 @@ const TaskDetailsScreen = ({
   // the `tel:` call intent using the raw contact number as-is.
   const countryCode = getCurrentCountryCode();
   const custPhoneDisplay = formatPhoneDisplay(custPhone, countryCode);
-  const custPhoneWhatsapp = countryCode ? `${countryCode}${custPhone}` : custPhone;
+  const custPhoneWhatsapp = phoneWithCountryDigits(custPhone, countryCode) || custPhone;
   const custAddress = firstText(getStringField(record, ['fullAddress', 'FullAddress']), customerAddress);
   const landmark = getStringField(record, [
     // Java's CRMTaskDetailsFragmentNew/TaskDetailsFragmentNew both populate

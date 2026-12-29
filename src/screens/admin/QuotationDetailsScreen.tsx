@@ -44,6 +44,7 @@ import {usePdfDownload} from '../../hooks/usePdfDownload';
 import {useTranslation} from 'react-i18next';
 
 import { withKeys } from '../../utils/listKeys';
+import {formatPhoneDisplay as formatPhoneCodeBar, phoneWithCountryDigits} from '../../utils/phone';
 const THEME_PRIMARY = '#c3002f';
 
 // Matches Java's Quotation/UpdateQuotationStatus flow: the only status a quotation can be
@@ -354,7 +355,7 @@ const QuotationDetailsScreen = ({
               <DetailRow first label={t('customer_name')} value={customer?.CustomerName ?? ''} />
               <DetailRow
                 label={t('customer_number')}
-                value={'+' + getCurrentCountryCode() + ' ' + (customer?.MobileNumber ?? '')}
+                value={formatPhoneCodeBar(customer?.MobileNumber)}
               />
               <DetailRow clip label={t('address')} value={location?.Address ?? ''} />
               <DetailRow label={t('rn_flat_building_parcel')} value={location?.BuildingNumber ?? ''} />

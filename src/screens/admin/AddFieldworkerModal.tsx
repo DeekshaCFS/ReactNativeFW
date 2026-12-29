@@ -12,12 +12,13 @@ import OutlinedInput from '../../components/OutlinedInput';
 import HowToVideo from '../../components/HowToVideo';
 import {COLORS} from '../../theme/theme';
 import {HEADER_CONTENT_HEIGHT} from '../../components/AppHeader';
-import {scale, sp} from '../../utils/responsive';
+import {ms, scale, sp} from '../../utils/responsive';
 import {ensureSuccess} from '../../utils/apiResponse';
 import { showFailureMsg, showSuccessMsg } from '../../utils/toast';
 
 import {useTranslation} from 'react-i18next';
 import { tr } from '../../i18n/tr';
+import {PhonePrefixOverlay, phonePrefixPadding} from '../../components/PhonePrefix';
 // "How to add Fieldworker ?" walkthrough.
 const ADD_FIELDWORKER_VIDEO_ID = 'CGV7VyxRIDM';
 
@@ -344,8 +345,9 @@ const AddFieldworkerModal: React.FC<AddFieldworkerModalProps> = ({
                     {errors.firstName ?? errors.lastName ?? ' '}
                   </Text>
 
+                  <View>
                   <OutlinedInput
-                    style={pillInputStyle}
+                    style={[pillInputStyle, isIndia ? {paddingLeft: phonePrefixPadding(ms(14))} : null]}
                     value={row.contact}
                     onChangeText={value =>
                       updateRow(index, {
@@ -354,11 +356,13 @@ const AddFieldworkerModal: React.FC<AddFieldworkerModalProps> = ({
                     }
                     placeholder={isIndia ? tr('Phone Number') : tr('Email Id')}
                     placeholderTextColor={COLORS.lightGray}
-                    keyboardType={isIndia ? 'phone-pad' : 'email-address'}
-                    inputAccessoryViewID={numpadAccessoryId(isIndia ? 'phone-pad' : 'email-address')}
+                    keyboardType={isIndia ? 'number-pad' : 'email-address'}
+                    inputAccessoryViewID={numpadAccessoryId(isIndia ? 'number-pad' : 'email-address')}
                     autoCapitalize="none"
                     maxLength={isIndia ? 10 : undefined}
                   />
+                  {isIndia ? <PhonePrefixOverlay left={ms(14)} /> : null}
+                  </View>
                   <Text style={fieldErrorStyle}>{errors.contact ?? ' '}</Text>
                 </View>
 

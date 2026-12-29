@@ -5,6 +5,7 @@ import { numpadAccessoryId } from '../../../components/NumpadDoneBar';
 // toolbar retitled "Profile" (hamburger + location/headset/bell, no back arrow) -- handled by
 // TechnicianTabs, not this screen -- then a single white rounded card with no gap below it.
 import { launchCameraWithPermission } from '../../../utils/cameraPermission';
+import { formatAadhar } from '../../../utils/aadhaar';
 import React, { useEffect, useState } from 'react';
 import { View, Text, TextInput, StyleSheet, Image, ScrollView, Pressable, ActivityIndicator } from 'react-native';
 import Modal from '../../../components/AppModal';
@@ -36,6 +37,7 @@ import {usePdfDownload} from '../../../hooks/usePdfDownload';
 import {useTranslation} from 'react-i18next';
 import ImageSourceDialog from '../../../components/ImageSourceDialog';
 import { tr } from '../../../i18n/tr';
+import {getCountryCodeDigits, sanitizePhoneInput, splitPhone} from '../../../utils/phone';
 // `UserResultData` / `KycDocType` are just local aliases for the api-layer
 // DTO shapes, kept so the rest of this screen reads the same as before.
 // DocTypeId/DocTypeName are narrowed back to required — every entry the KYC
@@ -50,7 +52,7 @@ type KycDocType = Required<Pick<KYCListDTOResultData, 'DocTypeId' | 'DocTypeName
 interface FieldProps {
   label: string;
   value?: string;
-  keyboard?: 'default' | 'email-address' | 'phone-pad';
+  keyboard?: 'default' | 'email-address' | 'phone-pad' | 'number-pad';
   /** Overlaid plain glyph at the field's top-right corner (Java's imageView_editMobile/Email —
    *  no border, no background, just the icon sitting over the field's border). */
   showEditIcon?: boolean;
@@ -79,7 +81,7 @@ const Field: React.FC<FieldProps> = ({
         <View style={fieldStyles.inputRow}>
           {!!prefix && (
             <>
-              <Text style={fieldStyles.prefixText}>{prefix}</Text>
+              <Text style={fieldStyles.prefixText}>{`+${getCountryCodeDigits(prefix)}`}</Text>
               <Text style={fieldStyles.prefixDivider}>|</Text>
             </>
           )}
@@ -133,14 +135,6 @@ const isValidEmailFormat = (value: string) =>
 // Java's editText_firstname/lastname `digits` attribute only allows A-Z/a-z — no digits,
 // symbols or even spaces — so names can never contain a space through typing.
 const stripToLetters = (raw: string) => raw.replaceAll(/[^A-Za-z]/g, '');
-
-// Ported from medtAadharCard's TextWatcher: insert a space after every 4 digits,
-// capped at the 14-char "9999 9999 9999" format.
-const formatAadhar = (raw: string) => {
-  const digits = raw.replaceAll(/\D/g, '').slice(0, 12);
-  const groups = digits.match(/.{1,4}/g) ?? [];
-  return groups.join(' ');
-};
 
 const toast = (msg: string) => showToast(msg);
 
@@ -509,7 +503,7 @@ export default function TechProfileScreen() {
     }
 
     if (from === 'MOBILE') {
-      setProfile(prev => prev ? { ...prev, ContactNo: newValue } : prev);
+      setProfile(prev => prev ? { ...prev, ContactNo: splitPhone(newValue).number } : prev);
       setIsMobileNoUpdate(true);
     } else {
       setProfile(prev => prev ? { ...prev, Email: newValue } : prev);
@@ -621,12 +615,12 @@ export default function TechProfileScreen() {
         {/* Contact No — read-only once set, edit via OTP (imageView_editMobile) */}
         <Field
           label={t('contact_no_hint')}
-          value={profile?.ContactNo}
-          keyboard="phone-pad"
+          value={splitPhone(profile?.ContactNo).number}
+          keyboard="number-pad"
           prefix={profile?.CountryCode ?? CONTACT_COUNTRY_CODE}
           editable={!profile?.ContactNo}
           showEditIcon={!!profile?.ContactNo}
-          onChange={(v) => setProfile(prev => prev ? { ...prev, ContactNo: v } : prev)}
+          onChange={(v) => setProfile(prev => prev ? { ...prev, ContactNo: sanitizePhoneInput(v) } : prev)}
           onEditIconPress={() => openOtpFlow('MOBILE')}
         />
 

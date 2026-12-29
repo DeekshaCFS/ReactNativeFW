@@ -44,6 +44,8 @@ import {usePdfDownload} from '../../hooks/usePdfDownload';
 import {useTranslation} from 'react-i18next';
 import {tr} from '../../i18n/tr';
 import { toText } from '../../utils/toText';
+import {PhonePrefixOverlay, phonePrefixPadding} from '../../components/PhonePrefix';
+import {sanitizePhoneInput, splitPhone} from '../../utils/phone';
 
 type Props = {
   visible: boolean;
@@ -259,7 +261,7 @@ const EditEmployeeModal: React.FC<Props> = ({
         setFirstName(toText(data.FirstnameM));
         setLastName(toText(data.LastnameM));
         setHasContactNo(data.ContactNo != null && toText(data.ContactNo).trim() !== '');
-        setContactNo(toText(data.ContactNo).replace('+91-', ''));
+        setContactNo(splitPhone(toText(data.ContactNo)).number);
         setEmail(toText(data.EmailId));
         setAddress(toText(data.EmpAddress));
         setLandmark(toText(data.LandMark));
@@ -446,7 +448,12 @@ const EditEmployeeModal: React.FC<Props> = ({
                 <Text style={[styles.section, styles.firstSection]}>{t('emp_details_title')}</Text>
                 {input(firstName, text => setFirstName(lettersOnly(text)), 'First Name', {maxLength: 16, autoCapitalize: 'sentences'})}
                 {input(lastName, text => setLastName(lettersOnly(text)), 'Last Name', {maxLength: 16, autoCapitalize: 'sentences'})}
-                {hasContactNo && input(contactNo, setContactNo, 'Contact No', {keyboardType: 'phone-pad', inputAccessoryViewID: numpadAccessoryId('phone-pad'), maxLength: 12})}
+                {hasContactNo && (
+                  <View>
+                    {input(contactNo, text => setContactNo(sanitizePhoneInput(text)), 'Contact No', {keyboardType: 'number-pad', inputAccessoryViewID: numpadAccessoryId('number-pad'), maxLength: 12, style: [styles.input, {paddingLeft: phonePrefixPadding(ms(16))}]})}
+                    <PhonePrefixOverlay left={ms(16)} />
+                  </View>
+                )}
                 {showDesignation && pill(pillLabel(designation, 'Designation'), 'Select Designation', () => openPicker('designation'))}
                 {showZone && pill(pillLabel(zone, 'Zone'), 'Select Zone', () => openPicker('zone'))}
                 {/* Java's manager spinner has no hint: it stays blank until one is picked. */}

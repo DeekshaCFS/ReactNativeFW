@@ -39,6 +39,7 @@ import {useTranslation} from 'react-i18next';
 import {tr} from '../../i18n/tr';
 
 import { withKeys } from '../../utils/listKeys';
+import {formatPhoneDisplay as formatPhoneCodeBar, phoneWithCountryDigits} from '../../utils/phone';
 const THEME_PRIMARY = '#c3002f';
 const HEADER_PRIMARY = '#a80030';
 const RED = '#c3002f';
@@ -377,7 +378,7 @@ const InvoiceDetailsScreen = ({
               <DetailRow first label={t('customer_name')} value={details?.CustomerName ?? ''} />
               <DetailRow
                 label={t('customer_number')}
-                value={'+' + getCurrentCountryCode() + ' ' + (details?.MobileNumber ?? '')}
+                value={formatPhoneCodeBar(details?.MobileNumber)}
               />
               <DetailRow clip label={t('address')} value={details?.CustAddress ?? ''} />
               <DetailRow label={t('rn_flat_building_parcel')} value={details?.BuildingNumber ?? ''} />

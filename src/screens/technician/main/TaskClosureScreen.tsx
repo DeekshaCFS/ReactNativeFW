@@ -50,6 +50,7 @@ import { withKeys, withPositionKeys } from '../../../utils/listKeys';
 
 import {useTranslation} from 'react-i18next';
 import { tr } from '../../../i18n/tr';
+import {sanitizePhoneInput} from '../../../utils/phone';
 // ─── Local Types ──────────────────────────────────────────────────────────────
 
 interface PhotoAsset {
@@ -1669,11 +1670,12 @@ export default function TaskClosure({ navigation, route }: any) {
                       />
                       <TextInput
                         value={customerNumber}
-                        onChangeText={setCustomerNumber}
+                        onChangeText={text => setCustomerNumber(sanitizePhoneInput(text))}
                         placeholder={t('customer_number')}
                         placeholderTextColor="#a6a6a6"
-                        keyboardType="phone-pad"
-                        inputAccessoryViewID={numpadAccessoryId("phone-pad")}
+                        keyboardType="number-pad"
+                        maxLength={12}
+                        inputAccessoryViewID={numpadAccessoryId("number-pad")}
                         style={[sigModalStyles.roundedInput, { marginTop: vs(20) }]}
                       />
                     </View>

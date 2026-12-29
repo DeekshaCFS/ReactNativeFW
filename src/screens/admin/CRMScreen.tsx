@@ -144,6 +144,9 @@ import {useTranslation} from 'react-i18next';
 import { showImageSourceDialog } from '../../components/ImageSourceHost';
 import { tr } from '../../i18n/tr';
 import { withKeys } from '../../utils/listKeys';
+import {phoneWithCountryDigits, splitPhone} from '../../utils/phone';
+import {PhonePrefixOverlay, phonePrefixPadding} from '../../components/PhonePrefix';
+import {sanitizePhoneInput} from '../../utils/phone';
 // Enquiry form: same Java dialog sheet / header / outlined-field metrics as the Add Task form
 // (dialog_enquiry_new), layered over the CRM-wide styles.
 const eq = {...styles, ...taskStyles};
@@ -735,7 +738,7 @@ const CRMScreen = ({
     useState<AddTaskInitialValues | null>(null);
 
   const {openContacts, contactPickerModal} = useContactPicker(contact => {
-    setPhone(contact.phone);
+    setPhone(splitPhone(contact.phone).number);
     if (!customerName.trim()) {
       setCustomerName(contact.name);
     }
@@ -1078,7 +1081,7 @@ const CRMScreen = ({
     setShowNumberSuggestions(false);
     setCustomerId(customer.id);
     setCustomerName(customer.name);
-    setPhone(customer.phone);
+    setPhone(splitPhone(customer.phone).number);
     setEnquiryDate(getTodayDateString());
     setEnquiryTime(getTaskStartTimeString());
     if (customer.address) {
@@ -1287,7 +1290,7 @@ const CRMScreen = ({
     setEditingEnquiryId(enquiryId);
     setCustomerId(getEnquiryCustomerId(item));
     setCustomerName(getEnquiryCustomerName(item));
-    setPhone(getEnquiryPhone(item));
+    setPhone(splitPhone(getEnquiryPhone(item)).number);
     setEnquiryDate(getEnquiryDate(item) || getTodayDateString());
     setEnquiryTime(formatTimeHHMMSS(getEnquiryTime(item)) || getTaskStartTimeString());
     setAddress(getEnquiryAddress(item));
@@ -1588,13 +1591,12 @@ const CRMScreen = ({
   // the number with the session's country code before building the wa.me
   // link -- e.g. countryCode "91" + number "9998887776" -> wa.me/919998887776.
   const openWhatsapp = async (rawPhone: string) => {
-    const digitsOnly = normalizePhone(rawPhone).replace(/^\+/, '');
+    const digitsOnly = splitPhone(rawPhone).number;
     if (!digitsOnly) {
       showToast(t('rn_whatsapp_number_unavailable'));
       return;
     }
-    const countryCode = getCurrentCountryCode().replace(/\D/g, '');
-    const normalizedPhone = countryCode ? `${countryCode}${digitsOnly}` : digitsOnly;
+    const normalizedPhone = phoneWithCountryDigits(rawPhone);
     const url = `https://wa.me/${normalizedPhone}`;
     try {
       const canOpen = await Linking.canOpenURL(url);
@@ -2116,11 +2118,12 @@ const CRMScreen = ({
                 <View style={[eq.fieldWrap, eq.customerFieldWrap, {zIndex: 25, elevation: 25}]}>
                   <View>
                     <OutlinedInput
-                      style={[eq.pillInput, {paddingRight: ms(52)}]}
+                      style={[eq.pillInput, {paddingRight: ms(52), paddingLeft: phonePrefixPadding(ms(14))}]}
                       placeholder={t('star_phone_number')}
                       placeholderTextColor={COLORS.lightGray}
                       value={phone}
                       onChangeText={text => {
+                        text = sanitizePhoneInput(text);
                         setPhone(text);
                         setShowNumberSuggestions(true);
                         setShowCustomerSuggestions(false);
@@ -2133,9 +2136,11 @@ const CRMScreen = ({
                         setShowNumberSuggestions(true);
                         setShowCustomerSuggestions(false);
                       }}
-                      keyboardType="phone-pad"
-                      inputAccessoryViewID={numpadAccessoryId("phone-pad")}
+                      keyboardType="number-pad"
+                      inputAccessoryViewID={numpadAccessoryId("number-pad")}
+                      maxLength={12}
                     />
+                    <PhonePrefixOverlay left={ms(14)} />
                     <ContactBookButton onPress={openContacts} style={eq.phonebookButton} />
                     {contactPickerModal}
                   </View>

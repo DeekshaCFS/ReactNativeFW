@@ -5,6 +5,8 @@ import { numpadAccessoryId } from '../../components/NumpadDoneBar';
 import ConfirmDeleteDialog from '../../components/ConfirmDeleteDialog';
 import React, { useEffect, useState, useMemo } from 'react';
 import ContactBookButton from '../../components/ContactBookButton';
+import PhonePrefix from '../../components/PhonePrefix';
+import { formatPhoneDisplay, phoneWithCountryDigits, sanitizePhoneInput, splitPhone } from '../../utils/phone';
 import { useContactPicker } from '../../hooks/useContactPicker';
 import {ms, sp, vs, DIALOG_FIT } from '../../utils/responsive';
 import {ensureSuccess} from '../../utils/apiResponse';
@@ -359,6 +361,8 @@ const styles = StyleSheet.create({
     height: ms(41),
     justifyContent: 'center',
   },
+  editPhoneRow: {flexDirection: 'row', alignItems: 'center', paddingRight: ms(48)},
+  editPhoneInput: {flex: 1, color: '#000000', fontSize: sp(16), padding: 0, height: ms(40)},
   editInput: {
     borderColor: COLORS.lightGray,
     borderRadius: ms(34),
@@ -688,7 +692,7 @@ const buildRenewPayload = (
     CustomerId: readNumber(productDetail, 'CustomerId'),
     CustomerDetailsid: readNumber(customerDetail, 'CustomerDetailsid'),
     CustomerName: readText(customerDetail, 'CustomerName'),
-    MobileNumber: readText(customerDetail, 'MobileNumber'),
+    MobileNumber: splitPhone(readText(customerDetail, 'MobileNumber')).number,
     EmailId: readText(customerDetail, 'EmailId'),
     Address: readText(locationDetail, 'Address'),
     PinCode: readText(locationDetail, 'PinCode'),
@@ -1029,7 +1033,7 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
   const { openContacts, contactPickerModal } = useContactPicker(contact => {
     setEditFormData(current =>
       current
-        ? { ...current, customerNumber: contact.phone.replaceAll(/\D/g, '').slice(0, 12), customerName: current.customerName.trim() ? current.customerName : contact.name }
+        ? { ...current, customerNumber: sanitizePhoneInput(splitPhone(contact.phone).number), customerName: current.customerName.trim() ? current.customerName : contact.name }
         : current,
     );
   });
@@ -1244,13 +1248,12 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
     // prefixed with the session's country code ("+<code> <number>") -- same
     // split TaskDetailsScreen uses: the raw number for the `tel:` call
     // intent, the decorated one for display, and code-no-plus for WhatsApp.
-    const countryCode = getCurrentCountryCode();
-    const rawMobile = getValue(['ProductDetail.CustomerDetailInfoDto.MobileNumber', 'MobileNumber']);
-    const hasMobile = rawMobile && rawMobile !== 'NA';
-    const mobileDisplay =
-      hasMobile && countryCode ? `+${countryCode} ${rawMobile}` : rawMobile;
-    const mobileWhatsapp =
-      hasMobile && countryCode ? `${countryCode}${rawMobile}` : rawMobile;
+    // The country code and the number are kept apart: the number is digits only, shown as "+91 | 9898909090".
+    const rawMobileText = getValue(['ProductDetail.CustomerDetailInfoDto.MobileNumber', 'MobileNumber']);
+    const hasMobile = !!rawMobileText && rawMobileText !== 'NA';
+    const rawMobile = hasMobile ? splitPhone(rawMobileText).number || rawMobileText : rawMobileText;
+    const mobileDisplay = hasMobile ? formatPhoneDisplay(rawMobileText) : rawMobileText;
+    const mobileWhatsapp = hasMobile ? phoneWithCountryDigits(rawMobileText) || rawMobileText : rawMobileText;
 
     // Java prefixes amounts with the session's currency symbol ("₹" for
     // Rs., else the raw symbol) -- see AMCDetailsFragment.setData().
@@ -1439,10 +1442,24 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
     label: string,
     value: string,
     onChangeText: (value: string) => void,
-    options?: { keyboardType?: 'default' | 'numeric' | 'decimal-pad' | 'phone-pad' | 'email-address'; multiline?: boolean; half?: boolean; editable?: boolean; maxTotalDigits?: number; maxLength?: number; trailing?: React.ReactNode },
+    options?: { keyboardType?: 'default' | 'numeric' | 'decimal-pad' | 'phone-pad' | 'email-address'; multiline?: boolean; half?: boolean; editable?: boolean; maxTotalDigits?: number; maxLength?: number; trailing?: React.ReactNode; phone?: boolean },
   ) => (
     <View style={options?.half ? styles.editFieldHalf : styles.editField}>
-      {options?.keyboardType === 'decimal-pad' ? (
+      {options?.phone ? (
+        <View style={[styles.editInput, styles.editPhoneRow]}>
+          <PhonePrefix />
+          <TextInput
+            style={styles.editPhoneInput}
+            value={value}
+            onChangeText={text => onChangeText(sanitizePhoneInput(text, options?.maxLength))}
+            placeholder={label}
+            placeholderTextColor={COLORS.lightGray}
+            keyboardType="number-pad"
+            inputAccessoryViewID={numpadAccessoryId('number-pad')}
+            maxLength={options?.maxLength}
+          />
+        </View>
+      ) : options?.keyboardType === 'decimal-pad' ? (
         <DecimalInput style={[styles.editInput]} value={value} onChangeText={onChangeText} maxTotalDigits={options?.maxTotalDigits} />
       ) : (
         <TextInput
@@ -1578,7 +1595,7 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
                 {/* Same field order as dialog_add_amc_new.xml (AMCDialog.editAMC). */}
                 {renderEditInput('AMC Name *', editFormData.amcName, value => updateEditField('amcName', value))}
                 {renderEditInput('Customer Name *', editFormData.customerName, value => updateEditField('customerName', value))}
-                {renderEditInput('Customer Number *', editFormData.customerNumber, value => updateEditField('customerNumber', value.replaceAll(/\D/g, '')), { keyboardType: 'phone-pad', maxLength: 12, trailing: <ContactBookButton onPress={openContacts} /> })}
+                {renderEditInput('Customer Number *', editFormData.customerNumber, value => updateEditField('customerNumber', value), { phone: true, maxLength: 12, trailing: <ContactBookButton onPress={openContacts} /> })}
                 {renderEditInput('Email ID', editFormData.customerEmail, value => updateEditField('customerEmail', value), { keyboardType: 'email-address' })}
                 {/* Java: address is not focusable -- tapping opens Google Places search. */}
                 <Pressable onPress={() => setPlaceSearchOpen(true)}>
