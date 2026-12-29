@@ -357,7 +357,7 @@ type CRMScreenProps = {
   onAddEnquiryClose?: () => void;
 };
 
-type CRMTabKey = 'enquiries' | 'customers';
+type CRMTabKey = 'enquiries' | 'customers' | 'dealers';
 
 type PhotoSlot = {
   uri: string;
@@ -1975,13 +1975,14 @@ const CRMScreen = ({
           tabs={[
             { key: 'enquiries', label: tr('ENQUIRIES') },
             { key: 'customers', label: tr('CUSTOMERS') },
+            { key: 'dealers', label: tr('DEALERS') },
           ]}
           active={activeTab}
           onChange={setActiveTab}
         />
       </View>
 
-      <View style={styles.searchRow}>
+      <View style={[styles.searchRow, activeTab === 'dealers' ? {display: 'none'} : null]}>
         {activeTab === 'enquiries' && !enquirySearchOpen && !searchText ? (
           <View style={styles.searchCollapsed}>
             <TouchableOpacity
@@ -2043,7 +2044,8 @@ const CRMScreen = ({
 
       {renderCustomerFilter()}
 
-      {renderList()}
+      {/* Dealers screen is developed later; keep it blank for now. */}
+      {activeTab === 'dealers' ? <View style={{flex: 1}} /> : renderList()}
 
       <SearchPickerModal
         visible={isCustomerTagPickerOpen}
