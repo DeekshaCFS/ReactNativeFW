@@ -1628,6 +1628,8 @@ const AMCDashboardScreen = ({
         visible
         title={config.title}
         options={config.options.map(option => ({id: option.id, label: option.name}))}
+        // Java: No. of Services is a plain Spinner (1-20), not a searchable dialog.
+        hideSearch={activeAddDropdown === 'services'}
         onSelect={picked => {
           const option = config.options.find(
             o => o.id === picked.id && o.name === picked.label,
