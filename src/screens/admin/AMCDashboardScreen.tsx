@@ -794,6 +794,9 @@ const AMCDashboardScreen = ({
     useState<AddAMCDropdownOption | null>(null);
   const [selectedReminder, setSelectedReminder] =
     useState<AddAMCDropdownOption | null>(null);
+  // Java's No. of Services is a Spinner: its list drops down right under the field, no header.
+  const servicesFieldRef = useRef<View>(null);
+  const [servicesPopup, setServicesPopup] = useState<{top: number; left: number; width: number} | null>(null);
   const [activeAddDropdown, setActiveAddDropdown] =
     useState<AddAMCDropdownKind | null>(null);
   const [amcName, setAmcName] = useState('');
@@ -1468,8 +1471,11 @@ const AMCDashboardScreen = ({
     value: string,
     onPress: () => void,
     half = false,
+    fieldRef?: React.RefObject<View | null>,
   ) => (
     <Pressable
+      ref={fieldRef}
+      collapsable={false}
       style={[styles.formInputShell, half ? styles.formHalf : null]}
       onPress={onPress}
     >
@@ -1616,6 +1622,34 @@ const AMCDashboardScreen = ({
   };
 
   // Java AMCDialog: dialog_searchable_spinner_occurence / _reminder -- the shared dialog.
+  const renderServicesPopup = () => (
+    <Modal
+      visible={servicesPopup !== null}
+      transparent
+      animationType="none"
+      onRequestClose={() => setServicesPopup(null)}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={() => setServicesPopup(null)}>
+        {servicesPopup && (
+          <View style={[styles.servicesPopup, servicesPopup]}>
+            <ScrollView style={styles.servicesPopupList} showsVerticalScrollIndicator={false}>
+              {serviceCountOptions.map(option => (
+                <Pressable
+                  key={option.id}
+                  style={styles.servicesPopupItem}
+                  onPress={() => {
+                    setSelectedServiceCount(option);
+                    setServicesPopup(null);
+                  }}>
+                  <Text style={styles.servicesPopupText}>{option.name}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        )}
+      </Pressable>
+    </Modal>
+  );
+
   const renderAddDropdownModal = () => {
     if (!activeAddDropdown) {
       return null;
@@ -1628,8 +1662,6 @@ const AMCDashboardScreen = ({
         visible
         title={config.title}
         options={config.options.map(option => ({id: option.id, label: option.name}))}
-        // Java: No. of Services is a plain Spinner (1-20), not a searchable dialog.
-        hideSearch={activeAddDropdown === 'services'}
         onSelect={picked => {
           const option = config.options.find(
             o => o.id === picked.id && o.name === picked.label,
@@ -1861,8 +1893,12 @@ const AMCDashboardScreen = ({
               {renderSelectField(
                 'No. of Services',
                 selectedServiceCount?.name ?? '',
-                () => openAddDropdown('services'),
+                () =>
+                  servicesFieldRef.current?.measureInWindow((x, y, width, height) =>
+                    setServicesPopup({top: y + height, left: x, width}),
+                  ),
                 true,
+                servicesFieldRef,
               )}
             </View>
             {renderSelectField(
@@ -1947,6 +1983,7 @@ const AMCDashboardScreen = ({
         <>
           {renderAddAMCModal()}
           {renderAddDropdownModal()}
+          {renderServicesPopup()}
           {renderCalendarDialog()}
           {renderTimeDialog()}
         </>
@@ -2107,6 +2144,7 @@ const AMCDashboardScreen = ({
 
       {renderAddAMCModal()}
       {renderAddDropdownModal()}
+      {renderServicesPopup()}
       {renderCalendarDialog()}
       {renderTimeDialog()}
     </View>
@@ -2469,6 +2507,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: ms(20),
     paddingTop: ms(12),
   },
+  servicesPopup: {
+    position: 'absolute',
+    backgroundColor: '#FFFFFF',
+    borderRadius: ms(4),
+    elevation: 8,
+    overflow: 'hidden',
+  },
+  servicesPopupList: {maxHeight: ms(250)},
+  servicesPopupItem: {minHeight: ms(48), justifyContent: 'center', paddingHorizontal: ms(16)},
+  servicesPopupText: {fontSize: sp(16), color: COLORS.textBlack},
   formInputShell: {
     alignItems: 'center',
     borderColor: COLORS.lightGray,
