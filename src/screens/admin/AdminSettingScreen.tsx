@@ -18,6 +18,7 @@ import LanguagePickerModal from '../../components/LanguagePickerModal';
 import RateUsModal from '../../components/RateUsModal';
 import {setAppLanguage, type LanguageCode} from '../../i18n';
 import { tr } from '../../i18n/tr';
+import {getCurrentPermissions} from '../../utils/userRole';
 
 export default function AdminSettingScreen() {
   const {startTour} = useTour();
@@ -83,7 +84,9 @@ export default function AdminSettingScreen() {
     // change with the selected language -- stays "Accounts" in every
     // locale, matching Java exactly. Icon is ic_miscellaneous_settings (a
     // bank/columns glyph); same BankDetailsAndTaxFragmentTabHost target.
-    {icon: AccountsRowIcon, iconSize: 28, title: tr('Accounts'), route: 'BankDetailsTax'},
+    ...(getCurrentPermissions().accountsSettings
+      ? [{icon: AccountsRowIcon, iconSize: 28, title: tr('Accounts'), route: 'BankDetailsTax'}]
+      : []),
   ];
 
   return (

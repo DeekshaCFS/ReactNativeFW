@@ -32,12 +32,12 @@ export const isStaffAdmin = (role?: string | null, groupId?: number | string | n
 
 // Roles that use the admin navigation shell (AdminStack / AdminTabs).
 export const usesAdminShell = (role?: string | null, groupId?: number | string | null) =>
-  isOwnerOrAdmin(role, groupId) || isSubAdmin(role, groupId);
+  isOwnerOrAdmin(role, groupId) || isStaffAdmin(role, groupId);
 
 // Java HomeActivityNew only runs the attendance check / check-out for non-owner roles;
-// sub-admin is one of them, owner/admin is not.
+// sub-admin, manager and zone head are among them, owner/admin is not.
 export const needsCheckIn = (role?: string | null, groupId?: number | string | null) =>
-  isSubAdmin(role, groupId);
+  isStaffAdmin(role, groupId);
 
 // What differs between the roles that share the admin screens.
 export const getRolePermissions = (role?: string | null, groupId?: number | string | null) => {

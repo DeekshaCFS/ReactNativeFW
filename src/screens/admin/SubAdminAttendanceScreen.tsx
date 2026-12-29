@@ -1,6 +1,6 @@
 // src/screens/admin/SubAdminAttendanceScreen.tsx
 //
-// Sub-admin drawer "Attendance" (Java HomeActivityNew R.id.attendance -> PersonalLeaveTabHost):
+// Sub-admin, manager and zone head drawer "Attendance" (Java HomeActivityNew R.id.attendance -> PersonalLeaveTabHost):
 // the user's own monthly attendance, with a "Leaves" tab next to it. Reuses the technician
 // screens; their tab pills switch between the two here instead of navigating the technician
 // tab navigator.

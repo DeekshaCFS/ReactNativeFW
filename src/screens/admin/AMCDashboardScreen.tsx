@@ -2383,13 +2383,13 @@ const styles = StyleSheet.create({
   metaLabel: {
     color: COLORS.ink,
     flex: 0.26,
-    fontSize: sp(12),
+    fontSize: sp(11),
     fontWeight: '700',
   },
   metaValue: {
     color: COLORS.authText,
     flex: 0.34,
-    fontSize: sp(12),
+    fontSize: sp(11),
   },
   taskLabel: {
     color: COLORS.textBlack,

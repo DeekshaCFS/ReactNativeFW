@@ -34,6 +34,7 @@ import OwnerDashboardScreen, {type DayFilter} from './OwnerDashboardScreen';
 import ItemInventoryTabHostScreen from './ItemInventoryTabHostScreen';
 import PassbookExpenditureTabHostScreen from './PassbookExpenditureTabHostScreen';
 import LeadListScreen from './LeadListScreen';
+import { getCurrentPermissions } from '../../utils/userRole';
 import AccountsScreen from './AccountsScreen';
 
 // Drawer item labels now live in CustomDrawerContent.tsx (the shared,
@@ -421,7 +422,12 @@ const AdminHomeScreen = ({ onCreateTask }: AdminHomeScreenProps) => {
         // an intentional deviation from Java, not a parity gap. The header
         // still reads "Attendance" for this visit (attendanceEntry), matching
         // the title Java's Attendance tap uses.
-        onAttendancePress={() => navigation.navigate('Employee', { attendanceEntry: true })}
+        // Manager and zone head go to their own attendance instead, as in Java.
+        onAttendancePress={() =>
+          getCurrentPermissions().ownAttendanceFromDashboard
+            ? (navigation as any).navigate('Attendance')
+            : navigation.navigate('Employee', { attendanceEntry: true })
+        }
       />
     );
   };
