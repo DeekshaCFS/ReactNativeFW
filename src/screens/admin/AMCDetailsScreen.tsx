@@ -553,10 +553,10 @@ const SERVICE_STATUS_LABELS: Record<number, string> = {1: 'Completed', 2: 'Rejec
 const SERVICE_COUNT_OPTIONS: PickerOption[] = Array.from({length: 20}, (_, i) => ({id: i + 1, label: String(i + 1)}));
 
 // Java layout_*_details.xml TableRow: bold label 40%, value 60% with 5dp left padding, 5dp between rows.
-const DetailRow = ({label, value, first}: {label: string; value?: string | number | null; first?: boolean}) => (
+const DetailRow = ({label, value, first, valueColor}: {label: string; value?: string | number | null; first?: boolean; valueColor?: string}) => (
   <View style={[styles.detailRow, !first && {marginTop: 5}]}>
     <Text style={styles.detailLabel}>{label}</Text>
-    <Text style={styles.detailValue}>{value === undefined || value === null || value === '' ? tr('NA') : String(value)}</Text>
+    <Text style={[styles.detailValue, valueColor ? {color: valueColor} : null]}>{value === undefined || value === null || value === '' ? tr('NA') : String(value)}</Text>
   </View>
 );
 
@@ -1749,7 +1749,7 @@ const AMCDetailsScreen: React.FC<AMCDetailsScreenProps> = ({ route, navigation }
         <DetailRow label={t('service_completed')} value={details.serviceCompleted} />
         <DetailRow label={t('reminder')} value={details.reminder} />
         <DetailRow label={t('service_occurrence')} value={details.occurrence} />
-        <DetailRow label={t('status')} value={details.status} />
+        <DetailRow label={t('status')} value={details.status} valueColor={statusColor} />
         <DetailRow label={t('note')} value={details.note} />
         </View>
 
