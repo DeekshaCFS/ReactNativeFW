@@ -5,6 +5,7 @@
 //   iOS:     "FWTrackingTick" event (trackingEvents.ts), emitted by FWTracking.swift
 //
 //   location tick (every 2 min) -> Users/AddPathTravelledHistory + live location node
+//                                  (sub-admin, manager, zone head: live location only)
 //   device tick   (every 15 min) -> DeviceStatus/AddOrUpdateGPSBatteryStatus
 //
 // Path points that fail to upload (no network, server down) are kept in AsyncStorage and sent
@@ -20,6 +21,8 @@ import { getCurrentFix } from '../utils/locationPermision';
 import { acceptFix } from './locationFilter';
 import { putLiveLocation } from '../utils/firebaseLiveLocation';
 import { trackingNative } from './trackingController';
+import { pauseTracking } from './trackingSession';
+import { needsCheckIn } from '../utils/userRole';
 
 export type TrackingTick = {
   kind: 'location' | 'device';
@@ -37,6 +40,13 @@ const PENDING_PATH_KEY = 'fw_tracking_pending_path';
 const MAX_PENDING_POINTS = 500; // about 16 hours of 2-minute points
 
 export default async function trackingTick(tick: TrackingTick): Promise<void> {
+  // Covers every way a session can end, including expiry: send nothing for a signed-out user.
+  const [[, token], [, uid]] = await AsyncStorage.multiGet(['token', 'uid']);
+  if (!token || uid !== tick.userId) {
+    await pauseTracking(tick.userId);
+    return;
+  }
+
   if (tick.kind === 'device') {
     await postDeviceStatus(tick);
   } else {
@@ -113,6 +123,12 @@ const sendPathPoint = async (point: TravelledPathPoint): Promise<void> => {
   }
 };
 
+// Read from storage: a background tick can run before the app has loaded the role.
+const sendsTravelledPath = async (): Promise<boolean> => {
+  const [[, role], [, groupId]] = await AsyncStorage.multiGet(['role', 'group_id']);
+  return !needsCheckIn(role, groupId);
+};
+
 const postLocation = async (tick: TrackingTick): Promise<void> => {
   const fix =
     tick.latitude != null && tick.longitude != null
@@ -128,8 +144,9 @@ const postLocation = async (tick: TrackingTick): Promise<void> => {
     trackingNative?.reportLocation(tick.timestamp, latitude, longitude).catch(() => {});
   }
 
+  const sendPath = await sendsTravelledPath();
   await Promise.all([
-    sendPathPoint({
+    sendPath && sendPathPoint({
       Latitude: String(latitude),
       Longitude: String(longitude),
       LocAddress: '',

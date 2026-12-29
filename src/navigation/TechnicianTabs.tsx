@@ -1,10 +1,9 @@
 // src/navigation/TechnicianTabs.tsx
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Geolocation from 'react-native-geolocation-service';
 
 import AppHeader from '../components/AppHeader';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -44,9 +43,7 @@ import PrivacyPolicyScreen, { TERMS_AND_CONDITIONS_URL, FEEDBACK_URL } from '../
 import RefundPolicyScreen from '../screens/technician/drawer/RefundPolicy';
 import AboutFieldwebScreen from '../screens/technician/drawer/AboutFieldweb';
 import { unmountOnBlur, pushedScreenOptions } from './tabScreenHelpers';
-import { requestLocationPermission } from '../utils/locationPermision';
-import { putLiveLocation } from '../utils/firebaseLiveLocation';
-import { acceptFix } from '../tracking/locationFilter';
+import { useLiveLocationSharing } from '../hooks/useLiveLocationSharing';
 
 import {useTranslation} from 'react-i18next';
 export type TechnicianTabParamList = {
@@ -124,7 +121,6 @@ export default function TechnicianTabs() {
   // Java opens Passbook/Expenditure in one tab host: from the Passbook bottom tab it is titled
   // "Passbook" with Passbook highlighted; from the drawer it stays on Home ("FieldWeb").
   const passbookTabOrder = usePassbookTabOrder();
-  const watchIdRef = useRef<number | null>(null);
   const [ownerId, setOwnerId] = useState<number | null>(null);
   const [isAddQuoteModalOpen, setIsAddQuoteModalOpen] = useState(false);
   const [isAddInvoiceModalOpen, setIsAddInvoiceModalOpen] = useState(false);
@@ -133,43 +129,8 @@ export default function TechnicianTabs() {
     void AsyncStorage.getItem('owner_id').then(v => setOwnerId(Number(v) || 0));
   }, []);
 
-  // Pushes this technician's location to the same Firebase Realtime
-  // Database node the Android app's admin-side live map reads from (see
-  // firebaseLiveLocation.ts). Runs for as long as this tab navigator is
-  // mounted, i.e. the whole logged-in technician session -- but only while
-  // the app is foregrounded (watchPosition, like all JS timers, pauses
-  // when the app backgrounds). Android's equivalent runs as a persistent
-  // foreground Service so it keeps tracking in the background too; that's
-  // a separate, larger native undertaking, not replicated here.
-  useEffect(() => {
-    let cancelled = false;
-
-    void (async () => {
-      const uid = await AsyncStorage.getItem('uid');
-      if (cancelled || !uid) return;
-
-      const granted = await requestLocationPermission();
-      if (cancelled || !granted) return;
-
-      const userId = Number(uid);
-      watchIdRef.current = Geolocation.watchPosition(
-        position => {
-          if (!acceptFix(position)) return;
-          void putLiveLocation(userId, position.coords.latitude, position.coords.longitude);
-        },
-        () => {},
-        { enableHighAccuracy: true, distanceFilter: 20, interval: 5000 },
-      );
-    })();
-
-    return () => {
-      cancelled = true;
-      if (watchIdRef.current !== null) {
-        Geolocation.clearWatch(watchIdRef.current);
-        watchIdRef.current = null;
-      }
-    };
-  }, []);
+  // Keeps the live map current for the whole logged-in session.
+  useLiveLocationSharing();
 
   // "Add Quote"/"Add Invoice" open the shared AddQuoteModal as an overlay
   // right here (same pattern as AdminTabs), instead of navigating to a

@@ -1,10 +1,11 @@
 // src/components/CheckInGate.tsx
 //
 // Java HomeActivityNew.checkAttendance() + UserDialog.showAttendanceMarkDialog() for the
-// sub-admin role: on launch ask the server whether today's attendance exists
+// sub-admin, manager and zone head roles: on launch ask the server whether today's attendance exists
 // (GET Attendance/GetTodayAttandanceIsExist); if not, show a blocking "Check in" sheet that
 // posts Attendance/AddAttendance. Same request as the technician HomeScreen.
-// `onResolved` (optional) fires once attendance exists (already added, or just marked).
+// `onResolved` (optional) fires once attendance exists; `justCheckedIn` is true when it was
+// marked here and false when the server already had it.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, ActivityIndicator } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -18,18 +19,18 @@ import { showFailureMsg, showSuccessMsg } from '../utils/toast';
 
 const ALREADY_ADDED = 'attendance already added.';
 
-export default function CheckInGate({ onResolved }: { onResolved?: () => void }) {
+export default function CheckInGate({ onResolved }: { onResolved?: (justCheckedIn: boolean) => void }) {
   const { t } = useTranslation();
   const [visible, setVisible] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const userIdRef = useRef<number | null>(null);
   const resolvedRef = useRef(false);
 
-  const resolve = useCallback(() => {
+  const resolve = useCallback((justCheckedIn: boolean) => {
     if (resolvedRef.current) return;
     resolvedRef.current = true;
     setVisible(false);
-    onResolved?.();
+    onResolved?.(justCheckedIn);
   }, [onResolved]);
 
   useEffect(() => {
@@ -42,7 +43,7 @@ export default function CheckInGate({ onResolved }: { onResolved?: () => void })
         const response = await attendanceCheck({ UserId: uid });
         if (cancelled) return;
         if (response?.Code === '200' && response?.Message?.toLowerCase() === ALREADY_ADDED) {
-          resolve();
+          resolve(false);
         } else {
           setVisible(true);
         }
@@ -81,7 +82,7 @@ export default function CheckInGate({ onResolved }: { onResolved?: () => void })
         if (response?.Message?.toLowerCase() !== ALREADY_ADDED) {
           showSuccessMsg(t('check_in_successfully'));
         }
-        resolve();
+        resolve(true);
       } else {
         showFailureMsg(response?.Message || 'Please try again');
       }

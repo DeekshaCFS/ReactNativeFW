@@ -43,8 +43,9 @@ class TrackingModule(private val reactContext: ReactApplicationContext) :
     @ReactMethod
     fun stop(promise: Promise) {
         // Clear the saved state first, so a later system restart does not resume tracking after check-out.
-        reactContext.getSharedPreferences(TrackingForegroundService.PREFS, Context.MODE_PRIVATE)
-            .edit()
+        val prefs = reactContext.getSharedPreferences(TrackingForegroundService.PREFS, Context.MODE_PRIVATE)
+        val wasActive = prefs.getBoolean(TrackingForegroundService.KEY_ACTIVE, false)
+        prefs.edit()
             .putBoolean(TrackingForegroundService.KEY_ACTIVE, false)
             .apply()
         try {
@@ -56,7 +57,7 @@ class TrackingModule(private val reactContext: ReactApplicationContext) :
         } catch (e: Exception) {
             // Service not running (already stopped or killed): nothing to stop.
         }
-        promise.resolve(true)
+        promise.resolve(wasActive)
     }
 
     @ReactMethod

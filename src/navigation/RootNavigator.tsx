@@ -9,6 +9,7 @@ import DrawerNavigator from './DrawerNavigator';
 import { authEvents, AUTH_CHANGED } from '../utils/authEvents';
 import { restoreSavedSession } from '../state/session';
 import { setCurrentRole } from '../utils/userRole';
+import { resumeTracking } from '../tracking/trackingSession';
 import WelcomeSliderScreen from '../screens/auth/WelcomeSliderScreen';
 import { isWelcomePending } from '../utils/welcome';
 
@@ -41,6 +42,9 @@ export default function RootNavigator() {
     setGroupId(storedGroupId);
     setWelcome(isWelcomePending());
     setLoading(false);
+
+    // Signed in: pick up tracking that a logout paused.
+    if (storedToken) void resumeTracking();
   };
 
   useEffect(() => {

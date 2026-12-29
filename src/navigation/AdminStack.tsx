@@ -1,6 +1,6 @@
 // src/navigation/AdminStack.tsx
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
@@ -28,9 +28,11 @@ import DisclaimerModal from '../components/DisclaimerModal';
 import AddFirstFieldworkerSheet from '../screens/admin/AddFirstFWSheet';
 
 import CheckInGate from '../components/CheckInGate';
+import { useLiveLocationSharing } from '../hooks/useLiveLocationSharing';
+import { startTaskTracking } from '../tracking/trackingController';
 import { useTour } from '../tour/TourContext';
 import { ADMIN_APP_TOUR_STEPS, APP_TOUR_COMPLETED_KEY } from '../tour/adminAppTour';
-import { isSubAdmin } from '../utils/userRole';
+import { needsCheckIn, getCurrentPermissions } from '../utils/userRole';
 
 import { getAllUsersList } from '../api/users/usersService';
 import { addBulkFieldworkers } from '../api/umEmployeeList/umEmployeeListService';
@@ -106,19 +108,26 @@ export default function AdminStack() {
 
   const [ownerId, setOwnerId] = useState<number | null>(null);
 
-  // Sub-admin: daily check-in, and the disclaimer like Java HomeActivityNew
-  // (SUBADMIN is in its checkDisclaimer guard). The "add first fieldworker"
-  // sheet stays owner/admin-only, so it is skipped for sub-admin.
+  // Sub-admin, manager and zone head: daily check-in, and the disclaimer like Java
+  // HomeActivityNew (they are in its checkDisclaimer guard). The "add first
+  // fieldworker" sheet stays owner/admin-only.
   const [roleChecked, setRoleChecked] = useState(false);
-  const [subAdminUser, setSubAdminUser] = useState(false);
-  const subAdminRef = useRef(false);
+  const [checkInUser, setCheckInUser] = useState(false);
+
+  // Java HomeActivityNew: staff share their live location while the app is open, and a
+  // check-in starts the 2-minute location and 15-minute GPS/battery updates until check-out.
+  // Reopening the app after check-in does not start them again; a logout only pauses them.
+  useLiveLocationSharing(checkInUser);
+  const handleCheckInResolved = useCallback(async (justCheckedIn: boolean) => {
+    if (!justCheckedIn) return;
+    const uid = await AsyncStorage.getItem('uid');
+    if (uid) await startTaskTracking(Number(uid), 0);
+  }, []);
 
   useEffect(() => {
     void AsyncStorage.multiGet(['role', 'group_id']).then(
       ([[, role], [, groupId]]) => {
-        const sub = isSubAdmin(role, groupId);
-        subAdminRef.current = sub;
-        setSubAdminUser(sub);
+        setCheckInUser(needsCheckIn(role, groupId));
         setRoleChecked(true);
       },
     );
@@ -149,8 +158,8 @@ export default function AdminStack() {
    * Check whether the current admin has any fieldworkers.
    */
   const checkFieldworkerCount = useCallback(async () => {
-    // Owner/admin only; sub-admin never gets the first-fieldworker sheet.
-    if (subAdminRef.current) {
+    // Owner/admin only.
+    if (!getCurrentPermissions().addFirstFieldworker) {
       return;
     }
     try {
@@ -188,7 +197,10 @@ export default function AdminStack() {
    * fieldworker" sheet opens after it.
    */
   const startTourThenCheckFieldworkers = useCallback(async () => {
-    if (await AsyncStorage.getItem(APP_TOUR_COMPLETED_KEY)) {
+    if (
+      !getCurrentPermissions().autoAppTour ||
+      (await AsyncStorage.getItem(APP_TOUR_COMPLETED_KEY))
+    ) {
       await checkFieldworkerCount();
       return;
     }
@@ -241,7 +253,7 @@ export default function AdminStack() {
     }
   }, [startTourThenCheckFieldworkers]);
 
-  // Runs for every role, sub-admin included (Java HomeActivityNew.checkDisclaimer).
+  // Runs for every role in the admin shell (Java HomeActivityNew.checkDisclaimer).
   useEffect(() => {
     if (roleChecked) {
       void checkDisclaimer();
@@ -361,8 +373,8 @@ export default function AdminStack() {
         </Stack.Screen>
       </Stack.Navigator>
 
-      {/* Sub-admin daily check-in (Java checkAttendance / showAttendanceMarkDialog) */}
-      {subAdminUser ? <CheckInGate /> : null}
+      {/* Staff daily check-in (Java checkAttendance / showAttendanceMarkDialog) */}
+      {checkInUser ? <CheckInGate onResolved={handleCheckInResolved} /> : null}
 
       {/* Disclaimer (owner/admin only) */}
       <DisclaimerModal

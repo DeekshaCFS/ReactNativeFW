@@ -133,6 +133,7 @@ final class FWTracking: RCTEventEmitter, CLLocationManagerDelegate, UNUserNotifi
   @objc(stop:rejecter:)
   func stop(resolver resolve: @escaping RCTPromiseResolveBlock,
             rejecter reject: @escaping RCTPromiseRejectBlock) {
+    let wasActive = UserDefaults.standard.bool(forKey: Self.activeKey)
     UserDefaults.standard.set(false, forKey: Self.activeKey)
     stopTimers()
     manager.stopUpdatingLocation()
@@ -144,7 +145,7 @@ final class FWTracking: RCTEventEmitter, CLLocationManagerDelegate, UNUserNotifi
     UNUserNotificationCenter.current().removeDeliveredNotifications(
       withIdentifiers: [Self.locationNotificationId, Self.deviceNotificationId]
     )
-    resolve(true)
+    resolve(wasActive)
   }
 
   /// Android only pushes the fix into its notification from JS. On iOS the notification is already

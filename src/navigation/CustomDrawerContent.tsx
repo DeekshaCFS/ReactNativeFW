@@ -25,6 +25,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Geolocation from 'react-native-geolocation-service';
 import { attendanceCheckOut, getUserDetails } from '../api';
 import { stopTaskTracking } from '../tracking/trackingController';
+import { pauseTracking } from '../tracking/trackingSession';
 import type { UserDetailsResultData } from '../api/users/users.types';
 import { authEvents, AUTH_CHANGED } from '../utils/authEvents';
 import { ms, sp } from '../utils/responsive';
@@ -73,7 +74,7 @@ export default function CustomDrawerContent({ navigation }: DrawerContentCompone
 
   const isAdmin = usesAdminShell(role, groupId);
   const showCheckOut = needsCheckIn(role, groupId);
-  // Sub-admin drawer: Attendance (Java HomeActivityNew R.id.attendance). Owner hides it in Java.
+  // Staff drawer: Attendance (Java HomeActivityNew R.id.attendance). Owner hides it in Java.
   const showAttendance = needsCheckIn(role, groupId);
   // Route name differs per role — see DrawerNavigator (AdminTabs → AdminStack,
   // TechnicianTabs → TechnicianStack).
@@ -152,6 +153,8 @@ export default function CustomDrawerContent({ navigation }: DrawerContentCompone
 
   const handleLogout = async () => {
     try {
+      await pauseTracking(userId);
+
       // Source: SharedPrefManager.logout() — confirmed no network call; the Java app only
       // clears local session state, then opens the login screen. Besides token/user id it also
       // clears user group, zone, disclaimer flag, health-safety flags, app-tour flag, permission
