@@ -32,7 +32,7 @@ import {sp, ms} from '../../utils/responsive';
 import {ensureSuccess} from '../../utils/apiResponse';
 import {formatAmount, sanitizeDecimalInput} from '../../utils/decimal';
 import {DeleteAccIcon, EditProfileIcon} from '../../components/JavaIcons';
-import {getCurrentCountryCode} from '../../state/session';
+import {getCurrentCountryCode, getCurrentCurrencySymbol} from '../../state/session';
 import {showFailureMsg, showToast} from '../../utils/toast';
 import {usePdfDownload} from '../../hooks/usePdfDownload';
 import {useTranslation} from 'react-i18next';
@@ -342,6 +342,9 @@ const InvoiceDetailsScreen = ({
 
   // Pending comes from the payment-status API, falling back to the invoice details.
   const pendingAmount = Number(summaryStatus?.remaining ?? details?.RemainingAmount ?? 0);
+  // Java: cached country symbol; "Rs." or empty shows the rupee sign.
+  const backendSymbol = getCurrentCurrencySymbol();
+  const currencySymbol = !backendSymbol || backendSymbol === 'Rs.' ? '₹' : backendSymbol;
 
   return (
     <View style={styles.screen}>
@@ -395,8 +398,8 @@ const InvoiceDetailsScreen = ({
                   <Text style={[styles.rowCell, styles.eq, {textAlign: 'left'}]}>{line.ItemName ?? ''}</Text>
                   {/* Java InvoiceItemDetailsListAdapter: quantity 0 is shown as 1. */}
                   <Text style={[styles.rowCell, styles.eq]}>{line.Quantity || 1}</Text>
-                  <Text style={[styles.rowCell, styles.eq]}>₹ {formatAmount(line.UnitPrice)}</Text>
-                  <Text style={[styles.rowCell, styles.eq]}>₹ {formatAmount(line.TotalPrice)}</Text>
+                  <Text style={[styles.rowCell, styles.eq]}>{currencySymbol} {formatAmount(line.UnitPrice)}</Text>
+                  <Text style={[styles.rowCell, styles.eq]}>{currencySymbol} {formatAmount(line.TotalPrice)}</Text>
                 </View>
               ))}
 
@@ -410,23 +413,23 @@ const InvoiceDetailsScreen = ({
                   <Text style={[styles.rowCell, {flex: 0.42, textAlign: 'left'}]}>{line.ServiceName ?? ''}</Text>
                   <Text style={[styles.rowCell, {flex: 0.3, textAlign: 'left'}]}>{line.Quantity ?? 0}</Text>
                   {/* Java InvoiceServiceDetailsListAdapter shows TotalPrice, not Price. */}
-                  <Text style={[styles.rowCell, {flex: 0.28}]}>₹ {formatAmount(line.TotalPrice)}</Text>
+                  <Text style={[styles.rowCell, {flex: 0.28}]}>{currencySymbol} {formatAmount(line.TotalPrice)}</Text>
                 </View>
               ))}
 
               <SectionTitle>{t('rn_tax_discounts_quote_amount')}</SectionTitle>
-              <DetailRow first label={t('rn_total_amount')} value={`₹ ${formatAmount(details?.InvoiceAmount ?? details?.SubTotalAmount)}`} />
+              <DetailRow first label={t('rn_total_amount')} value={`${currencySymbol} ${formatAmount(details?.InvoiceAmount ?? details?.SubTotalAmount)}`} />
               <DetailRow
                 label={t('discount')}
-                value={`₹ ${javaDouble(details?.DiscountAmounnt)}(${javaDouble(details?.Discount)}%)`}
+                value={`${currencySymbol} ${javaDouble(details?.DiscountAmounnt)}(${javaDouble(details?.Discount)}%)`}
               />
               <DetailRow
                 label={taxLabel}
-                value={`₹ ${javaDouble(details?.TaxAmount)}(${javaDouble(details?.Tax)}%)`}
+                value={`${currencySymbol} ${javaDouble(details?.TaxAmount)}(${javaDouble(details?.Tax)}%)`}
               />
               <View style={[styles.rowPlain, {marginTop: ms(10), marginBottom: ms(12)}]}>
                 <Text style={styles.summaryLabelGreen}>{t('rn_grand_total_amount')}</Text>
-                <Text style={styles.summaryValueGreen}>₹ {formatAmount(details?.GrandTotalAmount)}</Text>
+                <Text style={styles.summaryValueGreen}>{currencySymbol} {formatAmount(details?.GrandTotalAmount)}</Text>
               </View>
 
               <SectionTitle>{t('rn_payment_history')}</SectionTitle>
@@ -439,7 +442,7 @@ const InvoiceDetailsScreen = ({
                 <View key={indexKey} style={styles.listRow}>
                   <Text style={[styles.rowCell, {flex: 0.8, textAlign: 'left'}]}>{formatDateOnly(payment.PaymentDate)}</Text>
                   <Text style={[styles.rowCell, {flex: 1.2}]}>{payment.PaymentTransactionType ?? ''}</Text>
-                  <Text style={[styles.rowCell, {flex: 1}]}>₹ {formatAmount(payment.Amount)}</Text>
+                  <Text style={[styles.rowCell, {flex: 1}]}>{currencySymbol} {formatAmount(payment.Amount)}</Text>
                 </View>
               ))}
 
@@ -447,7 +450,7 @@ const InvoiceDetailsScreen = ({
               {!isPaid && pendingAmount !== 0 ? (
                 <View style={[styles.rowPlain, {marginTop: ms(10), marginBottom: ms(12)}]}>
                   <Text style={styles.summaryLabel}>{t('rn_pending_amount')}</Text>
-                  <Text style={styles.summaryValue}>₹ {formatAmount(pendingAmount)}</Text>
+                  <Text style={styles.summaryValue}>{currencySymbol} {formatAmount(pendingAmount)}</Text>
                 </View>
               ) : null}
             </>
@@ -475,19 +478,19 @@ const InvoiceDetailsScreen = ({
         <View style={styles.amountRow}>
           <Text style={styles.amountLabel}>{t('rn_total_amount')}</Text>
           <Text style={styles.amountValue}>
-            ₹ {formatAmount(paymentStatus?.total ?? details?.GrandTotalAmount)}
+            {currencySymbol} {formatAmount(paymentStatus?.total ?? details?.GrandTotalAmount)}
           </Text>
         </View>
         <View style={styles.amountRow}>
           <Text style={styles.amountLabel}>{t('received_amount')}</Text>
           <Text style={styles.amountValue}>
-            ₹ {formatAmount(paymentStatus?.received ?? details?.ReceivedAmount)}
+            {currencySymbol} {formatAmount(paymentStatus?.received ?? details?.ReceivedAmount)}
           </Text>
         </View>
         <View style={styles.amountRow}>
           <Text style={styles.amountLabel}>{t('remaining_amt')}</Text>
           <Text style={styles.amountValue}>
-            ₹ {formatAmount(paymentStatus?.remaining ?? details?.RemainingAmount)}
+            {currencySymbol} {formatAmount(paymentStatus?.remaining ?? details?.RemainingAmount)}
           </Text>
         </View>
         <OutlinedInput
