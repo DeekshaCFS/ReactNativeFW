@@ -6,6 +6,7 @@ import ToastHost from './src/components/ToastHost';
 import { HOST_PRIORITY } from './src/utils/toast';
 import NumpadDoneBar from './src/components/NumpadDoneBar';
 import ImageSourceHost from './src/components/ImageSourceHost';
+import BiometricChooserHost from './src/components/BiometricChooserHost';
 import LocationDisclosureHost from './src/components/LocationDisclosureHost';
 import { loadStoredLanguage } from './src/i18n';
 import { TourProvider } from './src/tour/TourContext';
@@ -87,6 +88,7 @@ export default function App() {
         <SpotlightOverlay />
         {/* Java-style success / failure banner (CommonFunction.showSuccessMsg / showFailureMsg). */}
         <ImageSourceHost />
+        <BiometricChooserHost />
         <LocationDisclosureHost />
         <NumpadDoneBar />
         <ToastHost priority={HOST_PRIORITY.root} />

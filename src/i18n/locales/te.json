@@ -1686,5 +1686,9 @@
   "add_cust": "+ కస్టమర్",
   "plus_emp": "+ ఉద్యోగి",
   "title_activity_scan_qr_code": "స్కాన్",
-  "qr_code_positive_button_know": "సరే"
+  "qr_code_positive_button_know": "సరే",
+  "rn_verify_your_identity": "మీ గుర్తింపును ధృవీకరించండి",
+  "rn_use_face_id": "Face ID ఉపయోగించండి",
+  "rn_use_touch_id": "Touch ID ఉపయోగించండి",
+  "rn_enter_passcode": "పాస్‌కోడ్ నమోదు చేయండి"
 }

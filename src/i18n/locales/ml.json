@@ -1686,5 +1686,9 @@
   "add_cust": "+ ഉപഭോക്താവ്",
   "plus_emp": "+ ജീവനക്കാരൻ",
   "title_activity_scan_qr_code": "സ്കാൻ",
-  "qr_code_positive_button_know": "ശരി"
+  "qr_code_positive_button_know": "ശരി",
+  "rn_verify_your_identity": "നിങ്ങളുടെ ഐഡന്റിറ്റി സ്ഥിരീകരിക്കുക",
+  "rn_use_face_id": "Face ID ഉപയോഗിക്കുക",
+  "rn_use_touch_id": "Touch ID ഉപയോഗിക്കുക",
+  "rn_enter_passcode": "പാസ്‌കോഡ് നൽകുക"
 }

@@ -1741,5 +1741,9 @@
   "rn_delete_name_this_also_removes_its_models_a": "Delete \"{{name}}\"? This also removes its models and serial numbers.",
   "rn_delete_name_this_also_removes_its_serial_n": "Delete \"{{name}}\"? This also removes its serial numbers.",
   "rn_delete_name": "Delete \"{{name}}\"?",
-  "rn_delete_name_this_also_removes_its_sub_cate": "Delete \"{{name}}\"? This also removes its sub-categories and services."
+  "rn_delete_name_this_also_removes_its_sub_cate": "Delete \"{{name}}\"? This also removes its sub-categories and services.",
+  "rn_verify_your_identity": "Verify your identity",
+  "rn_use_face_id": "Use Face ID",
+  "rn_use_touch_id": "Use Touch ID",
+  "rn_enter_passcode": "Enter Passcode"
 }

@@ -1686,5 +1686,9 @@
   "add_cust": "+ ग्राहक",
   "plus_emp": "+ कर्मचारी",
   "title_activity_scan_qr_code": "स्कॅन करा",
-  "qr_code_positive_button_know": "ठीक आहे"
+  "qr_code_positive_button_know": "ठीक आहे",
+  "rn_verify_your_identity": "तुमची ओळख सत्यापित करा",
+  "rn_use_face_id": "Face ID वापरा",
+  "rn_use_touch_id": "Touch ID वापरा",
+  "rn_enter_passcode": "पासकोड टाका"
 }

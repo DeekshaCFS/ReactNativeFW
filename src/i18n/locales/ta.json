@@ -1686,5 +1686,9 @@
   "add_cust": "+ வாடிக்கையாளர்",
   "plus_emp": "+ பணியாளர்",
   "title_activity_scan_qr_code": "ஸ்கேன்",
-  "qr_code_positive_button_know": "சரி"
+  "qr_code_positive_button_know": "சரி",
+  "rn_verify_your_identity": "உங்கள் அடையாளத்தைச் சரிபார்க்கவும்",
+  "rn_use_face_id": "Face ID ஐப் பயன்படுத்து",
+  "rn_use_touch_id": "Touch ID ஐப் பயன்படுத்து",
+  "rn_enter_passcode": "கடவுக்குறியீட்டை உள்ளிடவும்"
 }

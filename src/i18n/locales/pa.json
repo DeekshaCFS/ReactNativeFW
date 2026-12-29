@@ -1686,5 +1686,9 @@
   "add_cust": "+ ਗਾਹਕ",
   "plus_emp": "+ ਕਰਮਚਾਰੀ",
   "title_activity_scan_qr_code": "ਸਕੈਨ",
-  "qr_code_positive_button_know": "ਠੀਕ ਹੈ"
+  "qr_code_positive_button_know": "ਠੀਕ ਹੈ",
+  "rn_verify_your_identity": "ਆਪਣੀ ਪਛਾਣ ਦੀ ਪੁਸ਼ਟੀ ਕਰੋ",
+  "rn_use_face_id": "Face ID ਵਰਤੋ",
+  "rn_use_touch_id": "Touch ID ਵਰਤੋ",
+  "rn_enter_passcode": "ਪਾਸਕੋਡ ਦਾਖਲ ਕਰੋ"
 }

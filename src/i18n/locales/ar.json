@@ -1692,5 +1692,9 @@
   "add_cust": "+ عميل",
   "plus_emp": "+ موظف",
   "title_activity_scan_qr_code": "مسح",
-  "qr_code_positive_button_know": "موافق"
+  "qr_code_positive_button_know": "موافق",
+  "rn_verify_your_identity": "تحقق من هويتك",
+  "rn_use_face_id": "استخدام Face ID",
+  "rn_use_touch_id": "استخدام Touch ID",
+  "rn_enter_passcode": "إدخال رمز الدخول"
 }

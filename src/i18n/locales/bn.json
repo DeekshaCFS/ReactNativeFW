@@ -1689,5 +1689,9 @@
   "add_cust": "+ গ্রাহক",
   "plus_emp": "+ কর্মী",
   "title_activity_scan_qr_code": "স্ক্যান",
-  "qr_code_positive_button_know": "ঠিক আছে"
+  "qr_code_positive_button_know": "ঠিক আছে",
+  "rn_verify_your_identity": "আপনার পরিচয় যাচাই করুন",
+  "rn_use_face_id": "Face ID ব্যবহার করুন",
+  "rn_use_touch_id": "Touch ID ব্যবহার করুন",
+  "rn_enter_passcode": "পাসকোড লিখুন"
 }
