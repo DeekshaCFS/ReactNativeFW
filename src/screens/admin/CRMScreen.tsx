@@ -352,6 +352,9 @@ const enquiryStyles = {
 type CRMScreenProps = {
   ownerId: number;
   openAddEnquiryTrigger?: number;
+  /** Show only the Add Enquiry form (no CRM lists), e.g. from a service's detail page. */
+  addEnquiryOnly?: boolean;
+  onAddEnquiryClose?: () => void;
 };
 
 type CRMTabKey = 'enquiries' | 'customers';
@@ -606,6 +609,8 @@ const assertEnquiryUpdateAccepted = (response: unknown) => {
 const CRMScreen = ({
   ownerId,
   openAddEnquiryTrigger,
+  addEnquiryOnly = false,
+  onAddEnquiryClose,
 }: CRMScreenProps) => {
   const {t} = useTranslation();
   const {askDelete, deleteDialog} = useConfirmDelete();
@@ -647,7 +652,7 @@ const CRMScreen = ({
   const [searchText, setSearchText] = useState('');
   const [enquirySearchOpen, setEnquirySearchOpen] = useState(false);
 
-  const [isAddEnquiryModalOpen, setIsAddEnquiryModalOpen] = useState(false);
+  const [isAddEnquiryModalOpen, setIsAddEnquiryModalOpen] = useState(addEnquiryOnly);
   const [isSubmittingEnquiry, setIsSubmittingEnquiry] = useState(false);
   const [editingEnquiryId, setEditingEnquiryId] = useState(0);
   const [editingEnquiryExtra, setEditingEnquiryExtra] = useState<EditingEnquiryExtra | null>(null);
@@ -841,9 +846,10 @@ const CRMScreen = ({
   // when the customer tag filter changes while it is focused).
   useFocusEffect(
     useCallback(() => {
+      if (addEnquiryOnly) return;
       void fetchEnquiries();
       void fetchCustomers();
-    }, [fetchEnquiries, fetchCustomers]),
+    }, [addEnquiryOnly, fetchEnquiries, fetchCustomers]),
   );
 
   // Re-tapping the CRM tab while already on it refreshes both lists and clears the tag filter.
@@ -1381,6 +1387,7 @@ const CRMScreen = ({
   const closeAddEnquiryModal = () => {
     setIsAddEnquiryModalOpen(false);
     resetEnquiryForm();
+    onAddEnquiryClose?.();
   };
 
   const handleAddEnquirySubmit = async () => {
@@ -1958,7 +1965,7 @@ const CRMScreen = ({
   return (
     <>
       {deleteDialog}
-    <View style={styles.screen}>
+    <View style={[styles.screen, addEnquiryOnly ? {position: 'absolute', width: 1, height: 1, opacity: 0} : null]} pointerEvents={addEnquiryOnly ? 'none' : 'auto'}>
       {/* The hamburger/title/notification row used to be drawn here; it's
           now the shared AppHeader rendered once by AdminTabs above the tab
           bar. The tabs row below is offset by the header's height so it

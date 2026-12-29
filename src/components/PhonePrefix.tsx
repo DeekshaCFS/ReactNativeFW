@@ -23,7 +23,7 @@ export default PhonePrefix;
 // For fields whose border is drawn by the TextInput itself (OutlinedInput etc.): the prefix
 // floats over the field's left edge and the field gets `phonePrefixPadding` of left padding.
 export const phonePrefixPadding = (left: number, countryCode?: string | null): number =>
-  left + (`+${getCountryCodeDigits(countryCode)} |`.length + 1) * sp(16) * 0.56 + ms(6);
+  left + `+${getCountryCodeDigits(countryCode)} |`.length * sp(16) * 0.5 + ms(8);
 
 export const PhonePrefixOverlay = ({left, countryCode}: {left: number; countryCode?: string | null}) => (
   <View pointerEvents="none" style={[overlayStyles.overlay, {left}]}>

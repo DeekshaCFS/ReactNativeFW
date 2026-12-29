@@ -46,6 +46,7 @@ import AddEditServiceGroupModal, {
   type ServiceGroupKind,
 } from './AddEditServiceGroupModal';
 import AddEditServiceModal from './AddEditServiceModal';
+import CRMScreen from './CRMScreen';
 import UnderlineSearch from '../../components/UnderlineSearch';
 import {useNavigation} from '@react-navigation/native';
 import {useWindowDimensions} from 'react-native';
@@ -127,6 +128,8 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
   const navigation = useNavigation<any>();
   const {width: screenWidth} = useWindowDimensions();
   const [photoIndex, setPhotoIndex] = useState(0);
+  // Add Enquiry opens right here as a form; the CRM screen is not shown behind it.
+  const [enquiryFormOpen, setEnquiryFormOpen] = useState(false);
   const countryCode = getCurrentCountryCode();
   const currencySymbol = '₹';
   const [view, setView] = useState<ViewState>({level: 'category'});
@@ -564,6 +567,9 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
     return (
       <>
       {deleteDialog}
+      {enquiryFormOpen ? (
+        <CRMScreen ownerId={ownerId} addEnquiryOnly onAddEnquiryClose={() => setEnquiryFormOpen(false)} />
+      ) : null}
       <View style={styles.root}>
         <ScrollView style={styles.detailSheet} contentContainerStyle={styles.detailContent} showsVerticalScrollIndicator={false}>
           <Pressable hitSlop={10} onPress={goBack}>
@@ -616,7 +622,7 @@ const ServiceCategoryTabHost: React.FC<Props> = ({ownerId}) => {
           ))}
           <Text style={styles.detailDescTitle}>{t('rn_service_description_2')}</Text>
           <Text style={styles.detailDesc}>{svc.Description || 'NA'}</Text>
-          <Pressable style={styles.enquiryBtn} onPress={() => navigation.navigate('CRM', {addEnquiryTrigger: Date.now()})}>
+          <Pressable style={styles.enquiryBtn} onPress={() => setEnquiryFormOpen(true)}>
             <Text style={styles.enquiryBtnText}>{t('title_add_enquiry')}</Text>
           </Pressable>
         </ScrollView>
