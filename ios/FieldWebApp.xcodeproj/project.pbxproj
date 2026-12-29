@@ -290,6 +290,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 5AC58D9F46E7A3862C30361C /* Pods-FieldWebApp.debug.xcconfig */;
 			buildSettings = {
+				APP_DISPLAY_NAME = "React FieldWeb";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CURRENT_PROJECT_VERSION = 1;
@@ -307,8 +308,7 @@
 					"-ObjC",
 					"-lc++",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = "org.reactjs.native.example.$(PRODUCT_NAME:rfc1034identifier)";
-				"PRODUCT_BUNDLE_IDENTIFIER[sdk=iphoneos*]" = com.corefield.fieldweb;
+				PRODUCT_BUNDLE_IDENTIFIER = com.corefield.fieldweb.rn.debug;
 				PRODUCT_NAME = FieldWebApp;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -322,6 +322,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = DA4319A5D65751D44B5487B1 /* Pods-FieldWebApp.release.xcconfig */;
 			buildSettings = {
+				APP_DISPLAY_NAME = "FieldWebRN-QA";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CURRENT_PROJECT_VERSION = 1;
