@@ -15,6 +15,7 @@ import QuotationDetailsScreen from './QuotationDetailsScreen';
 import InvoiceDetailsScreen from './InvoiceDetailsScreen';
 import {scale, sp, vs} from '../../utils/responsive';
 import {formatAmount} from '../../utils/decimal';
+import {getCurrentCurrencySymbol} from '../../state/session';
 
 import {useTranslation} from 'react-i18next';
 import { tr } from '../../i18n/tr';
@@ -156,6 +157,9 @@ type AccountsScreenProps = {
 
 const AccountsScreen = ({ownerId}: AccountsScreenProps) => {
   const {t} = useTranslation();
+  // Java: cached country symbol; "Rs." or empty shows the rupee sign.
+  const backendSymbol = getCurrentCurrencySymbol();
+  const currencySymbol = !backendSymbol || backendSymbol === 'Rs.' ? '₹' : backendSymbol;
   const [activeTab, setActiveTab] = useState<AccountsTab>('quotation');
   const [searchText, setSearchText] = useState('');
   const [submittedSearch, setSubmittedSearch] = useState('');
@@ -337,7 +341,7 @@ const AccountsScreen = ({ownerId}: AccountsScreenProps) => {
             </Text>
             {/* No line limit: the full amount wraps instead of being cut with an ellipsis on iOS. */}
             <Text style={[styles.detailBold, styles.amountText, {color: GREEN_500}]}>
-              ₹ {formatAmount(getQuoteAmount(item))}
+              {currencySymbol} {formatAmount(getQuoteAmount(item))}
             </Text>
           </View>
         </View>
@@ -384,7 +388,7 @@ const AccountsScreen = ({ownerId}: AccountsScreenProps) => {
                 {amountLabel}
               </Text>
               <Text style={[styles.detailValue, styles.detailBold, {color: GREEN_500}]} numberOfLines={1}>
-                ₹ {formatAmount(getInvoiceAmount(item))}
+                {currencySymbol} {formatAmount(getInvoiceAmount(item))}
               </Text>
             </View>
           </View>
@@ -395,7 +399,7 @@ const AccountsScreen = ({ownerId}: AccountsScreenProps) => {
                 numberOfLines={1}>
                 {t('rn_pending_amt')}{' '}
                 <Text style={[styles.detailBold, {color: THEME_PRIMARY, fontSize: sp(12)}]}>
-                  ₹ {formatAmount(remaining)}
+                  {currencySymbol} {formatAmount(remaining)}
                 </Text>
               </Text>
             ) : null}
