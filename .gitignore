@@ -87,4 +87,8 @@ src/payments/devPgKeys.ts
 android/app/src/main/assets/
 # Firebase config (per-environment, not committed)
 android/app/google-services.json
+android/app/src/*/google-services.json
 ios/FieldWebApp/GoogleService-Info.plist
+
+# Release signing secrets
+keystore.properties

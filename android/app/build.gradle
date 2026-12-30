@@ -99,6 +99,18 @@ android {
         manifestPlaceholders = [GOOGLE_MAPS_API_KEY: localProps.getProperty("GOOGLE_MAPS_API_KEY", "")]
     }
     signingConfigs {
+        release {
+            // Secrets live in android/keystore.properties (git-ignored), never committed.
+            def ksFile = rootProject.file("keystore.properties")
+            if (ksFile.exists()) {
+                def ks = new Properties()
+                ksFile.withInputStream { ks.load(it) }
+                storeFile file(ks.getProperty("storeFile"))
+                storePassword ks.getProperty("storePassword")
+                keyAlias ks.getProperty("keyAlias")
+                keyPassword ks.getProperty("keyPassword")
+            }
+        }
         debug {
             storeFile file('debug.keystore')
             storePassword 'android'
@@ -111,9 +123,11 @@ android {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            // Fails loudly rather than silently shipping a debug-signed build.
+            if (!rootProject.file("keystore.properties").exists()) {
+                throw new GradleException("android/keystore.properties missing: release builds must be signed with the upload keystore.")
+            }
+            signingConfig signingConfigs.release
             minifyEnabled enableProguardInReleaseBuilds
             shrinkResources enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
