@@ -61,10 +61,10 @@ const Field: React.FC<FieldProps> = ({
   onChange, onEditIconPress, onPress, maxLength, prefix,
 }) => {
   // Java's TextInputLayout keeps the hint inside an empty field and floats it once filled.
-  const { subAdminProfile } = getCurrentPermissions();
-  const hint = subAdminProfile && !value ? label : undefined;
+  const { staffProfileLook } = getCurrentPermissions();
+  const hint = staffProfileLook && !value ? label : undefined;
   return (
-  <View style={[fieldStyles.wrapper, subAdminProfile && fieldStyles.wrapperRoomy]}>
+  <View style={[fieldStyles.wrapper, staffProfileLook && fieldStyles.wrapperRoomy]}>
     {!hint && <Text style={fieldStyles.floatingLabel}>{label}</Text>}
     {onPress ? (
       <Pressable style={fieldStyles.inputBox} onPress={onPress}>
@@ -73,7 +73,7 @@ const Field: React.FC<FieldProps> = ({
         </Text>
       </Pressable>
     ) : (
-      <View style={[fieldStyles.inputBox, subAdminProfile && !editable && showEditIcon && fieldStyles.inputBoxDisabled]}>
+      <View style={[fieldStyles.inputBox, staffProfileLook && !editable && showEditIcon && fieldStyles.inputBoxDisabled]}>
         <View style={fieldStyles.inputRow}>
           {!!prefix && (
             <>
@@ -207,7 +207,7 @@ const GREY_AVATAR = require('../../../assets/images/profile_icon.png');
 const getAvatarSource = (pickedBase64: string | null | undefined, photo: string | null | undefined, loadFailed: boolean) => {
   if (pickedBase64) return { uri: `data:image/jpeg;base64,${pickedBase64}` };
   if (photo && !loadFailed) return { uri: encodeImageUrl(photo) };
-  return getCurrentPermissions().subAdminProfile ? GREY_AVATAR : DEFAULT_AVATAR;
+  return getCurrentPermissions().staffProfileLook ? GREY_AVATAR : DEFAULT_AVATAR;
 };
 
 const hasCompanyLogo = (pickedBase64: string | null | undefined, logo: string | null | undefined, removed: boolean, loadFailed: boolean) =>
@@ -223,7 +223,7 @@ export default function AdminProfileScreen() {
   const {t} = useTranslation();
   const navigation = useNavigation<any>();
   const headerHeight = useAppHeaderHeight();
-  const { companyProfile, employeeCountField, aadhaarField, subAdminProfile } = getCurrentPermissions();
+  const { companyProfile, employeeCountField, aadhaarField, subAdminProfile, staffProfileLook, managerProfile } = getCurrentPermissions();
 
   const [userId, setUserId] = useState<string | null>(null);
   const [profile, setProfile] = useState<UserResultData | null>(null);
@@ -497,7 +497,7 @@ export default function AdminProfileScreen() {
 
   // Java's sub-admin profile has a phone field only for accounts in India (country 1).
   const countryDetailsId = Number(profile?.CountryDetailsId) || 0;
-  const contactField = !subAdminProfile || countryDetailsId === 0 || countryDetailsId === 1;
+  const contactField = !staffProfileLook || countryDetailsId === 0 || countryDetailsId === 1;
 
   // ─── Update ───────────────────────────────────────────────────────────────
   // Mirrors mButtonSave's validation chain in ProfileFragmentNew. Fields a role can't see
@@ -646,7 +646,7 @@ export default function AdminProfileScreen() {
   const AVATAR = ms(120);
   // Java's sub-admin profile writes the date of birth as MM-dd-yyyy.
   const dayMonthYear = formatDob(profile?.DOB);
-  const dobText = subAdminProfile && dayMonthYear
+  const dobText = staffProfileLook && dayMonthYear
     ? dayMonthYear.replace(/^(\d{2})-(\d{2})/, '$2-$1')
     : dayMonthYear;
   const dobDate = profile?.DOB ? new Date(profile.DOB) : new Date();
@@ -687,7 +687,7 @@ export default function AdminProfileScreen() {
   return (
     <View style={styles.root}>
       <ScrollView
-        style={[styles.whiteSheet, { marginTop: headerHeight + (subAdminProfile ? ms(10) : 0) }]}
+        style={[styles.whiteSheet, { marginTop: headerHeight + (staffProfileLook ? ms(10) : 0) }]}
         contentContainerStyle={[styles.content, { paddingBottom: ms(40) }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
@@ -737,7 +737,7 @@ export default function AdminProfileScreen() {
           onEditIconPress={() => openOtpFlow('EMAIL')}
         />
 
-        {subAdminProfile ? (
+        {staffProfileLook ? (
           <>
             <Field label={t('date_of_birth')} value={dobText ?? undefined} onPress={() => setShowDobPicker(true)} />
             <HoloDatePickerDialog
@@ -894,7 +894,7 @@ export default function AdminProfileScreen() {
 
         {/* Update */}
         <Pressable
-          style={[styles.updateBtn, subAdminProfile && styles.updateBtnSubAdmin, updating && { opacity: 0.7 }]}
+          style={[styles.updateBtn, staffProfileLook && styles.updateBtnSubAdmin, updating && { opacity: 0.7 }]}
           onPress={handleUpdate}
           disabled={updating}
         >
@@ -903,9 +903,9 @@ export default function AdminProfileScreen() {
             : <Text style={styles.updateText}>{t('update').toUpperCase()}</Text>}
         </Pressable>
 
-        <Pressable onPress={() => navigation.navigate('Home')}>
+        {!managerProfile && (<Pressable onPress={() => navigation.navigate('Home')}>
           <Text style={styles.cancelText}>{t('cancel')}</Text>
-        </Pressable>
+        </Pressable>)}
       </ScrollView>
 
       {/* Photo source picker (shared by avatar + company logo) */}

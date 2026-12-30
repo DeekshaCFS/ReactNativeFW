@@ -67,6 +67,10 @@ export const getRolePermissions = (role?: string | null, groupId?: number | stri
     aadhaarField: isSubAdmin(role, groupId),
     // Java SubAdminProfileFragmnt: its own look, and the Triggers section.
     subAdminProfile: isSubAdmin(role, groupId),
+    // Java ManagerProfileFragmnt (manager and zone head): the sub-admin look, but no Triggers
+    // section and no Cancel button.
+    managerProfile: managerTier,
+    staffProfileLook: isSubAdmin(role, groupId) || managerTier,
   };
 };
 
