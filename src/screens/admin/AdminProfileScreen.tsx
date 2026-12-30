@@ -372,7 +372,12 @@ export default function AdminProfileScreen() {
         });
       setCompanyWebsite(user?.CompanyWebsite ?? '');
       setCompanyContactNo(user?.CompanyContactNo != null ? String(user.CompanyContactNo) : '');
-      setNoOfEmployees(user?.NoOfUsers != null ? String(user.NoOfUsers) : '');
+      // Java's manager profile shows this blank when the account has no employee count (0).
+      setNoOfEmployees(
+        user?.NoOfUsers != null && !(managerProfile && Number(user.NoOfUsers) === 0)
+          ? String(user.NoOfUsers)
+          : '',
+      );
       setCompanyDisplayName(user?.CompanySortName ?? '');
       setCompanyCity(user?.CompanyCity ?? '');
       // Triggers (Java: radiobuttonYes / radiobuttonSatisfYes / addEmailChip per saved e-mail).
