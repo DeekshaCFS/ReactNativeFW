@@ -8,6 +8,9 @@ export const USER_GROUP_ID = {
   FIELDWORKER: 2,
   ZONEHEAD: 3,
   MANAGER: 4,
+  // Backend group ids; Java only uses 5 and 6 in the edit-employee form (EditEmpFragment).
+  HR: 5,
+  ACCOUNTANT: 6,
   SUBADMIN: 7,
 } as const;
 
@@ -25,6 +28,12 @@ export const isZoneHead = (role?: string | null, groupId?: number | string | nul
 
 export const isManager = (role?: string | null, groupId?: number | string | null) =>
   Number(groupId) === USER_GROUP_ID.MANAGER || normalise(role) === 'manager';
+
+export const isHR = (role?: string | null, groupId?: number | string | null) =>
+  Number(groupId) === USER_GROUP_ID.HR || ['hr', 'hrassociate'].includes(normalise(role));
+
+export const isAccountant = (role?: string | null, groupId?: number | string | null) =>
+  Number(groupId) === USER_GROUP_ID.ACCOUNTANT || normalise(role) === 'accountant';
 
 // Office staff who work in the admin screens but are not the owner.
 export const isStaffAdmin = (role?: string | null, groupId?: number | string | null) =>
