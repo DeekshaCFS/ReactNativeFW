@@ -709,6 +709,9 @@ const CRMScreen = ({
   const [showCustomerSuggestions, setShowCustomerSuggestions] =
     useState(false);
   const [showNumberSuggestions, setShowNumberSuggestions] = useState(false);
+  // Where the customer was picked from. Once picked, neither dropdown opens again until the
+  // user edits the name or the number.
+  const [customerPickedFrom, setCustomerPickedFrom] = useState<'name' | 'number' | null>(null);
 
   const [stateId, setStateId] = useState(0);
   const [, setCityId] = useState(0);
@@ -1075,15 +1078,16 @@ const CRMScreen = ({
   // Typing a phone number suggests saved customers whose number contains the digits typed.
   const numberSuggestions = useMemo(() => {
     const digits = phone.replace(/\D/g, '');
-    if (!showNumberSuggestions || digits.length < 3) {
+    if (!showNumberSuggestions || customerPickedFrom !== null || digits.length < 3) {
       return [];
     }
     return allCustomerOptions
       .filter(option => option.phone.replace(/\D/g, '').includes(digits))
       .slice(0, 20);
-  }, [allCustomerOptions, phone, showNumberSuggestions]);
+  }, [allCustomerOptions, phone, showNumberSuggestions, customerPickedFrom]);
 
-  const handleCustomerSelect = (customer: CustomerOption) => {
+  const handleCustomerSelect = (customer: CustomerOption, source: 'name' | 'number') => {
+    setCustomerPickedFrom(source);
     setShowNumberSuggestions(false);
     setCustomerId(customer.id);
     setCustomerName(customer.name);
@@ -1273,6 +1277,7 @@ const CRMScreen = ({
     setServiceTypeSearch('');
     setCustomerSuggestions([]);
     setShowCustomerSuggestions(false);
+    setCustomerPickedFrom(null);
   };
 
   const openAddEnquiryModal = () => {
@@ -1295,6 +1300,7 @@ const CRMScreen = ({
 
     setEditingEnquiryId(enquiryId);
     setCustomerId(getEnquiryCustomerId(item));
+    setCustomerPickedFrom(getEnquiryCustomerId(item) > 0 ? 'name' : null);
     setCustomerName(getEnquiryCustomerName(item));
     setPhone(splitPhone(getEnquiryPhone(item)).number);
     setEnquiryDate(getEnquiryDate(item) || getTodayDateString());
@@ -2107,6 +2113,7 @@ const CRMScreen = ({
                     placeholderTextColor={COLORS.lightGray}
                     value={customerName}
                     onChangeText={text => {
+                      setCustomerPickedFrom(null);
                       setCustomerName(text);
                       setShowCustomerSuggestions(true);
                       setShowNumberSuggestions(false);
@@ -2117,10 +2124,10 @@ const CRMScreen = ({
                     }}
                   />
                   <CustomerSuggestionBox
-                    show={showCustomerSuggestions}
+                    show={showCustomerSuggestions && customerPickedFrom === null}
                     loading={isCustomerLoading}
                     options={customerSuggestions}
-                    onSelect={handleCustomerSelect}
+                    onSelect={customer => handleCustomerSelect(customer, 'name')}
                   />
                 </View>
 
@@ -2133,6 +2140,7 @@ const CRMScreen = ({
                       value={phone}
                       onChangeText={text => {
                         text = sanitizePhoneInput(text);
+                        setCustomerPickedFrom(null);
                         setPhone(text);
                         setShowNumberSuggestions(true);
                         setShowCustomerSuggestions(false);
@@ -2164,7 +2172,7 @@ const CRMScreen = ({
                           <TouchableOpacity
                             key={`${option.id}-${option.phone}`}
                             style={eq.suggestionItem}
-                            onPress={() => handleCustomerSelect(option)}
+                            onPress={() => handleCustomerSelect(option, 'number')}
                           >
                             <Text style={eq.suggestionItemText}>{option.phone}</Text>
                             <Text style={eq.suggestionItemSubText}>{option.name}</Text>

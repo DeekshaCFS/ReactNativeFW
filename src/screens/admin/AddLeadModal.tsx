@@ -144,20 +144,21 @@ export default function AddLeadModal({ visible, onClose, onSuccess, technician =
 
   const suggestions = useMemo(() => {
     const q = name.trim().toLowerCase();
-    if (!showSuggestions || !q) return [];
+    // Once a customer is picked, neither list reopens until the name or number is edited.
+    if (customerId || !showSuggestions || !q) return [];
     return customers
       .filter(c => (c.CustomerName ?? '').toLowerCase().includes(q))
       .slice(0, MAX_SUGGESTIONS);
-  }, [customers, name, showSuggestions]);
+  }, [customers, name, showSuggestions, customerId]);
 
   // Typing a phone number suggests saved customers whose number contains the digits typed.
   const numberSuggestions = useMemo(() => {
     const digits = mobile.replace(/\D/g, '');
-    if (!showNumberSuggestions || digits.length < 3) return [];
+    if (customerId || !showNumberSuggestions || digits.length < 3) return [];
     return customers
       .filter(c => String(c.MobileNumber ?? '').replace(/\D/g, '').includes(digits))
       .slice(0, MAX_SUGGESTIONS);
-  }, [customers, mobile, showNumberSuggestions]);
+  }, [customers, mobile, showNumberSuggestions, customerId]);
 
   const loadCities = async (stateId: number) => {
     setCities([]);

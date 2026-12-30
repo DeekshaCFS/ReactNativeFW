@@ -1409,6 +1409,10 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
   const [showTaskCustomerSuggestions, setShowTaskCustomerSuggestions] =
     useState(false);
   const [showTaskNumberSuggestions, setShowTaskNumberSuggestions] = useState(false);
+  // Where the customer was picked from. Once picked, neither dropdown opens again until the
+  // user edits the name or the number, so a scroll or tap over the other field cannot bring
+  // the list back over the form.
+  const [customerPickedFrom, setCustomerPickedFrom] = useState<'name' | 'number' | null>(null);
   const [allCustomerOptions, setAllCustomerOptions] = useState<
     CustomerOption[]
   >([]);
@@ -1540,6 +1544,7 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
     setTaskLongitude(str(initialValues?.longitude));
     setActiveTaskFormTab('cust');
     setTaskCustomerId(num(initialValues?.customerId));
+    setCustomerPickedFrom(num(initialValues?.customerId) > 0 || initialValues?.leadId ? 'name' : null);
     setTaskLocationId(num(initialValues?.locationId));
     setTaskCustomerName(str(initialValues?.customerName));
     setTaskCustomerNumber(str(initialValues?.customerNumber));
@@ -2084,15 +2089,16 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
   // Typing a customer number suggests saved customers whose number contains the digits typed.
   const taskNumberSuggestions = useMemo(() => {
     const digits = taskCustomerNumber.replace(/\D/g, '');
-    if (!showTaskNumberSuggestions || digits.length < 3) {
+    if (!showTaskNumberSuggestions || customerPickedFrom !== null || digits.length < 3) {
       return [];
     }
     return allCustomerOptions
       .filter(option => option.phone.replace(/\D/g, '').includes(digits))
       .slice(0, 20);
-  }, [allCustomerOptions, taskCustomerNumber, showTaskNumberSuggestions]);
+  }, [allCustomerOptions, taskCustomerNumber, showTaskNumberSuggestions, customerPickedFrom]);
 
-  const handleTaskCustomerSelect = (customer: CustomerOption) => {
+  const handleTaskCustomerSelect = (customer: CustomerOption, source: 'name' | 'number') => {
+    setCustomerPickedFrom(source);
     setShowTaskNumberSuggestions(false);
     setTaskCustomerId(customer.id);
     setTaskLocationId(customer.locationId ?? 0);
@@ -2716,7 +2722,8 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
           <View
             style={[styles.customerNameWrap, styles.customerFieldWrap]}
             onTouchStart={() => {
-              // A deliberate tap opens the name dropdown.
+              // A deliberate tap opens the name dropdown (not after a customer was picked).
+              if (customerPickedFrom !== null) return;
               setShowTaskCustomerSuggestions(true);
               setShowTaskNumberSuggestions(false);
             }}
@@ -2728,6 +2735,7 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
               editable={!initialValues?.leadId}
               value={taskCustomerName}
               onChangeText={text => {
+                setCustomerPickedFrom(null);
                 setTaskCustomerName(text);
                 setShowTaskCustomerSuggestions(true);
                 setShowTaskNumberSuggestions(false);
@@ -2743,17 +2751,18 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
               }}
             />
             <CustomerSuggestionBox
-              show={showTaskCustomerSuggestions}
+              show={showTaskCustomerSuggestions && customerPickedFrom === null}
               loading={isCustomerLoading}
               options={taskCustomerSuggestions}
-              onSelect={handleTaskCustomerSelect}
+              onSelect={customer => handleTaskCustomerSelect(customer, 'name')}
             />
           </View>
 
           <View style={[styles.fieldWrap, {zIndex: 25, elevation: 25}]}>
             <View
               onTouchStart={() => {
-                // A deliberate tap opens the number dropdown.
+                // A deliberate tap opens the number dropdown (not after a customer was picked).
+                if (customerPickedFrom !== null) return;
                 setShowTaskNumberSuggestions(true);
                 setShowTaskCustomerSuggestions(false);
                 void ensureCustomerList();
@@ -2765,6 +2774,7 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
                 placeholderTextColor={COLORS.lightGray}
                 value={taskCustomerNumber}
                 onChangeText={text => {
+                  setCustomerPickedFrom(null);
                   setTaskCustomerNumber(text);
                   setShowTaskNumberSuggestions(true);
                   setShowTaskCustomerSuggestions(false);
@@ -2789,7 +2799,7 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
               />
               <ContactBookButton onPress={openContacts} style={styles.phonebookButton} />
             </View>
-            <NumberSuggestionBox options={taskNumberSuggestions} onSelect={handleTaskCustomerSelect} />
+            <NumberSuggestionBox options={taskNumberSuggestions} onSelect={customer => handleTaskCustomerSelect(customer, 'number')} />
           </View>
 
           <View style={styles.fieldWrap}>
