@@ -68,12 +68,15 @@ export default function DecimalInput({
 }: Props) {
   const decimals = integer ? 0 : decimalsProp;
   const integerMaxDigits = maxIntDigitsProp ?? 9;
-  const [focused, setFocused] = useState(false);
+  // The text only switches from the padded form ("5.000") to what was typed once the user
+  // edits it. Swapping it on focus moved the cursor to the end, so a tap in the middle of a
+  // number could not be used to fix one digit.
+  const [edited, setEdited] = useState(false);
   const raw = value ?? '';
   // Decimals allowed after a given whole part. With maxTotalDigits the decimal point also
   // counts toward the limit, so the whole part plus '.' plus decimals fits in maxTotalDigits.
   const decimalsFor = (whole: string) => decimalsAfterWhole(whole, maxTotalDigits, decimals);
-  const shown = integer || focused ? raw : padDecimal(raw, decimalsFor(raw.split('.')[0] ?? ''));
+  const shown = integer || edited ? raw : padDecimal(raw, decimalsFor(raw.split('.')[0] ?? ''));
 
   const input = (
     <TextInput
@@ -85,10 +88,10 @@ export default function DecimalInput({
       placeholder={placeholder ?? (integer ? '0' : padDecimal('0', decimals))}
       placeholderTextColor={rest.placeholderTextColor ?? COLORS.lightGray}
       onFocus={e => {
-        setFocused(true);
         onFocus?.(e);
       }}
       onChangeText={t => {
+        setEdited(true);
         if (integer) {
           onChangeText?.(t.replace(/\D/g, '').slice(0, integerMaxDigits));
           return;
@@ -96,7 +99,7 @@ export default function DecimalInput({
         onChangeText?.(limitDecimalInput(t, {maxTotalDigits, maxIntDigits: maxIntDigitsProp, decimals}));
       }}
       onBlur={e => {
-        setFocused(false);
+        setEdited(false);
         const padded = integer ? raw : padDecimal(raw, decimalsFor(raw.split('.')[0] ?? ''));
         if (padded && padded !== raw) onChangeText?.(padded);
         onBlur?.(e);
