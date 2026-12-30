@@ -52,9 +52,9 @@ export const getRolePermissions = (role?: string | null, groupId?: number | stri
     accountsSettings: !staff,
     // Java HomeActivityNew: the tour starts by itself for everyone here except a zone head.
     autoAppTour: !isZoneHead(role, groupId),
-    // Java HomeActivityNew: the skipped app tour ends in the add-first-employee sheet. Owner and
-    // manager get both (zone head gets no tour).
-    addFirstFieldworker: !staff || isManager(role, groupId),
+    // Java HomeActivityNew: the skipped app tour ends in the add-first-employee sheet. Owner,
+    // sub-admin and manager get both (zone head gets no tour).
+    addFirstFieldworker: !staff || isManager(role, groupId) || isSubAdmin(role, groupId),
     // Java OwnerDashboardFragment: the attendance card opens the user's own attendance.
     ownAttendanceFromDashboard: managerTier,
     // Java EmployeeLeaveList: everyone applies for and sees their own leaves, except

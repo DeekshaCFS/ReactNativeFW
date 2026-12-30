@@ -110,7 +110,7 @@ export default function AdminStack() {
 
   // Sub-admin, manager and zone head: daily check-in, and the disclaimer like Java
   // HomeActivityNew (they are in its checkDisclaimer guard). The "add first
-  // fieldworker" sheet is for owner and manager (see getRolePermissions).
+  // fieldworker" sheet is for owner, sub-admin and manager (see getRolePermissions).
   const [roleChecked, setRoleChecked] = useState(false);
   const [checkInUser, setCheckInUser] = useState(false);
   // Order for a new staff login: check-in, then disclaimer, then tour, then first employee.
