@@ -6,7 +6,7 @@ import Modal from './AppModal';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { COLORS } from '../theme/theme';
 import { ms, sp, scale, SHEET_FIT } from '../utils/responsive';
-import { htmlToText } from '../utils/htmlToText';
+import { htmlToSpans } from '../utils/htmlToSpans';
 import { showFailureMsg } from '../utils/toast';
 
 import {useTranslation} from 'react-i18next';
@@ -36,7 +36,19 @@ export default function DisclaimerModal({ visible, disclaimerHtml, loading, onAc
           <Text style={styles.title}>{t('app_disclaimer')}</Text>
 
           <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
-            <Text style={styles.bodyText}>{htmlToText(disclaimerHtml)}</Text>
+            <Text style={styles.bodyText}>
+              {htmlToSpans(disclaimerHtml).map((span, index) => (
+                <Text
+                  key={index}
+                  style={[
+                    span.bold && styles.bold,
+                    span.italic && styles.italic,
+                    span.underline && styles.underline,
+                  ]}>
+                  {span.text}
+                </Text>
+              ))}
+            </Text>
           </ScrollView>
 
           <View style={styles.footerRow}>
@@ -88,7 +100,7 @@ const styles = StyleSheet.create({
     ...SHEET_FIT,
   },
   title: {
-    fontSize: sp(22),
+    fontSize: sp(18),
     fontWeight: '700',
     color: COLORS.primary,
     paddingBottom: ms(10),
@@ -99,10 +111,12 @@ const styles = StyleSheet.create({
   bodyContent: {
     paddingVertical: ms(4),
   },
+  bold: {fontWeight: '700'},
+  italic: {fontStyle: 'italic'},
+  underline: {textDecorationLine: 'underline'},
   bodyText: {
-    fontSize: sp(16),
+    fontSize: sp(14),
     fontWeight: '400',
-    lineHeight: sp(20),
     color: '#332E2E',
   },
   footerRow: {
@@ -117,7 +131,7 @@ const styles = StyleSheet.create({
   },
   agreeText: {
     marginLeft: ms(6),
-    fontSize: sp(16),
+    fontSize: sp(14),
     color: COLORS.black,
   },
   continueButton: {
@@ -133,7 +147,7 @@ const styles = StyleSheet.create({
   },
   continueText: {
     color: COLORS.textOnPrimary,
-    fontSize: sp(20),
+    fontSize: sp(18),
     fontWeight: '500',
   },
 });
