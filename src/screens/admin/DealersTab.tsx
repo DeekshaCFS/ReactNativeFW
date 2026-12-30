@@ -303,7 +303,7 @@ export default function DealersTab() {
           ) : null}
         </View>
         <TouchableOpacity style={[crmStyles.addEnquiryButton, styles.addButton]} onPress={openAdd}>
-          <Text style={crmStyles.addEnquiryButtonText}>{tr('+ ADD')}</Text>
+          <Text style={crmStyles.addEnquiryButtonText}>{tr('+ DEALER')}</Text>
         </TouchableOpacity>
       </View>
 
@@ -339,9 +339,9 @@ const styles = StyleSheet.create({
   list: {
     backgroundColor: '#FFFFFF',
   },
-  // Same size as the Customers tab's add button.
+  // Like the Customers tab's add button, a little wider for the longer label.
   addButton: {
-    width: ms(70),
+    width: ms(92),
     paddingHorizontal: 0,
     borderRadius: ms(10),
   },
