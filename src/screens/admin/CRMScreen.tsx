@@ -134,6 +134,7 @@ import OutlinedInput from '../../components/OutlinedInput';
 import PlaceSearchModal from '../../components/PlaceSearchModal';
 import {EnquiryIcon, InvoiceIcon, WhatsappIcon} from '../../components/FabIcons';
 import CustomerDetailsScreen from './CustomerDetailsScreen';
+import DealersTab from './DealersTab';
 import EditCustomerModal from './EditCustomerModal';
 import { type ServiceNode, type TaskTagOption, THEME_PRIMARY, getTodayDateString, getTaskStartTimeString, buildPhotoFileName, getStringField, getNumberField, extractArray, getCode, getMessage, isSuccessOrNoData, normalizePhone, formatPhoneWithCountryCode, encryptUserId, type CustomerOption, CUSTOMER_NAME_KEYS, CUSTOMER_ID_KEYS, CUSTOMER_PHONE_KEYS, CUSTOMER_ADDRESS_KEYS, CUSTOMER_STATE_KEYS, CUSTOMER_CITY_KEYS, CUSTOMER_PINCODE_KEYS, CUSTOMER_LANDMARK_KEYS, normalizeCustomerOption, filterCustomerOptions, type StateOption, type CityOption, normalizeStateOption, normalizeCityOption, filterLookupOptions, getEnquiryId, getEnquiryDisplayNo, getEnquiryCustomerName, getEnquiryAddress, getEnquiryPhone, getEnquiryDate, getEnquiryType, getEnquiryTechnicalProblem, getEnquirySpecialInstruction, getEnquiryCustomerId, getEnquiryState, getEnquiryCity, getEnquiryPinCode, getEnquiryLandmark, getEnquiryTime, getEnquiryServiceTypeId, getEnquiryServiceTypeName, getEnquiryTaskTagId, getEnquiryTaskTagName, getEnquiryLocationId, getEnquiryLongitude, getEnquiryLocDescription, getEnquiryLocName, getEnquiryInquaryState, getEnquiryReferenceId, getEnquiryTaskId, getEnquiryTaskTypeId, getEnquiryTechnicalNote, getEnquiryImageSlotSources, fetchImageAsBase64, buildServiceTree, filterServiceTree, normalizeTaskTag, styles } from './crmShared';
 import {formatTimeHHMMSS} from '../../utils/timeFormat';
@@ -2050,8 +2051,8 @@ const CRMScreen = ({
 
       {renderCustomerFilter()}
 
-      {/* Dealers screen is developed later; keep it blank for now. */}
-      {activeTab === 'dealers' ? <View style={{flex: 1}} /> : renderList()}
+      {/* Dealers: UI only for now (own search row and add button). */}
+      {activeTab === 'dealers' ? <DealersTab /> : renderList()}
 
       <SearchPickerModal
         visible={isCustomerTagPickerOpen}
