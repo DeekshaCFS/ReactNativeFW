@@ -110,15 +110,18 @@ export default function AdminStack() {
 
   // Sub-admin, manager and zone head: daily check-in, and the disclaimer like Java
   // HomeActivityNew (they are in its checkDisclaimer guard). The "add first
-  // fieldworker" sheet stays owner/admin-only.
+  // fieldworker" sheet is for owner and manager (see getRolePermissions).
   const [roleChecked, setRoleChecked] = useState(false);
   const [checkInUser, setCheckInUser] = useState(false);
+  // Order for a new staff login: check-in, then disclaimer, then tour, then first employee.
+  const [checkInDone, setCheckInDone] = useState(false);
 
   // Java HomeActivityNew: staff share their live location while the app is open, and a
   // check-in starts the 2-minute location and 15-minute GPS/battery updates until check-out.
   // Reopening the app after check-in does not start them again; a logout only pauses them.
   useLiveLocationSharing(checkInUser);
   const handleCheckInResolved = useCallback(async (justCheckedIn: boolean) => {
+    setCheckInDone(true);
     if (!justCheckedIn) return;
     const uid = await AsyncStorage.getItem('uid');
     if (uid) await startTaskTracking(Number(uid), 0);
@@ -253,12 +256,13 @@ export default function AdminStack() {
     }
   }, [startTourThenCheckFieldworkers]);
 
-  // Runs for every role in the admin shell (Java HomeActivityNew.checkDisclaimer).
+  // Java HomeActivityNew.checkDisclaimer. Staff check in first, so the disclaimer does not
+  // open on top of the check-in sheet.
   useEffect(() => {
-    if (roleChecked) {
+    if (roleChecked && (!checkInUser || checkInDone)) {
       void checkDisclaimer();
     }
-  }, [roleChecked, checkDisclaimer]);
+  }, [roleChecked, checkInUser, checkInDone, checkDisclaimer]);
 
   /**
    * Accept disclaimer.
