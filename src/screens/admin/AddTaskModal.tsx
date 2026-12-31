@@ -1,4 +1,5 @@
 import { numpadAccessoryId } from '../../components/NumpadDoneBar';
+import {useCloseOnKeyboardHide, closeSoon} from '../../hooks/useSuggestionDismiss';
 // src/screens/admin/AddTaskModal.tsx
 
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
@@ -2086,6 +2087,14 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
     handleProductPickerSelect(match ?? {id: 0, label: typed});
   };
 
+  // Back / tapping elsewhere hides the keyboard: close every auto-complete list with it.
+  useCloseOnKeyboardHide(() => {
+    setShowTaskStateSuggestions(false);
+    setShowTaskCitySuggestions(false);
+    setShowTaskCustomerSuggestions(false);
+    setShowTaskNumberSuggestions(false);
+  });
+
   // Typing a customer number suggests saved customers whose number contains the digits typed.
   const taskNumberSuggestions = useMemo(() => {
     const digits = taskCustomerNumber.replace(/\D/g, '');
@@ -2749,6 +2758,7 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
                 // focus to the next field, which would otherwise reopen this list.
                 setShowTaskNumberSuggestions(false);
               }}
+              onBlur={() => closeSoon(() => setShowTaskCustomerSuggestions(false))}
             />
             <CustomerSuggestionBox
               show={showTaskCustomerSuggestions && customerPickedFrom === null}
@@ -2792,6 +2802,7 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
                   setShowTaskCustomerSuggestions(false);
                   void ensureCustomerList();
                 }}
+                onBlur={() => closeSoon(() => setShowTaskNumberSuggestions(false))}
                 keyboardType="number-pad"
                 inputAccessoryViewID={numpadAccessoryId("number-pad")}
                 maxLength={12}
@@ -3187,9 +3198,11 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
                         setShowTaskStateSuggestions(true);
                       }}
                       onFocus={() => {
+                        setShowTaskCitySuggestions(false);
                         setShowTaskStateSuggestions(true);
                         preloadTaskStates();
                       }}
+                      onBlur={() => closeSoon(() => setShowTaskStateSuggestions(false))}
                     />
                     <LookupSuggestionBox
                       show={showTaskStateSuggestions}
@@ -3215,9 +3228,11 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
                           showFailureMsg(t('rn_please_select_a_state_first'));
                           return;
                         }
+                        setShowTaskStateSuggestions(false);
                         setShowTaskCitySuggestions(true);
                         preloadTaskCities();
                       }}
+                      onBlur={() => closeSoon(() => setShowTaskCitySuggestions(false))}
                     />
                     <LookupSuggestionBox
                       show={showTaskCitySuggestions}

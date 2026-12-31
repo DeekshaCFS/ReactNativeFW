@@ -58,6 +58,7 @@ import {useTranslation} from 'react-i18next';
 import {tr} from '../../i18n/tr';
 import { toText } from '../../utils/toText';
 import {PhonePrefixOverlay, phonePrefixPadding} from '../../components/PhonePrefix';
+import {useCloseOnKeyboardHide, closeSoon} from '../../hooks/useSuggestionDismiss';
 import {sanitizePhoneInput, splitPhone} from '../../utils/phone';
 
 const STATE_KEYS = ['state', 'State', 'stateName', 'StateName'];
@@ -459,6 +460,12 @@ const EditCustomerModal = ({
     }
   };
 
+  // Back / tapping elsewhere hides the keyboard: close the auto-complete lists with it.
+  useCloseOnKeyboardHide(() => {
+    setShowStateSuggestions(false);
+    setShowCitySuggestions(false);
+  });
+
   const handleStateSelect = (option: StateOption) => {
     setSelectedStateId(option.id);
     setField('state', option.name);
@@ -635,7 +642,11 @@ const EditCustomerModal = ({
                         setStateSuggestions([]);
                       }
                     }}
-                    onFocus={() => setShowStateSuggestions(true)}
+                    onFocus={() => {
+                      setShowCitySuggestions(false);
+                      setShowStateSuggestions(true);
+                    }}
+                    onBlur={() => closeSoon(() => setShowStateSuggestions(false))}
                   />
                   <SuggestionBox
                     visible={showStateSuggestions && form.state.trim().length >= 2}
@@ -659,7 +670,11 @@ const EditCustomerModal = ({
                         setCitySuggestions([]);
                       }
                     }}
-                    onFocus={() => setShowCitySuggestions(true)}
+                    onFocus={() => {
+                      setShowStateSuggestions(false);
+                      setShowCitySuggestions(true);
+                    }}
+                    onBlur={() => closeSoon(() => setShowCitySuggestions(false))}
                   />
                   <SuggestionBox
                     visible={showCitySuggestions && form.city.trim().length >= 2}
@@ -936,6 +951,7 @@ type LabeledFieldProps = {
   /** Mobile number: digits only, with the country code shown in front of it. */
   phone?: boolean;
   onFocus?: () => void;
+  onBlur?: () => void;
   // When set the field is read-only and tapping it calls this (Google Places address search).
   onPress?: () => void;
 };
@@ -953,6 +969,7 @@ const LabeledField = ({
   maxLength,
   phone,
   onFocus,
+  onBlur,
   onPress,
 }: LabeledFieldProps) => {
   const labelText = required && !label.trim().endsWith('*') ? `${label} *` : label;
@@ -968,6 +985,7 @@ const LabeledField = ({
         inputAccessoryViewID={numpadAccessoryId(phone ? 'number-pad' : keyboardType)}
         maxLength={phone ? maxLength ?? 12 : maxLength}
         onFocus={onFocus}
+        onBlur={onBlur}
         editable={onPress ? false : undefined}
       />
       {phone ? <PhonePrefixOverlay left={ms(14)} /> : null}

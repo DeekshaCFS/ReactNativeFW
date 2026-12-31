@@ -131,6 +131,7 @@ type AdvanceServiceItem = ServiceTypeListDTOResultData & {
 
 import AddTaskModal, {type AddTaskInitialValues, taskStyles} from './AddTaskModal';
 import OutlinedInput from '../../components/OutlinedInput';
+import {useCloseOnKeyboardHide, closeSoon} from '../../hooks/useSuggestionDismiss';
 import PlaceSearchModal from '../../components/PlaceSearchModal';
 import {EnquiryIcon, InvoiceIcon, WhatsappIcon} from '../../components/FabIcons';
 import CustomerDetailsScreen from './CustomerDetailsScreen';
@@ -654,6 +655,7 @@ const CRMScreen = ({
   const [enquirySearchOpen, setEnquirySearchOpen] = useState(false);
 
   const [isAddEnquiryModalOpen, setIsAddEnquiryModalOpen] = useState(addEnquiryOnly);
+  const enquirySubmitLock = useRef(false);
   const [isSubmittingEnquiry, setIsSubmittingEnquiry] = useState(false);
   const [editingEnquiryId, setEditingEnquiryId] = useState(0);
   const [editingEnquiryExtra, setEditingEnquiryExtra] = useState<EditingEnquiryExtra | null>(null);
@@ -1076,6 +1078,14 @@ const CRMScreen = ({
     setShowCitySuggestions(false);
   };
 
+  // Back / tapping elsewhere hides the keyboard: close every auto-complete list with it.
+  useCloseOnKeyboardHide(() => {
+    setShowStateSuggestions(false);
+    setShowCitySuggestions(false);
+    setShowCustomerSuggestions(false);
+    setShowNumberSuggestions(false);
+  });
+
   // Typing a phone number suggests saved customers whose number contains the digits typed.
   const numberSuggestions = useMemo(() => {
     const digits = phone.replace(/\D/g, '');
@@ -1394,7 +1404,12 @@ const CRMScreen = ({
   const closeAddEnquiryModal = () => {
     setIsAddEnquiryModalOpen(false);
     resetEnquiryForm();
-    onAddEnquiryClose?.();
+    // The host (Services) removes this screen on close. Doing that in the same moment the form
+    // is dismissed leaves the native modal on screen on iPhone (the form "comes back" and each
+    // Add creates another enquiry), so let the slide-out animation finish first.
+    if (onAddEnquiryClose) {
+      setTimeout(onAddEnquiryClose, Platform.OS === 'ios' ? 500 : 0);
+    }
   };
 
   const handleAddEnquirySubmit = async () => {
@@ -1404,9 +1419,11 @@ const CRMScreen = ({
       return;
     }
 
-    if (isSubmittingEnquiry) {
+    // A ref, not just state: two quick taps can both pass before the state update lands.
+    if (isSubmittingEnquiry || enquirySubmitLock.current) {
       return;
     }
+    enquirySubmitLock.current = true;
 
     setIsSubmittingEnquiry(true);
 
@@ -1463,6 +1480,7 @@ const CRMScreen = ({
       const fallback = `Unable to ${isEditing ? 'update' : 'add'} enquiry right now.`;
       showFailureMsg(errorMessageOr(error, fallback) || 'Enquiry');
     } finally {
+      enquirySubmitLock.current = false;
       setIsSubmittingEnquiry(false);
     }
   };
@@ -2123,6 +2141,7 @@ const CRMScreen = ({
                       setShowCustomerSuggestions(true);
                       setShowNumberSuggestions(false);
                     }}
+                    onBlur={() => closeSoon(() => setShowCustomerSuggestions(false))}
                   />
                   <CustomerSuggestionBox
                     show={showCustomerSuggestions && customerPickedFrom === null}
@@ -2154,6 +2173,7 @@ const CRMScreen = ({
                         setShowNumberSuggestions(true);
                         setShowCustomerSuggestions(false);
                       }}
+                      onBlur={() => closeSoon(() => setShowNumberSuggestions(false))}
                       keyboardType="number-pad"
                       inputAccessoryViewID={numpadAccessoryId("number-pad")}
                       maxLength={12}
@@ -2256,9 +2276,11 @@ const CRMScreen = ({
                         setShowStateSuggestions(true);
                       }}
                       onFocus={() => {
+                        setShowCitySuggestions(false);
                         setShowStateSuggestions(true);
                         preloadStates();
                       }}
+                      onBlur={() => closeSoon(() => setShowStateSuggestions(false))}
                     />
                     <LookupSuggestionBox
                       show={showStateSuggestions}
@@ -2284,9 +2306,11 @@ const CRMScreen = ({
                           showFailureMsg(t('rn_please_select_a_state_first'));
                           return;
                         }
+                        setShowStateSuggestions(false);
                         setShowCitySuggestions(true);
                         preloadCities();
                       }}
+                      onBlur={() => closeSoon(() => setShowCitySuggestions(false))}
                     />
                     <LookupSuggestionBox
                       show={showCitySuggestions}

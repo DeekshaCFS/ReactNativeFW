@@ -1,4 +1,5 @@
 import {stampPhotoOnIos} from '../../utils/photoStamp';
+import { useCloseOnKeyboardHide, closeSoon } from '../../hooks/useSuggestionDismiss';
 import { numpadAccessoryId } from '../../components/NumpadDoneBar';
 // src/screens/admin/AddLeadModal.tsx
 //
@@ -141,6 +142,12 @@ export default function AddLeadModal({ visible, onClose, onSuccess, technician =
       )
       .catch(() => setStates([]));
   }, []);
+
+  // Back / tapping elsewhere hides the keyboard: close the customer lists with it.
+  useCloseOnKeyboardHide(() => {
+    setShowSuggestions(false);
+    setShowNumberSuggestions(false);
+  });
 
   const suggestions = useMemo(() => {
     const q = name.trim().toLowerCase();
@@ -324,6 +331,7 @@ export default function AddLeadModal({ visible, onClose, onSuccess, technician =
           style={styles.input}
           value={name}
           onChangeText={onNameChange}
+          onBlur={() => closeSoon(() => setShowSuggestions(false))}
           placeholder={t('star_customer_name')}
           placeholderTextColor={COLORS.lightGray}
         />
@@ -356,6 +364,7 @@ export default function AddLeadModal({ visible, onClose, onSuccess, technician =
             setShowNumberSuggestions(true);
             setShowSuggestions(false);
           }}
+          onBlur={() => closeSoon(() => setShowNumberSuggestions(false))}
           keyboardType="number-pad"
           inputAccessoryViewID={numpadAccessoryId("number-pad")}
           maxLength={15}
