@@ -451,7 +451,7 @@ const EditEmployeeModal: React.FC<Props> = ({
                 {hasContactNo && (
                   <View>
                     {input(contactNo, text => setContactNo(sanitizePhoneInput(text)), 'Contact No', {keyboardType: 'number-pad', inputAccessoryViewID: numpadAccessoryId('number-pad'), maxLength: 12, style: [styles.input, {paddingLeft: phonePrefixPadding(ms(16))}]})}
-                    <PhonePrefixOverlay left={ms(16)} />
+                    <PhonePrefixOverlay left={ms(16)} bottom={ms(26)} />
                   </View>
                 )}
                 {showDesignation && pill(pillLabel(designation, 'Designation'), 'Select Designation', () => openPicker('designation'))}

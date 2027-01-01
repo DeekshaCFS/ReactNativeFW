@@ -25,8 +25,10 @@ export default PhonePrefix;
 export const phonePrefixPadding = (left: number, countryCode?: string | null): number =>
   left + `+${getCountryCodeDigits(countryCode)} |`.length * sp(16) * 0.5 + ms(8);
 
-export const PhonePrefixOverlay = ({left, countryCode}: {left: number; countryCode?: string | null}) => (
-  <View pointerEvents="none" style={[overlayStyles.overlay, {left}]}>
+// `bottom`: space under the input inside the same wrapper (e.g. the field's marginBottom), so the
+// prefix stays centred on the input itself and not on the input plus that space.
+export const PhonePrefixOverlay = ({left, countryCode, bottom = 0}: {left: number; countryCode?: string | null; bottom?: number}) => (
+  <View pointerEvents="none" style={[overlayStyles.overlay, {left, bottom}]}>
     <PhonePrefix countryCode={countryCode} style={overlayStyles.noMargin} />
   </View>
 );

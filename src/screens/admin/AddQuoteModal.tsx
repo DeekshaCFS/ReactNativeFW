@@ -1358,7 +1358,7 @@ const AddQuoteModal = ({visible, ownerId, onClose, onSuccess, mode = 'quote', te
                       setCustomerId(0);
                     }}
                   />
-                  <PhonePrefixOverlay left={ms(14)} />
+                  <PhonePrefixOverlay left={ms(14)} bottom={ms(26)} />
                   <ContactBookButton onPress={openContacts} style={styles.phoneContactButton} />
                   {errMark('phone')}
                 </View>
