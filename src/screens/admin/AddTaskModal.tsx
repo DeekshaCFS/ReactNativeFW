@@ -834,9 +834,11 @@ const validateTaskCustomerAndLocation = (v: TaskFormValues, cfg: TaskConfigurati
   }
   if (!v.customerName) fail('customerName', 'Please Enter Customer Name');
   if (!v.customerNumber) fail('customerNumber', 'Please Enter Customer Number');
-  if (cfg.isStateEnable && !v.state) fail('state', 'Please Enter State');
-  if (cfg.isCityEnable && !v.city) fail('city', 'Please Enter City');
-  if (cfg.isPincodeEnable && !v.pinCode) fail('pinCode', 'Please Enter Pin Code');
+  // State, city and pin code are always required (the account's task configuration no longer
+  // switches these checks off).
+  if (!v.state) fail('state', 'Please Enter State');
+  if (!v.city) fail('city', 'Please Enter City');
+  if (!v.pinCode) fail('pinCode', 'Please Enter Pin Code');
   if (cfg.isTaskTagEnable && !v.hasTag) fail('tag', 'Please Select Valid Tag');
   if (v.email.trim() && !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(v.email.trim())) {
     fail('email', 'Please enter a valid email ID');
@@ -3189,7 +3191,7 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
                   <View style={[styles.halfField, styles.stateFieldWrap]}>
                     <OutlinedInput
                       style={[styles.pillInput, errBorder('state')]}
-                      placeholder={t('state')}
+                      placeholder={`${t('state')} *`}
                       placeholderTextColor={COLORS.lightGray}
                       value={taskState}
                       onChangeText={text => {
@@ -3215,7 +3217,7 @@ const AddTaskModal: React.FC<AddTaskModalProps> = ({
                   <View style={[styles.halfField, styles.cityFieldWrap]}>
                     <OutlinedInput
                       style={[styles.pillInput, errBorder('city')]}
-                      placeholder={t('cityy')}
+                      placeholder={`${t('cityy')} *`}
                       placeholderTextColor={COLORS.lightGray}
                       value={taskCity}
                       onChangeText={text => {
