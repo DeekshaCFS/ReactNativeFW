@@ -568,17 +568,17 @@ const MainTaskFragmentNewScreen = ({
   // early: the exact same request that comes back empty on a cold open
   // succeeds a moment later (e.g. via a manual "Refresh List" tap).
   // Matching Java's delay on every open fixes that.
-  // Keep the latest loader in a ref so the focus effect below depends on focus
-  // only, not on every filter change.
-  const loadCleanMonthTasksRef = useRef(loadCleanMonthTasks);
-  useEffect(() => {
-    loadCleanMonthTasksRef.current = loadCleanMonthTasks;
-  });
+  // The focus effect below keeps the latest loader in a ref so it depends on focus only, not on
+  // every filter change.
 
+  // Coming back to the Task tab (from a task's details, or by tapping the tab) reloads the list
+  // unfiltered, so the filter boxes must be cleared too -- otherwise "Completed" stays shown
+  // over a list that is no longer filtered.
+  const resetAndLoadRef = useRef(() => {});
   useFocusEffect(
     useCallback(() => {
       const timer = setTimeout(() => {
-        loadCleanMonthTasksRef.current();
+        resetAndLoadRef.current();
       }, 1000);
       return () => clearTimeout(timer);
     }, []),
@@ -594,6 +594,7 @@ const MainTaskFragmentNewScreen = ({
     setSelectedTag({id: 0, name: 'Select Task Tag'});
     loadCleanMonthTasks();
   };
+  resetAndLoadRef.current = resetAndLoad;
 
   // Re-tapping the Task tab while already on it refreshes the screen (same as the
   // technician Task tab): clear filters, back to the current month, reload.
@@ -1285,7 +1286,8 @@ const styles = StyleSheet.create({
     zIndex: 4,
   },
   rowActionButtonWithDownload: {
-    right: ms(128),
+    // The icon buttons are about ms(31) wide; leave a visible gap before the download icon.
+    right: ms(146),
   },
   rowDownloadButton: {
     position: 'absolute',
