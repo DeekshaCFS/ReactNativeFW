@@ -553,6 +553,9 @@ const buildEnquiryUpdatePayload = (
   ...buildImageFields(f.photos[1], '1'),
   ...buildImageFields(f.photos[2], '2'),
   ...buildCarriedOverFields(extra),
+  // What the user edited wins over the value carried over from the loaded enquiry.
+  LocDescription: f.landmark.trim() || extra?.locDescription || 'NA',
+  TechnicalNote: f.specialInstructions.trim(),
   IsActive: true,
   Longitude: f.placeCoords?.longitude || extra?.longitude || '',
   MobileNumber: f.phone.trim(),

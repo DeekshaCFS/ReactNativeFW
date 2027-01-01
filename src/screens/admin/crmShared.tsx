@@ -518,6 +518,9 @@ export const getEnquirySpecialInstruction = (item: EnquiryListItem) =>
     'Instruction',
     'note',
     'Note',
+    // The enquiry list returns the special instructions as TechnicalNote.
+    'technicalNote',
+    'TechnicalNote',
   ]);
 
 export const getEnquiryCustomerId = (item: EnquiryListItem) =>
@@ -539,8 +542,9 @@ export const getEnquiryCity = (item: EnquiryListItem) =>
 export const getEnquiryPinCode = (item: EnquiryListItem) =>
   getStringField(item as Record<string, unknown>, CUSTOMER_PINCODE_KEYS);
 
+// The enquiry list returns the landmark as LocDescription.
 export const getEnquiryLandmark = (item: EnquiryListItem) =>
-  getStringField(item as Record<string, unknown>, CUSTOMER_LANDMARK_KEYS);
+  getStringField(item as Record<string, unknown>, [...CUSTOMER_LANDMARK_KEYS, 'locDescription', 'LocDescription']);
 
 export const getEnquiryTime = (item: EnquiryListItem) =>
   getStringField(item as Record<string, unknown>, [
@@ -576,6 +580,9 @@ export const getEnquiryTaskTagId = (item: EnquiryListItem) =>
     'TagId',
     'taskTypeTagId',
     'TaskTypeTagId',
+    // The enquiry list returns the chosen tag as TaskTypeId / TaskTypeName.
+    'taskTypeId',
+    'TaskTypeId',
   ]);
 
 export const getEnquiryTaskTagName = (item: EnquiryListItem) =>
@@ -586,6 +593,8 @@ export const getEnquiryTaskTagName = (item: EnquiryListItem) =>
     'TagName',
     'taskTag',
     'TaskTag',
+    'taskTypeName',
+    'TaskTypeName',
   ]);
 
 export const getEnquiryLocationId = (item: EnquiryListItem) =>
@@ -635,15 +644,15 @@ export const getEnquiryTechnicalNote = (item: EnquiryListItem) =>
 
 export const ENQUIRY_IMAGE_FIELD_SETS: [string[], string[]][] = [
   [
-    ['imageFileBase64Str', 'ImageFileBase64Str', 'imagePath', 'ImagePath', 'imageUrl', 'ImageUrl', 'image1', 'Image1'],
+    ['imageFileBase64Str', 'ImageFileBase64Str', 'imagePath', 'ImagePath', 'imageUrl', 'ImageUrl', 'image1', 'Image1', 'photoPath', 'PhotoPath'],
     ['imageFileName', 'ImageFileName'],
   ],
   [
-    ['imageFileBase64Str1', 'ImageFileBase64Str1', 'imagePath1', 'ImagePath1', 'imageUrl1', 'ImageUrl1', 'image2', 'Image2'],
+    ['imageFileBase64Str1', 'ImageFileBase64Str1', 'imagePath1', 'ImagePath1', 'imageUrl1', 'ImageUrl1', 'image2', 'Image2', 'photoPath1', 'PhotoPath1'],
     ['imageFileName1', 'ImageFileName1'],
   ],
   [
-    ['imageFileBase64Str2', 'ImageFileBase64Str2', 'imagePath2', 'ImagePath2', 'imageUrl2', 'ImageUrl2', 'image3', 'Image3'],
+    ['imageFileBase64Str2', 'ImageFileBase64Str2', 'imagePath2', 'ImagePath2', 'imageUrl2', 'ImageUrl2', 'image3', 'Image3', 'photoPath2', 'PhotoPath2'],
     ['imageFileName2', 'ImageFileName2'],
   ],
 ];
