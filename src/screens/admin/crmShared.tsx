@@ -580,9 +580,6 @@ export const getEnquiryTaskTagId = (item: EnquiryListItem) =>
     'TagId',
     'taskTypeTagId',
     'TaskTypeTagId',
-    // The enquiry list returns the chosen tag as TaskTypeId / TaskTypeName.
-    'taskTypeId',
-    'TaskTypeId',
   ]);
 
 export const getEnquiryTaskTagName = (item: EnquiryListItem) =>
@@ -593,8 +590,6 @@ export const getEnquiryTaskTagName = (item: EnquiryListItem) =>
     'TagName',
     'taskTag',
     'TaskTag',
-    'taskTypeName',
-    'TaskTypeName',
   ]);
 
 export const getEnquiryLocationId = (item: EnquiryListItem) =>
